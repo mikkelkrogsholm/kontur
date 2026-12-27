@@ -2,6 +2,8 @@
 // All per-image allocations, including Blood's scratch vectors, live in a
 // fresh wasm instance. Reusing the module avoids recompiling on adjustments.
 let engine;
+class TraceError extends Error {}
+class ComplexityError extends TraceError {}
 function fitRing(e, ptr, len, buffer, options, image, vertices, plan, ring) {
   const args=[ptr,len,options.tolerance,+options.corners,buffer,7*len+2,...image];
   let size;
@@ -11,7 +13,7 @@ function fitRing(e, ptr, len, buffer, options, image, vertices, plan, ring) {
   }else if(plan && plan.weighted!==false){
     size=e.kt_fit_weighted(...args,plan.src,4*plan.w*plan.h);
   }else size=e.kt_fit(...args);
-  if (!size) throw Error('En kontur er for kompleks. Prøv færre farver eller mere støjfilter.');
+  if (!size) throw new ComplexityError('A contour is too complex. Try fewer colors or increase speck removal.');
   if(plan && (size>=17 || ring.area<0 || ring.children.length))propose(e,plan,ring,buffer,size);
   const cmd = new Float64Array(e.memory.buffer, buffer, size);
   if(options.limit>12 && !options.mode)return encodeRing(cmd,vertices,[],null,0,!!plan || !!options.compact);
@@ -117,7 +119,7 @@ function readRings(raw,peeled) {
   let longest=0, loops=0;
   for(let k=0;k<raw.length;) {
     const ink=raw[k++], len=raw[k++], index=k;
-    if (++loops>95000 || len>1000000) throw Error('For mange detaljer. Øg støjfilteret eller brug færre farver.');
+    if (++loops>95000 || len>1000000) throw new ComplexityError('Too much detail. Increase speck removal or use fewer colors.');
     longest=Math.max(longest,len);
     let area=0, left=Infinity, right=0, top=Infinity, bottom=0;
     for(let i=0;i<len;i++) {
@@ -142,7 +144,7 @@ function readRings(raw,peeled) {
     for(const hole of holes) {
       const x=(raw[hole.index]&65535)+0.5, y=(raw[hole.index]>>>16)-0.5;
       const owner=byArea.find(r=>r.area>=-hole.area && contains(raw,r,x,y));
-      if(!owner) throw Error('Et hul kunne ikke placeres. Prøv lidt mere støjfilter.');
+      if(!owner) throw new TraceError('Could not place a hole in the outline. Try increasing speck removal.');
       owner.children.push(hole);
     }
   }
@@ -158,13 +160,13 @@ function background(labels,w,h) {
 
 function trace(input,report=()=>{}) {
   const {w,h,pixels,options}=input, n=w*h;
-  if (!w || !h || n>4194304 || pixels.byteLength!==4*n) throw Error('Billedet har en ugyldig størrelse.');
+  if (!w || !h || n>4194304 || pixels.byteLength!==4*n) throw new TraceError('The image dimensions are invalid.');
   engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
   const e=new WebAssembly.Instance(engine).exports;
   e.__wasm_call_ctors?.();
   function alloc(size) {
     const p=e.blood_alloc(size,16)>>>0;
-    if(!p) throw Error('Der er for lidt hukommelse til dette billede.');
+    if(!p) throw new TraceError('There is not enough memory to trace this image.');
     return p;
   }
   const src=alloc(4*n), map=alloc(n), inks=alloc(193*4);
@@ -172,7 +174,7 @@ function trace(input,report=()=>{}) {
   if(options.auto){
     const profile=['logo','compact','balanced','detail'][e.kt_profile(src,4*n)];
     Object.assign(options,options.profiles[profile]);
-    report('Finder farver…',profile);
+    report('Detecting colors…',profile);
   }
   let alpha,field,mask;
   if(!options.mode && !options.remove && options.simplify!==false && options.transparency!==false){
@@ -194,11 +196,11 @@ function trace(input,report=()=>{}) {
     for(let i=0;i<n;i++)ids[i]=+(rgba[4*i+3]>=128);
     new Uint32Array(e.memory.buffer,inks,2)[1]=field[5];
   }
-  if(!colors) throw Error('Billedet indeholder ingen dækkende pixels.');
+  if(!colors) throw new TraceError('The image has no opaque pixels.');
   const palette=Array.from(new Uint32Array(e.memory.buffer,inks,colors+1),c=>'#'+c.toString(16).padStart(6,'0'));
   const paper=options.mode===0?background(new Uint8Array(e.memory.buffer,map,n),w,h):0;
   const skip=options.remove?paper:0;
-  report('Følger konturer…');
+  report('Tracing outlines…');
   const capacity=Math.min(colors>12?6400000:1600000,Math.max(8192,n*8)), output=alloc(capacity*4);
   const shade=colors>12 && options.shades!==false && typeof OffscreenCanvas!=='undefined';
   const owners=shade?alloc(4*n):0;
@@ -230,8 +232,8 @@ function trace(input,report=()=>{}) {
     if(len)paintModels={ptr,len};
   }
   const size=e.kt_rings(map,n,w,colors,options.noise,skip,output,capacity,owners,shade?n:0)>>>0;
-  if(size===4294967295) throw Error('For mange kanter. Vælg færre farver eller et kraftigere støjfilter.');
-  if(!size) throw Error('Ingen synlige flader. Behold baggrunden, eller justér tærsklen.');
+  if(size===4294967295) throw new ComplexityError('Too many edges. Try fewer colors or increase speck removal.');
+  if(!size) throw new TraceError('No visible shapes. Keep the background or adjust the threshold.');
   const {layers,longest,loops}=readRings(new Uint32Array(e.memory.buffer,output,size),colors>12);
   const buffer=alloc((longest*7+2)*8);
   const image=[src,4*n,map,n,inks,options.limit>12?193:13,options.mode===0?w:0,skip];
@@ -258,7 +260,7 @@ function trace(input,report=()=>{}) {
           const part=fitRing(e, output+ring.index*4, ring.len, buffer, options, image, vertices, capture && plan, ring);
           if(ring.edit?.cuts.length)shell.offer=true;
           d+=part.d; nodes+=part.nodes; curves+=part.curves;
-          if(nodes>730000) throw Error('SVG’en bliver for stor. Vælg færre farver eller et kraftigere støjfilter.');
+          if(nodes>730000) throw new ComplexityError('The SVG would be too large. Try fewer colors or increase speck removal.');
         }
         if(capture && shade)Object.assign(shell,{first,nodes:nodes-first,curves:curves-prior});
         shapes++;
@@ -269,20 +271,20 @@ function trace(input,report=()=>{}) {
     if(colors>12) groups.reverse();
     return {groups,vertices:vertices?Uint32Array.from(vertices):null,units:options.limit>12 && !options.mode?10:1, nodes, curves, shapes, loops, paper, palette};
   }
-  report('Tilpasser kurver…');
+  report('Fitting curves…');
   let result=fit(!shade);
   if(shade) {
-    report('Forfiner kanter…');
+    report('Refining edges…');
     image[0]=raster(e,alloc,w,h,result.groups);
     e.kt_correct(src,4*n,image[0],4*n);
     result=fit(true);
     result.extraSimplifyAvailable=opaqueDetail;
-    report('Finjusterer nuancer…');
+    report('Refining shading…');
     if(plan)for(const g of result.groups)g.cache=g.paths.map(d=>new Path2D(d));
     result.compact=!!plan;
     result.gradients=refineColors(e,alloc,w,h,src,owners,result.shapes,result.groups,!!plan,paintModels);
     if(plan && result.gradients){
-      report('Måler små detaljer…');
+      report('Measuring fine details…');
       simplify(e,alloc,w,h,src,owners,result,layers,plan);
     }
     for(const g of result.groups)delete g.cache;
@@ -320,7 +322,7 @@ function traceMask(e,alloc,w,h,ids,levels,options,capture) {
   const capacity=64*(w+h)+32;
   const output=alloc(capacity*4);
   const size=e.kt_rings(ids,w*h,w,levels.length-1,1,0,output,capacity,0,0)>>>0;
-  if(size===4294967295)throw Error('For mange detaljer i gennemsigtigheden.');
+  if(size===4294967295)throw new ComplexityError('Too much detail in transparent areas.');
   const raw=new Uint32Array(e.memory.buffer,output,size);
   const {layers,longest,loops}=readRings(raw,false);
   const buffer=alloc((longest*7+2)*8);
@@ -632,7 +634,7 @@ function addGlow(result,w,h,alpha) {
 // Blood estimates how much of the remaining error belongs to each patch.
 function raster(e,alloc,w,h,groups,shades=0,buffer=0) {
   const c=new OffscreenCanvas(w,h),ctx=c.getContext('2d',{willReadFrequently:true});
-  if(!ctx)throw Error('Kunne ikke måle farverne. Slå lokale nuancer fra.');
+  if(!ctx)throw new TraceError('Could not measure the colors. Turn off local shading.');
   ctx.scale(.1,.1);
   const n=w*h,rgba=buffer||alloc(4*n);
   const table=shades && new Uint32Array(e.memory.buffer,shades);
@@ -849,5 +851,8 @@ self.onmessage=({data})=>{
     const result=trace(data,(progress,profile)=>self.postMessage({id:data.id,progress,profile}));
     self.postMessage({id:data.id,...result},result.vertices?[result.vertices.buffer]:[]);
   }
-  catch(err) { self.postMessage({id:data.id,error:err instanceof WebAssembly.RuntimeError ? 'Billedet kunne ikke analyseres. Prøv færre detaljer.' : err.message}) }
+  catch(err) {
+    const error=err instanceof TraceError?err.message:'Could not trace the image. Try fewer details.';
+    self.postMessage({id:data.id,error,tooComplex:err instanceof ComplexityError || err instanceof WebAssembly.RuntimeError});
+  }
 };

@@ -85,7 +85,7 @@ function toSVG(result,w,h,mm=0,ow=w,oh=h) {
   const first=result.opacity && result.groups.find(g=>g.ink!==0);
   for(const {ink,color,paths,shades,rows} of result.groups) {
     if(first && ink===first.ink)lines.push('<g opacity="'+Number(result.opacity.toFixed(5))+'">');
-    lines.push('  <g id="farve-'+ink+'" fill="'+color+'">');
+    lines.push('  <g id="color-'+ink+'" fill="'+color+'">');
     if(rows)lines.push('<g mask="url(#outline)">');
     let row=0;
     for(let i=0;i<paths.length;i++){

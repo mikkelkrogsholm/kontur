@@ -1,6 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
-const da=(v,places=0)=>v.toLocaleString('da-DK',{maximumFractionDigits:places});
+const number=(v,places=0)=>v.toLocaleString('en-US',{maximumFractionDigits:places});
+const dimensions=(w,h)=>number(w)+' × '+number(h)+' px';
 const icons={
   image:'<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 18 5-4 3 2 5-6 4 4"/>',
   folder:'<path d="M3 9V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2M4 20a2 2 0 0 1-2-2v-6a1 1 0 0 1 1-1h18a1 1 0 0 1 1 1l-2 6a2 2 0 0 1-2 2Z"/>',
@@ -55,7 +56,7 @@ function visualControls() {
   for(const id of ['smooth','noise','threshold']){
     const el=$(id);
     el.style.setProperty('--val',100*(el.valueAsNumber-Number(el.min))/(el.max-el.min)+'%');
-    const value=el.value+(id==='smooth'?' %':id==='noise'?' px²':'');
+    const value=el.value+(id==='smooth'?'%':id==='noise'?' px²':'');
     document.querySelector('output[for="'+id+'"]').value=value;
     el.setAttribute('aria-valuetext',value);
   }
@@ -66,7 +67,7 @@ function visualControls() {
   $('simplifyRow').hidden=$('shadeRow').hidden||!$('shades').checked;
   $('extraSimplifyRow').hidden=$('simplifyRow').hidden||!$('simplify').checked||
     +$('limit').value<=128||$('remove').checked||!result?.extraSimplifyAvailable;
-  document.querySelector('label[for=limit]').textContent=$('shades').checked&&!$('shadeRow').hidden?'Farvegrupper':'Maks. farver';
+  document.querySelector('label[for=limit]').textContent=$('shades').checked&&!$('shadeRow').hidden?'Color groups':'Max colors';
 }
 function setBackdrop(value){
   art.dataset.backdrop=value;
@@ -93,9 +94,9 @@ function updateButtons(){
 function updateSize(){
   if(!source) return;
   const mm=$('mm').valueAsNumber;
-  $('size').textContent=!$('mm').validity.valid?'Angiv en bredde på 0,1–10.000 mm.':
-    mm>0?'Højde '+da(mm*source.oh/source.ow,2)+' mm · Låst forhold':
-    'Original størrelse · '+source.ow+' × '+source.oh+' px';
+  $('size').textContent=!$('mm').validity.valid?'Enter a width from 0.1 to 10,000 mm.':
+    mm>0?'Height '+number(mm*source.oh/source.ow,2)+' mm · Aspect ratio locked':
+    'Original size · '+dimensions(source.ow,source.oh);
   updateButtons();
 }
 function chooseView(next){
@@ -123,7 +124,7 @@ function layout(){
     setSplit(Math.max(left,Math.min(right,split)));
   }
   stage.classList.toggle('movable',maxX>0||maxY>0);
-  $('zoom').textContent=da(zoom*100)+' %';
+  $('zoom').textContent=number(zoom*100)+'%';
   $('plus').disabled=zoom>=32;
   $('minus').disabled=zoom<=0.05;
   if($('knots')?.tagName==='CANVAS')scheduleOverlay();
@@ -191,8 +192,8 @@ function serialize() {
   if(!result)return;
   svg=toSVG(result,source.w,source.h,$('mm').valueAsNumber,source.ow,source.oh);
   const bytes=new Blob([svg]).size;
-  const stats=[da(result.shapes)+(result.shapes===1?' form':' former'),da(result.nodes)+' punkter',bytes>=1000000?da(bytes/1000000,2)+' MB':da(bytes/1000,1)+' kB'];
-  if(source.w!==source.ow||source.h!==source.oh)stats.unshift(source.w+' × '+source.h+' px');
+  const stats=[number(result.shapes)+(result.shapes===1?' shape':' shapes'),number(result.nodes)+(result.nodes===1?' node':' nodes'),bytes>=1000000?number(bytes/1000000,2)+' MB':number(bytes/1000,1)+' kB'];
+  if(source.w!==source.ow||source.h!==source.oh)stats.unshift(dimensions(source.w,source.h));
   $('stats').replaceChildren(...stats.map(label=>{const x=document.createElement('span');x.textContent=label;return x}));
   updateSize();
 }
@@ -202,7 +203,7 @@ function draw(){
   if(result.nodes>4500){
     previewURL=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
     const img=new Image();
-    img.alt='Vektoriseret grafik';img.draggable=false;img.src=previewURL;
+    img.alt='Vectorized image';img.draggable=false;img.src=previewURL;
     $('vector').replaceChildren(img);
   }else $('vector').innerHTML=svg;
   toggleNodes();
@@ -242,7 +243,7 @@ function gradientPalette(){
     v.weights=tones.map(t=>Math.max(0,1-distance(v.rgb,t.source)/radius)**2);
   }
   for(const [i,t] of tones.entries()){
-    t.name='Gradientfarve '+(i+1);
+    t.name='Gradient color '+(i+1);
     t.edit=color=>{
       const target=rgb(parseInt(color.slice(1),16));
       t.delta=target.map((n,k)=>n-t.source[k]);
@@ -279,7 +280,7 @@ function swatches(){
     input.type='color';
     if(paletteChanges.has(key))recolor(group,paletteChanges.get(key));
     input.value=group.color;
-    const name=group.name||(key===0?'Glød':'Farve '+key);
+    const name=group.name||(key===0?'Glow':'Color '+number(key));
     input.title=name+' · '+group.color;
     input.setAttribute('aria-label',name);
     input.oninput=()=>{
@@ -297,7 +298,7 @@ let worker;
 function setBusy(state){
   clearTimeout(progress);
   $('busy').hidden=true;
-  $('busy').textContent='Beregner kurver…';
+  $('busy').textContent='Calculating curves…';
   if(state)progress=setTimeout(()=>{$('busy').hidden=false},230);
   updateButtons();
 }
@@ -305,7 +306,7 @@ function fail(message) {
   result=null;svg=null;
   setBusy(false);
   $('vector').replaceChildren();$('swatches').replaceChildren();
-  $('stats').textContent='Ingen SVG';
+  $('stats').textContent='No SVG';
   // A failed conversion must never leave the old design available for download.
   art.dataset.view='original';
   notice(message);
@@ -338,11 +339,11 @@ function compute(delay=0,auto=false){
         rendering=false;
         if(data.error){
           const fallback={detail:'balanced',balanced:'compact',compact:'logo'}[source.profile];
-          if(auto && fallback && /kanter|detaljer|for stor|kompleks/.test(data.error)){
+          if(auto && fallback && data.tooComplex){
             source.profile=fallback;
             setProfile(fallback);
             compute(0,true);
-            notice('Mange små detaljer. Prøver en lettere profil.');
+            notice('This image has many small details. Trying a simpler profile.');
             return;
           }
           fail(data.error);return;
@@ -350,21 +351,21 @@ function compute(delay=0,auto=false){
         result=data;
         setBusy(false);
         $('remove').disabled=result.paper===0;
-        $('paperRow').title=result.paper?'De pixels, der har kantens mest almindelige farve, bliver gennemsigtige.':'Baggrunden er allerede gennemsigtig.';
+        $('paperRow').title=result.paper?'Make pixels that match the most common edge color transparent.':'The background is already transparent.';
         visualControls();
         swatches();draw();
         art.dataset.view=view;
       };
-      worker.onerror=()=>{rendering=false;worker.terminate();worker=null;fail('Browseren kunne ikke køre Blood. Åbn filen i en nyere browser.')};
+      worker.onerror=()=>{rendering=false;worker.terminate();worker=null;fail('Your browser could not run the tracing engine. Open this file in a newer browser.')};
     }
     const pixels=source.pixels.slice(0);
     rendering=true;
     worker.postMessage({id,w:source.w,h:source.h,pixels,options},[pixels]);
   },delay);
 }
-async function loadFile(file,demo='lunde') {
+async function loadFile(file,demo='puffin') {
   if(file&&!['image/png','image/jpeg','image/webp'].includes(file.type)){
-    notice('Vælg en PNG, JPG eller WebP.');return;
+    notice('Choose a PNG, JPG, or WebP image.');return;
   }
   const id=++loadRevision;
   const url=file?URL.createObjectURL(file):examples[demo];
@@ -393,7 +394,7 @@ async function loadFile(file,demo='lunde') {
     source={w,h,ow,oh,url,pixels,hasAlpha,partial,name:file?.name||demo+'.png'};
     $('demo').value=file?'':demo;
     $('filename').textContent=source.name;
-    $('dimensions').textContent=ow+' × '+oh+' px';
+    $('dimensions').textContent=dimensions(ow,oh);
     $('original').src=url;
     $('vector').replaceChildren();
     document.title=source.name+' · Kontur';
@@ -402,12 +403,12 @@ async function loadFile(file,demo='lunde') {
     resetSettings();showNodes=false;chooseView('vector');
     art.dataset.view='original';
     fit();updateSize();compute(0,true);
-    if(ratio<1)notice('Billedet analyseres i '+w+' × '+h+' pixels. SVG’en beholder originalens størrelse.');
+    if(ratio<1)notice('Tracing at '+dimensions(w,h)+'. The SVG keeps the original dimensions.');
   }catch(err){
     if(id===loadRevision){
       loading=false;setBusy(false);
       if(source&&!result)compute();
-      notice('Kunne ikke åbne billedet. Vælg en gyldig PNG, JPG eller WebP.');
+      notice('Could not open the image. Choose a valid PNG, JPG, or WebP image.');
     }
   }finally{
     if(url.startsWith('blob:')&&url!==source?.url)URL.revokeObjectURL(url);
@@ -494,4 +495,5 @@ stage.onkeydown=ev=>{
   }else return;
   ev.preventDefault();
 };
-loadFile(null,location.hash==='#havn'?'havn':'lunde');
+const exampleLinks={'#harbor':'harbor','#havn':'harbor','#puffin':'puffin','#lunde':'puffin'};
+loadFile(null,exampleLinks[location.hash]);

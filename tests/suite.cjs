@@ -49,12 +49,13 @@ async function measure(browser,item){
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
     page.on('request',req=>{if(/^https?:/.test(req.url()))errors.push(req.url())});
-    await page.goto(pathToFileURL(app).href+'#lunde');
+    await page.goto(pathToFileURL(app).href+(prior?'#lunde':'#puffin'));
     await page.waitForFunction(()=>!document.getElementById('save').disabled);
     const filename='test-'+id+'.png';
     const wait=async()=>{
-      await page.waitForFunction(name=>document.getElementById('filename').textContent===name &&
-        (!document.getElementById('save').disabled || document.getElementById('stats').textContent==='Ingen SVG'),filename);
+      await page.waitForFunction(({filename,noSvg})=>document.getElementById('filename').textContent===filename &&
+        (!document.getElementById('save').disabled || document.getElementById('stats').textContent===noSvg),
+      {filename,noSvg:prior?'Ingen SVG':'No SVG'});
       if(await page.isDisabled('#save'))throw Error(await page.textContent('#notice'));
     };
     const start=performance.now();
