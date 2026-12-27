@@ -41,3 +41,5 @@ B · Vurder nu små former efter at Kontur har tegnet dem. På forsøg 1 blev 42
 
 8. **Beholdt** — Skeln mellem allerede rangerede flader og kurver i de sidste to kontroller. Fladerne har nu større spillerum, mens den oprindelige kurvekontrol fortsat gælder. Kaffe sparer 5,45 % i byte og 4,92 % i punkter og er 58 punkter fra målet. SSIM falder 0,00187. Havn sparer 2,71 % i punkter og 2,91 % i byte, med 186 færre spring.
 
+9. **Beholdt** — Vægt lysfejlen højere på ensfarvede områder ved hjælp af den lokale variation i et 5 × 5 felt. Kaffe vinder 0,00058 i SSIM og får syv færre spring. Prisen er 208 flere punkter. Lignende, mindre ændring på Havn med 18 ekstra spring. Begge har nu plads til en større prøve.
+

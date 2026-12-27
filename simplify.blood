@@ -72,14 +72,14 @@ priv fn drop_light(src: [u8], rendered: [u8], at: u64) -> f64 {
 // The usual verification passes check the surrounding pixels afterwards.
 @export("kt_select_drops")
 pub fn select_drops(src: [u8], base: [u8], trial: [u8], owners: [u32],
-                    width: u32, mut boxes: [u32], allowance: u32,
+                    width: u32, mut boxes: [u32], max_loss: u32,
                     peak: u32, light_limit: u32) -> u32 {
     let w = width.to_u64()
     let n = owners.len()
     if w == 0 || boxes.len() < 10 || src.len() != 4*n || src.len() != base.len() ||
        src.len() != trial.len() || n%w != 0 || boxes.len()%5 != 0 { return 0 }
     let h = n/w
-    let budget = 3*n.to_i64()*std.num.min(allowance,100).to_i64()/100
+    let budget = 3*n.to_i64()*std.num.min(max_loss,100).to_i64()/100
     let candidates: Vec<ShapeDrop> = []
     for id in 1..(boxes.len()/5) {
         let i = 5*id
@@ -109,12 +109,14 @@ pub fn select_drops(src: [u8], base: [u8], trial: [u8], owners: [u32],
                 if after-before > light_limit.to_f64() ||
                    (x > 0 && x+1 < w && fine_ridge(src,base,trial,p,1)) ||
                    (y > 0 && y+1 < h && fine_ridge(src,base,trial,p,w)) { blocked = true; break }
-                light += std.num.max(0.0,after*after-before*before)
+                // A small change in brightness is more noticeable in an even area.
+                let weight = 120.0/std.num.max(120,allowance(src,p,w)).to_f64()
+                light += weight*std.num.max(0.0,after*after-before*before)
             }
             if blocked { break }
         }
         if !owned || blocked || c.cost > budget { continue }
-        let rank = ((c.cost.to_f64()+0.2*light)*1024.0/saved.to_f64()).to_u64()
+        let rank = ((c.cost.to_f64()+light)*1024.0/saved.to_f64()).to_u64()
         candidates.push(ShapeDrop { slot: i+4, saved: saved, cost: c.cost, rank: rank })
     }
     candidates.sort_by { a, b => a.rank.cmp(b.rank) }
