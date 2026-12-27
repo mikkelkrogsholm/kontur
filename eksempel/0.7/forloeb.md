@@ -35,3 +35,7 @@ A · Modelvalg før konturerne tegnes. I den valgte version falder antal punkter
 
 B · Vurder nu små former efter at Kontur har tegnet dem. På forsøg 1 blev 42.940 små former på Havn og 7.638 på Kaffe prøvet mod den synlige baggrund. En rangordning efter den faktiske ændring i farve og lysstyrke for hvert punkt, der kan spares, kan supplere det tidlige valg af farvefelter. Behold kontrollen af nabopixels og de tynde streger.
 
+6. **Fravalgt** — Vælg små former efter faktisk ekstra farvefejl og kvadreret lysfejl pr. sparet punkt. Det giver overraskende 32.599 og 8.314 ekstra punkter. De normale forenklinger udebliver. Den nye sortering bruger midlertidig hukommelse i WebAssembly, så jeg undersøger, om browserens visning af de valgte redigeringer er blevet ugyldig.
+
+7. **Beholdt** — Genopret visningen af ændringer efter en eventuel udvidelse af WebAssembly-hukommelsen. De manglende forenklinger vender tilbage. Havn får 583 færre former, men 364 ekstra punkter i forhold til forsøg 5. På Kaffe går både punkter og byte ned. Når flader og kurver kontrolleres samtidig, får ændringerne i samme område stor indflydelse på hinanden.
+

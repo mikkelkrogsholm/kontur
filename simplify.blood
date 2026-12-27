@@ -51,6 +51,83 @@ priv fn fine_ridge(src: [u8], base: [u8], trial: [u8], p: u64, step: u64) -> boo
     false
 }
 
+@derive(Copy)
+priv struct ShapeDrop {
+    slot: u64 = 0
+    saved: u32 = 0
+    cost: i64 = 0
+    rank: u64 = 0
+}
+
+priv fn drop_light(src: [u8], rendered: [u8], at: u64) -> f64 {
+    let light = 0.0
+    for k in 0..3 {
+        light += (src[at+k].to_f64()-rendered[at+k].to_f64())*brightness(k)
+    }
+    std.num.max(light,-light)
+}
+
+// Spend a single image-wide allowance on the most economical small
+// shape removals. Each owner pixel belongs to only one candidate here.
+// The usual verification passes check the surrounding pixels afterwards.
+@export("kt_select_drops")
+pub fn select_drops(src: [u8], base: [u8], trial: [u8], owners: [u32],
+                    width: u32, mut boxes: [u32], allowance: u32,
+                    peak: u32, light_limit: u32) -> u32 {
+    let w = width.to_u64()
+    let n = owners.len()
+    if w == 0 || boxes.len() < 10 || src.len() != 4*n || src.len() != base.len() ||
+       src.len() != trial.len() || n%w != 0 || boxes.len()%5 != 0 { return 0 }
+    let h = n/w
+    let budget = 3*n.to_i64()*std.num.min(allowance,100).to_i64()/100
+    let candidates: Vec<ShapeDrop> = []
+    for id in 1..(boxes.len()/5) {
+        let i = 5*id
+        let saved = boxes[i+4]
+        if saved == 0 { continue }
+        boxes[i+4] = 0
+        let left = boxes[i].to_u64()
+        let top = boxes[i+1].to_u64()
+        let right = boxes[i+2].to_u64()
+        let bottom = boxes[i+3].to_u64()
+        if left >= right || top >= bottom || right > w || bottom > h { continue }
+        let c = Change {}
+        let owned = false
+        let blocked = false
+        let light = 0.0
+        for y in top..bottom {
+            for x in left..right {
+                let p = y*w+x
+                if owners[p].to_u64() != id { continue }
+                owned = true
+                let prior_count = c.count
+                difference(src,base,trial,4*p,mut c)
+                if c.peak.to_u32() > std.num.min(peak,254) { blocked = true; break }
+                if c.count == prior_count { continue }
+                let before = drop_light(src,base,4*p)
+                let after = drop_light(src,trial,4*p)
+                if after-before > light_limit.to_f64() ||
+                   (x > 0 && x+1 < w && fine_ridge(src,base,trial,p,1)) ||
+                   (y > 0 && y+1 < h && fine_ridge(src,base,trial,p,w)) { blocked = true; break }
+                light += std.num.max(0.0,after*after-before*before)
+            }
+            if blocked { break }
+        }
+        if !owned || blocked || c.cost > budget { continue }
+        let rank = ((c.cost.to_f64()+0.2*light)*1024.0/saved.to_f64()).to_u64()
+        candidates.push(ShapeDrop { slot: i+4, saved: saved, cost: c.cost, rank: rank })
+    }
+    candidates.sort_by { a, b => a.rank.cmp(b.rank) }
+    let kept: u32 = 0
+    for pick in candidates {
+        if pick.cost > budget { continue }
+        boxes[pick.slot] = pick.saved
+        budget -= pick.cost
+        kept += 1
+    }
+    kept
+}
+
 // Boxes are packed pixel ranges [left, top, right, bottom) followed by
 // the saving in nodes (one unit for a shorter curve command). A zero
 // saving means the edit is disabled.
@@ -96,4 +173,43 @@ pub fn select_edits(src: [u8], base: [u8], trial: [u8], owners: [u32],
         kept += 1
     }
     kept
+}
+
+test "shape removals spend the budget on saved points and protect ridges and peaks" {
+    let w: u64 = 12
+    let n: u64 = 5*w
+    let src = Vec.filled<u8>(4*n,255)
+    let base = Vec.filled<u8>(4*n,255)
+    let trial = Vec.filled<u8>(4*n,255)
+    let owners = Vec.filled<u32>(n,0)
+    let boxes: Vec<u32> = [0,0,0,0,0, 0,0,1,1,2, 1,0,2,1,4, 3,2,4,3,7,
+                         6,2,7,3,7, 9,2,10,3,7]
+    owners[0] = 1
+    owners[1] = 2
+    owners[2*w+3] = 3
+    owners[2*w+6] = 4
+    owners[2*w+9] = 5
+    for p in 0..n {
+        let level = if owners[p] == 3 { 120u8 } else { 60u8 }
+        for k in 0..3 {
+            src[4*p+k] = level
+            base[4*p+k] = level
+            trial[4*p+k] = level
+        }
+    }
+    for k in 0..3 {
+        trial[k] = 62
+        trial[4+k] = 62
+        trial[4*(2*w+3)+k] = 119
+        trial[4*(2*w+6)+k] = 81
+    }
+    trial[4*(2*w+9)] = 110
+    assert select_drops(src,base,trial,owners,12,mut boxes,5,48,20) == 1
+    assert boxes[9] == 0 && boxes[14] == 4 && boxes[19] == 0
+    boxes[9] = 2
+    boxes[19] = 7
+    boxes[24] = 7
+    boxes[29] = 7
+    assert select_drops(src,base,trial,owners,12,mut boxes,100,48,20) == 2
+    assert boxes[9] == 2 && boxes[14] == 4 && boxes[19] == 0 && boxes[24] == 0 && boxes[29] == 0
 }

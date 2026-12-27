@@ -689,7 +689,7 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
   // are independent line/curve replacements in the same box format.
   const size=4*w*h, drops=5*(result.shapes+1),count=drops+plan.boxes.length;
   const base=alloc(size),trial=alloc(size),data=alloc(count*4);
-  const boxes=new Uint32Array(e.memory.buffer,data,count);
+  let boxes=new Uint32Array(e.memory.buffer,data,count);
   boxes.fill(0,0,drops);
   boxes.set(plan.boxes,drops);
   const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
@@ -717,7 +717,10 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
   }
   draw(base,false);
   draw(trial,false);
-  e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,drops,0);
+  if(plan.opaque && plan.cover)e.kt_select_drops(src,size,base,size,trial,size,owners,w*h,w,data,drops,5,48,20);
+  else e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,drops,0);
+  // Sorting candidates can grow the Wasm heap and detach earlier views.
+  if(boxes.buffer!==e.memory.buffer)boxes=new Uint32Array(e.memory.buffer,data,count);
   // Recheck the surviving subset. Restoring one foreground detail can
   // change the visible edge of a different trial in an adjacent patch.
   for(let pass=0;pass<2;pass++){
