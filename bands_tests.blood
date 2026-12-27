@@ -1,0 +1,75 @@
+namespace kontur
+
+test "bands accept a smooth varying field and reject flat, textured and translucent fields" {
+    let w: u64 = 160
+    let n: u64 = w*144
+    let src = Vec.filled<u8>(4*n,252)
+    for i in 0..n {
+        let x = i%w
+        let y = i/w
+        src[4*i] = (20+x).to_u8()
+        src[4*i+1] = (40+y).to_u8()
+        src[4*i+2] = (30+x/2).to_u8()
+        if x < 5 || x+5 >= w || y < 5 || y+5 >= n/w { src[4*i+3] = 0 }
+    }
+    assert bandable(src,w.to_u32()) == 1
+    for i in 0..n {
+        let x = i%w
+        let y = i/w
+        let noise = (x*9+y*13+x*y*7)%23
+        src[4*i] += noise.to_u8()
+        src[4*i+1] += noise.to_u8()
+    }
+    assert bandable(src,w.to_u32()) == 0
+    for i in 0..n {
+        src[4*i] = 60
+        src[4*i+1] = 100
+        src[4*i+2] = 120
+    }
+    assert bandable(src,w.to_u32()) == 0
+    for i in 0..n {
+        src[4*i] = (20+i%w).to_u8()
+        src[4*i+3] = 200
+    }
+    assert bandable(src,w.to_u32()) == 0
+}
+
+test "a band preserves a creased boundary, transparent hole and largest region" {
+    let w: u64 = 90
+    let n: u64 = w*24
+    let src = Vec.filled<u8>(4*n,252)
+    let ids = Vec.filled<u8>(n,0)
+    for i in 0..n {
+        let x = i%w
+        let y = i/w
+        let fold = 50+y/6
+        let c = if x < fold { 42+x/4 } else if x == fold { 105 } else { 145+x/4 }
+        for k in 0..3 { src[4*i+k] = c.to_u8() }
+        if x < 2 || x >= 87 || (x >= 9 && x < 13 && y >= 9 && y < 13) { src[4*i+3] = 0 }
+        if x == 2 { src[4*i+3] = 180 }
+    }
+    assert band(src,w.to_u32(),mut ids) == 2
+    for y in 0..24 {
+        let fold = 50+y/6
+        assert ids[y*w] == 0 && ids[y*w+2] == 1
+        assert ids[y*w+fold-2] == 1 && ids[y*w+fold+2] == 2
+        assert ids[y*w+87] == 0
+    }
+    assert ids[10*w+10] == 0
+}
+
+test "two-row bands preserve a fold and reject too many independent fields" {
+    let src = Vec.filled<u8>(4*60*2,255)
+    let ids = Vec.filled<u8>(60*2,0)
+    for i in 0..(60*2) {
+        for k in 0..3 { src[4*i+k] = if i%60 < 24 { 36 } else { 180 } }
+    }
+    assert band(src,60,mut ids) == 2
+    assert ids[12] == 2 && ids[36] == 1
+    let crowded = Vec.filled<u8>(4*360*4,255)
+    let parts = Vec.filled<u8>(360*4,0)
+    for i in 0..(360*4) {
+        for k in 0..3 { crowded[4*i+k] = if (i%360)/24%2 == 0 { 44 } else { 160 } }
+    }
+    assert band(crowded,360,mut parts) == 0
+}

@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 3600 2400" fill-rule="evenodd">
+  <defs>
+<linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="3416" y1="2096" x2="3416" y2="2403"><stop stop-color="#c6a672"/><stop offset="1" stop-color="#c7bb66"/></linearGradient>
+<linearGradient id="g3" gradientUnits="userSpaceOnUse" x1="2732" y1="2285" x2="3250" y2="2285"><stop stop-color="#a4b36b"/><stop offset="1" stop-color="#beb36b"/></linearGradient>
+<linearGradient id="g4" gradientUnits="userSpaceOnUse" x1="2266" y1="1997" x2="2806" y2="1997"><stop stop-color="#8da076"/><stop offset="1" stop-color="#a89f76"/></linearGradient>
+<linearGradient id="g5" gradientUnits="userSpaceOnUse" x1="172" y1="158" x2="254" y2="520"><stop stop-color="#2223bf"/><stop offset="1" stop-color="#2b3ab2"/></linearGradient>
+<linearGradient id="g6" gradientUnits="userSpaceOnUse" x1="2747" y1="2039" x2="3241" y2="2040"><stop stop-color="#a5a275"/><stop offset="1" stop-color="#bea374"/></linearGradient>
+<linearGradient id="g7" gradientUnits="userSpaceOnUse" x1="2325" y1="123" x2="2982" y2="123"><stop stop-color="#901ec3"/><stop offset="1" stop-color="#b122c0"/></linearGradient>
+<linearGradient id="g8" gradientUnits="userSpaceOnUse" x1="3081" y1="343" x2="3642" y2="343"><stop stop-color="#b62fb9"/><stop offset="1" stop-color="#d22fb8"/></linearGradient>
+<linearGradient id="g9" gradientUnits="userSpaceOnUse" x1="3405" y1="1763" x2="3404" y2="2099"><stop stop-color="#c69080"/><stop offset="1" stop-color="#c6a672"/></linearGradient>
+<linearGradient id="ga" gradientUnits="userSpaceOnUse" x1="2291" y1="1433" x2="2810" y2="1432"><stop stop-color="#8e778e"/><stop offset="1" stop-color="#a87b8c"/></linearGradient>
+<linearGradient id="gb" gradientUnits="userSpaceOnUse" x1="2752" y1="1414" x2="3270" y2="1414"><stop stop-color="#a5778e"/><stop offset="1" stop-color="#bf798d"/></linearGradient>
+<linearGradient id="gc" gradientUnits="userSpaceOnUse" x1="2901" y1="112" x2="3599" y2="112"><stop stop-color="#ad21c1"/><stop offset="1" stop-color="#d01dc3"/></linearGradient>
+<linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="2718" y1="1737" x2="3262" y2="1738"><stop stop-color="#a48d81"/><stop offset="1" stop-color="#bf8f80"/></linearGradient>
+<linearGradient id="ge" gradientUnits="userSpaceOnUse" x1="3408" y1="1388" x2="3409" y2="1759"><stop stop-color="#c7768f"/><stop offset="1" stop-color="#c58f80"/></linearGradient>
+<linearGradient id="gf" gradientUnits="userSpaceOnUse" x1="3065" y1="918" x2="3632" y2="918"><stop stop-color="#b556a1"/><stop offset="1" stop-color="#d156a2"/></linearGradient>
+<linearGradient id="gg" gradientUnits="userSpaceOnUse" x1="15" y1="108" x2="735" y2="108"><stop stop-color="#1d1dc3"/><stop offset="1" stop-color="#4121c1"/></linearGradient>
+<linearGradient id="gh" gradientUnits="userSpaceOnUse" x1="657" y1="131" x2="1308" y2="130"><stop stop-color="#3d23c0"/><stop offset="1" stop-color="#5d1ec2"/></linearGradient>
+<linearGradient id="gi" gradientUnits="userSpaceOnUse" x1="2020" y1="1278" x2="2112" y2="1677"><stop stop-color="#7f6f93"/><stop offset="1" stop-color="#878983"/></linearGradient>
+<linearGradient id="gj" gradientUnits="userSpaceOnUse" x1="1397" y1="127" x2="2098" y2="127"><stop stop-color="#6220c1"/><stop offset="1" stop-color="#8521c1"/></linearGradient>
+<linearGradient id="gk" gradientUnits="userSpaceOnUse" x1="283" y1="2025" x2="906" y2="2025"><stop stop-color="#2aa175"/><stop offset="1" stop-color="#49a175"/></linearGradient>
+<linearGradient id="gl" gradientUnits="userSpaceOnUse" x1="593" y1="1418" x2="1243" y2="1418"><stop stop-color="#39778e"/><stop offset="1" stop-color="#5a798d"/></linearGradient>
+<linearGradient id="gm" gradientUnits="userSpaceOnUse" x1="409" y1="434" x2="999" y2="434"><stop stop-color="#3036b4"/><stop offset="1" stop-color="#4e34b5"/></linearGradient>
+<linearGradient id="gn" gradientUnits="userSpaceOnUse" x1="201" y1="2005" x2="308" y2="2464"><stop stop-color="#1fa275"/><stop offset="1" stop-color="#32bd65"/></linearGradient>
+<linearGradient id="go" gradientUnits="userSpaceOnUse" x1="2110" y1="2273" x2="2777" y2="2272"><stop stop-color="#85b36b"/><stop offset="1" stop-color="#a7b16c"/></linearGradient>
+<linearGradient id="gp" gradientUnits="userSpaceOnUse" x1="-51" y1="1806" x2="558" y2="1806"><stop stop-color="#19957d"/><stop offset="1" stop-color="#38907f"/></linearGradient>
+<linearGradient id="gq" gradientUnits="userSpaceOnUse" x1="1710" y1="2036" x2="2320" y2="2036"><stop stop-color="#71a275"/><stop offset="1" stop-color="#90a275"/></linearGradient>
+<linearGradient id="gr" gradientUnits="userSpaceOnUse" x1="1036" y1="321" x2="1616" y2="320"><stop stop-color="#502fb8"/><stop offset="1" stop-color="#6d2cbb"/></linearGradient>
+<linearGradient id="gs" gradientUnits="userSpaceOnUse" x1="2931" y1="1198" x2="3644" y2="1199"><stop stop-color="#ae6698"/><stop offset="1" stop-color="#d26c94"/></linearGradient>
+<linearGradient id="gt" gradientUnits="userSpaceOnUse" x1="2940" y1="634" x2="3620" y2="634"><stop stop-color="#af44ac"/><stop offset="1" stop-color="#d142ad"/></linearGradient>
+<linearGradient id="gu" gradientUnits="userSpaceOnUse" x1="570" y1="2279" x2="1324" y2="2280"><stop stop-color="#38b26b"/><stop offset="1" stop-color="#5eb36b"/></linearGradient>
+<linearGradient id="gv" gradientUnits="userSpaceOnUse" x1="1341" y1="2277" x2="2103" y2="2277"><stop stop-color="#5fb26b"/><stop offset="1" stop-color="#85b36b"/></linearGradient>
+<linearGradient id="gw" gradientUnits="userSpaceOnUse" x1="-20" y1="1500" x2="680" y2="1500"><stop stop-color="#1b7c8b"/><stop offset="1" stop-color="#3e7f89"/></linearGradient>
+<linearGradient id="gx" gradientUnits="userSpaceOnUse" x1="1178" y1="1493" x2="1778" y2="1493"><stop stop-color="#577e8a"/><stop offset="1" stop-color="#757d8b"/></linearGradient>
+<linearGradient id="gy" gradientUnits="userSpaceOnUse" x1="1800" y1="900" x2="2417" y2="901"><stop stop-color="#7654a3"/><stop offset="1" stop-color="#9556a1"/></linearGradient>
+<linearGradient id="gz" gradientUnits="userSpaceOnUse" x1="2111" y1="1731" x2="2768" y2="1731"><stop stop-color="#858f80"/><stop offset="1" stop-color="#a68c82"/></linearGradient>
+<linearGradient id="g10" gradientUnits="userSpaceOnUse" x1="2054" y1="628" x2="2705" y2="628"><stop stop-color="#8241ae"/><stop offset="1" stop-color="#a344ac"/></linearGradient>
+<linearGradient id="g11" gradientUnits="userSpaceOnUse" x1="229" y1="484" x2="230" y2="901"><stop stop-color="#2b39b3"/><stop offset="1" stop-color="#2455a2"/></linearGradient>
+<linearGradient id="g12" gradientUnits="userSpaceOnUse" x1="2503" y1="878" x2="3098" y2="879"><stop stop-color="#9953a3"/><stop offset="1" stop-color="#b754a3"/></linearGradient>
+<linearGradient id="g13" gradientUnits="userSpaceOnUse" x1="310" y1="863" x2="951" y2="863"><stop stop-color="#2b53a3"/><stop offset="1" stop-color="#4b51a4"/></linearGradient>
+<linearGradient id="g14" gradientUnits="userSpaceOnUse" x1="1216" y1="885" x2="1842" y2="885"><stop stop-color="#5955a2"/><stop offset="1" stop-color="#7852a4"/></linearGradient>
+<linearGradient id="g15" gradientUnits="userSpaceOnUse" x1="1428" y1="537" x2="2082" y2="537"><stop stop-color="#633db0"/><stop offset="1" stop-color="#843cb1"/></linearGradient>
+<linearGradient id="g16" gradientUnits="userSpaceOnUse" x1="947" y1="2042" x2="1616" y2="2042"><stop stop-color="#4ba275"/><stop offset="1" stop-color="#6da374"/></linearGradient>
+<linearGradient id="g17" gradientUnits="userSpaceOnUse" x1="2524" y1="435" x2="3109" y2="435"><stop stop-color="#9a35b5"/><stop offset="1" stop-color="#b736b5"/></linearGradient>
+<linearGradient id="g18" gradientUnits="userSpaceOnUse" x1="2140" y1="1151" x2="2889" y2="1151"><stop stop-color="#876698"/><stop offset="1" stop-color="#ac6698"/></linearGradient>
+<linearGradient id="g19" gradientUnits="userSpaceOnUse" x1="694" y1="1112" x2="1391" y2="1112"><stop stop-color="#3e639a"/><stop offset="1" stop-color="#616499"/></linearGradient>
+<linearGradient id="g1a" gradientUnits="userSpaceOnUse" x1="1382" y1="1193" x2="2128" y2="1193"><stop stop-color="#616996"/><stop offset="1" stop-color="#866997"/></linearGradient>
+<linearGradient id="g1b" gradientUnits="userSpaceOnUse" x1="1353" y1="1783" x2="2089" y2="1783"><stop stop-color="#5f927e"/><stop offset="1" stop-color="#849080"/></linearGradient>
+<linearGradient id="g1c" gradientUnits="userSpaceOnUse" x1="798" y1="666" x2="1425" y2="665"><stop stop-color="#4446ab"/><stop offset="1" stop-color="#6344ac"/></linearGradient>
+<linearGradient id="g1d" gradientUnits="userSpaceOnUse" x1="1928" y1="275" x2="2509" y2="275"><stop stop-color="#7c2abb"/><stop offset="1" stop-color="#992bbb"/></linearGradient>
+<linearGradient id="g1e" gradientUnits="userSpaceOnUse" x1="586" y1="1752" x2="1325" y2="1752"><stop stop-color="#398e80"/><stop offset="1" stop-color="#5e8f80"/></linearGradient>
+<linearGradient id="g1f" gradientUnits="userSpaceOnUse" x1="-46" y1="1155" x2="664" y2="1155"><stop stop-color="#196499"/><stop offset="1" stop-color="#3d6897"/></linearGradient>
+  </defs>
+  <g id="farve-1" fill="#2c6798">
+<path fill="url(#g1f)" d="M0 0h3600v2400h-3600Z"/>
+  </g>
+  <g id="farve-2" fill="#4b8f80">
+<path fill="url(#g1e)" d="M0 0h3600v2400h-3600v-1060h420l159-2q8-32 40-29 5-34 40-30 6-35 41-28l-1-60q-17 1-28-11-3-35 1-71-15-22-11-49h-31c-15-6-5-14-12-17q-54-4-105-15c-10-4-12-15-23-18h-20l-20-10h-20c-5-1-8-6-12-7l-25-5c-5-2-8-7-13-8h-20l-20-10h-30q-10-6-12-17l-48-13q-29 3-57-2-2-13-13-19c-11 0-29-2-39 3q0 12-11 18h-130Z"/>
+  </g>
+  <g id="farve-3" fill="#8b2abb">
+<path fill="url(#g1d)" d="M0 0h3600v2400h-2260v-137l88-45 5-15q33 3 40-30l65-14q3-30 32-29 22-6 22-28l67-14v-47l-26-4c-6-6-1-47 0-56l-23-10c-8-3-19 3-27-4l-4-15c-6-3-13 0-19-2l-20-10c-9-3-18 1-27-3l-5-15c-10-18-24-7-35-15l-4-15-85-26q-3-21-23-18l-21-11 1-148c-5-3-19 3-27-2-4-3-2-22-15-27l-19-1-7-2-4-17q-17 0-35-3l-4-17-35-4q-3-16-16-26h-479q6-36-30-30 1-40-12-77-34 0-28-33l-12-37-25-5c-5-10-1-19-3-28q-15-26-10-56l39-15q6-33 40-30 6-35 41-28l-1-60q-17 1-28-11-3-35 1-71-15-22-11-49h-31c-15-6-5-14-12-17q-54-4-105-15c-10-4-12-15-23-18h-20l-20-10h-20c-5-1-8-6-12-7l-25-5c-5-2-8-7-13-8h-20l-20-10h-30q-10-6-12-17l-48-13q-29 3-57-2-2-13-13-19c-11 0-29-2-39 3q0 12-11 18h-130Z"/>
+  </g>
+  <g id="farve-4" fill="#5345ab">
+<path fill="url(#g1c)" d="M0 0h1350q-4 44 3 88l25 5 15 25 65 25 15 25 25 5 15 25 25 5 15 25 25 5 15 25 25 5 15 25 25 5 15 25 177 3q12 13 21 28l26 3 4 17q31-4 50 20l36 4 4 16q19 3 35 15l5 15 65 14 13 21q1 34-10 65l-26 4q-8 38-14 76l-26 4-12 66-68 13-4 17q-32-6-59 13l-60 8c0 93-10 178-10 270h-30c-30 6-69 27-100 30h-90l-20 20q-55 9-110 10c-17 3-5 14-12 18l-68 2-12 128-27 3-13 67q-13 5-28 2-10 6-12 18l-25 5c-16 19-7 52-15 75l-25 5q-7 37-15 75-16 2-28 12l-10 90-27 3q-2 12-13 17h-440q5-35-30-30 2-40-12-77l-25-5-15-65-25-5q-13-42-13-84 40-4 53-42l26-3q7-33 41-28l-1-60q-16-1-28-11l1-71q-15-22-11-49h-31c-15-6-5-14-12-17q-49-10-98-13l-22-17-68-13-50-20-70-10-20-20q-45-4-90-10l-20-21c-52 0-34 18-50 21h-130Z"/>
+  </g>
+  <g id="farve-5" fill="#72917f">
+<path fill="url(#g1b)" d="M1833 1923l-5 15-85 15-5 15-40 10-58 12-22-17-35-6-4-15-66-15-5-15c-9-16-24-6-35-15l-4-15-85-26-5-15-39-14 1-147 77-2q1-13 12-18 55-1 110-10l20-20h60l60-20h60q11-5 13-17l68-5q12 8 19 20l59 2 22 19h50q11 9 19 21c6 4 22-1 29 1 2 0 40 10 41 10 7 4-3 12 10 19l30 1v49c2 9 10 9 11 20l-2 80c-28 0-45-1-49 30-48 0-87 7-130 20-25 8-12 12-22 18Z"/>
+  </g>
+  <g id="farve-6" fill="#736996">
+<path fill="url(#g1a)" d="M2098 1278l-75 15q-3 11-13 17l-67 13-5 15-68 12c-17 5-5 14-12 18l-68 12v220q-29-9-42 18l-68 2-60 20h-60l-20 20q-55 9-110 10-11 5-12 18l-98 1-21-29-26-3-4-17-35-3-13-20q-33 5-42-27l-29-2 3-15q34 0 27-33l13-67q29-6 35-35-10-40 30-50c8-23-1-56 15-75l25-5q2-12 12-18 15 3 28-2l13-67 27-3 12-128 68-2c7-4-5-15 12-18q55-1 110-10l20-20h90l20-10h30c28-6 48-24 80-20q31 12 60 30h50c17 4 5 14 13 18l35 5 40 10 5 15 75 15q13 26 42 17c0 49 2 94 9 140h-29Z"/>
+  </g>
+  <g id="farve-7" fill="#4f649a">
+<path fill="url(#g19)" d="M1378 1218c-7 11-22-6-29 12q-2 29-11 58-13 5-28 2-10 6-12 18l-25 5c-16 19-7 52-15 75l-25 5q-7 37-15 75-16 2-28 12l-10 90-27 3q-2 12-13 17h-440q5-35-30-30 2-40-12-77l-25-5-15-65-25-5q-13-42-13-84 40-4 53-42l26-3q7-33 41-28l-1-60q-16-1-28-11l-8-117 7-3c9-3 19 4 28-2l5-15c12-8 38-11 45-15l5-15q62-10 117-43 33 4 43-27l35-5 5-15 65-15 5-16h116q9 30 40 29 8 30 40 30l14 26 65 24q10 12 15 27 33-2 39 30l40 11Z"/>
+  </g>
+  <g id="farve-8" fill="#9a6698">
+<path fill="url(#g18)" d="M2950 0h650v2400h-2260v-137l88-45 5-15q33 3 40-30l65-14q3-30 32-29 22-6 22-28l67-14v-47l-26-4c-4-5-2-39-2-47h19l20-10h20l20-10c9-2 18 2 28-2 7-4-5-13 12-18h20l58-12q6-27 32-18l48-12 5-15 17-3 18-2c4-2 7-7 12-8h20l20-10h60c5-35 18-30 49-30l2-80c-1-11-9-11-11-20v-49l-30-1c-13-7-3-15-10-19-10-5-20 1-29-2l-12-8c-7-2-23 3-29-1q-7-13-19-21-41 11-72-19-33 3-65-4 0-14-13-18l-31 1v-219l68-12 5-15c9-4 17-1 27-3 5-1 8-6 13-7l35-5 5-15c9-4 18-1 27-3l20-10h20q10-6 13-17l75-15c9-4 11-15 22-18h29l2-30c-2-10-9-11-11-20v-90l-37-2-5-15-75-15-5-15c-10-4-19-1-28-3l-20-10h-20c-17-5-5-14-12-17-18-9-40 1-58-3l-60-30v-110l10-20v-140l60-8q28-18 59-13 4-29 31-18l41-12 12-66q28 6 28-22 14-28 12-58l26-4 10-59h21l20-10h100q11-9 20-20l191-10 12-47q39-2 40-41 42 3 40-40l26-3 4-16q33-6 67-3l20-10q50 11 90-20l180-10 10-20Z"/>
+  </g>
+  <g id="farve-9" fill="#a935b5">
+<path fill="url(#g17)" d="M2950 0h650v760h-130l-20 10h-60l-20 10h-180l-20 10q-55 5-108-12l-4-16-65-24-15-17-25-3-15-27-35-4-13-19c-24-16-64 2-90-6l-22-29-65-15q-12-27-40-30l-15-25-25-5-15-25-65-25-15-25-25-5-15-25-37-13 12-47 26-4q7-44 50-50 3-13 4-27l26-3 4-16q73-12 147-13l30-20 180-10 10-20Z"/>
+  </g>
+  <g id="farve-10" fill="#5ba374">
+<path fill="url(#g16)" d="M0 1340h580l13 68 25 5 15 65 25 5 15 75 25 5 1 36-27 3q-8 30-39 30-20 29-53 42c0 50 10 92 10 146 7 4 19-3 27 2l16 26 25 5 5 15 107 22q10 6 13 18l67 12c17 5 5 14 13 18l35 5q9 31 42 27c6-6 0-20 13-27l57-3q11-5 13-17l85-15 5-15q67-19 137-23 11-5 13-17l78-14 38 12 5 15 85 26 4 15c11 9 26-1 35 15l5 15 66 15 4 15 50 14v56l26 4 4 39-71 22q-7 32-39 30l-15 27-65 14-15 26-25 4-15 26-25 4-14 16-39 14v137h-1340Z"/>
+  </g>
+  <g id="farve-11" fill="#733cb1">
+<path fill="url(#g15)" d="M1670 720l-40-20h-40l-20-10h-100l-12-59-27-3-12-57-27-3c-9-7-10-56-12-68l13-17 65-15 15-25 35-5 5-15q31-1 40-30l105-25q8-30 40-30l5-14 147-3q12 13 21 28l26 3 4 17q31-4 50 20l36 4 4 16q19 3 35 15l5 15 65 14 13 21q1 34-10 65l-26 4q-8 38-14 76l-26 4-12 66-68 13-4 17-78 11q-31 20-61 0Z"/>
+  </g>
+  <g id="farve-12" fill="#6954a3">
+<path fill="url(#g14)" d="M1820 730l10 20-10 260h-30c-30 6-69 27-100 30h-90l-20 20q-55 9-110 10c-17 3-5 14-12 18l-58 2q-11-6-12-18-17-9-36-14-7-32-39-30l-15-27-65-24q-8-31-40-30-8-31-40-30-30-49 27-47 13-22 38-22l15-25 65-15q11-27 40-30l15-25 65-25 15-25q78-33 157-3l48 3 32 17Z"/>
+  </g>
+  <g id="farve-13" fill="#3b52a4">
+<path fill="url(#g13)" d="M753 1013l-5 15-35 5-23 27-67-2q-2-13-13-18l-90-10-30-20-60-10-90-30h-30q-10-6-12-17-53-17-108-13l3-17 25-5 5-25 75-25 15-25 25-5 15-25 25-5 15-25 65-25 15-25 25-5 15-25 25-5 15-25 25-5 22-29 108 3 5 16 25 5 15 25 25 5 15 25 25 5 15 25 25 5 15 25 25 5 15 25q28 3 40 30l25 5 15 25 25 5 2 17l-2 18q-32 13-65 15l-5 15q-36-4-50 30Z"/>
+  </g>
+  <g id="farve-14" fill="#a854a3">
+<path fill="url(#g12)" d="M3060 1040l-27 2q-5 30-32 18-22 16-48 13c-10 6-3 25-23 28l-30-11-37-2q-2-13-13-18l-57-2-15-25-98-13-30-20q-49-9-97-22l-23-18c-39-7-103-5-137 13l-103 57q-25-8-32 18l-65 15-15 25-35 5q-9 23-33 17c-17-9-5-14-12-17l-68-13q-10-6-12-17l-35-5-40-10-5-15-58-3c-7-2-48-25-60-30 0-92 10-177 10-270q43 1 80-20l39-1 4-17 68-13 12-66 26-4q6-38 14-76l26-4q12-28 10-59c46-9 94-2 141-10l20-20 190-10q33 10 53 38l25 5 15 25 65 25 15 25 25 5 15 25 25 5 15 25 65 15 22 29c27 8 67-2 99 9l4 16 35 4 15 27q44 10 79 40l26 4 4 16 37 2l-1 68c-7 11-23-6-28 12Z"/>
+  </g>
+  <g id="farve-15" fill="#2746ab">
+<path fill="url(#g11)" d="M0 500h379l15 27 65 14 15 26 36 3 4 17 65 14q17 27 11 59l-37 13-15 25-25 5-15 25-25 5-15 25-65 25-15 25-25 5-15 25-25 5-15 25-25 5q-21 20-50 20l-5 25-68 1-20 21h-130Z"/>
+  </g>
+  <g id="farve-16" fill="#9343ad">
+<path fill="url(#g10)" d="M2263 1043l-5 15-65 15-15 25-35 5q-9 23-33 17c-17-9-5-14-12-17l-68-13q-10-6-12-17l-35-5-40-10-5-15-58-3c-7-2-48-25-60-30 0-92 10-177 10-270q43 1 80-20l39-1 4-17 68-13 12-66 26-4q6-38 14-76l26-4q12-28 10-59c46-9 94-2 141-10l20-20 190-10q33 10 53 38l25 5 15 25 65 25 15 25 25 5 15 25 25 5 15 25 65 15c4 2 12 17 12 17l-2 18-35 5-5 15-35 5-15 25q-49 2-80 40l-35 5-5 15-58 12-22 28-38 2v150q-82 13-152 58Z"/>
+  </g>
+  <g id="farve-17" fill="#988d81">
+<path fill="url(#gz)" d="M1738 1968c7-4-5-13 12-18l78-12 5-15 75-15c6-3-5-10 22-18 43-13 82-20 130-20 4-31 21-30 49-30 1-62-9-112 1-170 22-4 48-1 68-12q12-26 40-20l15-15 35-5 5-15 65-15q1-13 12-18h150l20 20 270-1-10-306q33-5 53-31 32 2 40-30l27-3c0-41 10-75 10-118 8-4 19 2 28-2 13-6 8-20 15-26l76-14 4-17 27-2 10-180c5-18 21-1 28-12l2-58h70l20-10h180l20-10h60l20-10h130v1640h-2260v-137l39-14 14-16 25-4 15-26 25-4 15-26 65-14q3-30 32-29 22-6 22-28l71-22c-8-81-32 0-32-90Z"/>
+  </g>
+  <g id="farve-18" fill="#8555a3">
+<path fill="url(#gy)" d="M2263 1043l-5 15-65 15-15 25-35 5q-9 23-33 17c-17-9-5-14-12-17l-68-13q-10-6-12-17l-35-5-40-10-5-15-58-3c-7-2-48-25-60-30 0-92 10-177 10-270q43 1 80-20l39-1 4-17 47-13 58 14q2 11 12 17h30l90 30 60 10 20 20 78 13q1 11 12 17l68 13q7 24 32 17v130q-82 13-152 58Z"/>
+  </g>
+  <g id="farve-19" fill="#677d8a">
+<path fill="url(#gx)" d="M1790 1380v220q-29-9-42 18l-68 2-60 20h-60l-20 20q-55 9-110 10-11 5-12 18l-98 1-21-29-26-3-4-17-35-3-13-20q-33 5-42-27l-29-2 3-15q34 0 27-33l13-67q29-6 35-35-10-40 30-50c8-23-1-56 15-75l25-5 5-16 125 1 12 17q54-2 108 3-1 16 12 27 55-6 108 13 1 12 12 17Z"/>
+  </g>
+  <g id="farve-20" fill="#2d7e8a">
+<path fill="url(#gw)" d="M0 1340h580l13 68 25 5 15 65 25 5 15 75 25 5 1 36-27 3q-8 30-39 30-18 30-53 40l-150-2-20-10h-100l-20-20h-140l-20-10h-100l-30-10Z"/>
+  </g>
+  <g id="farve-21" fill="#73b36b">
+<path fill="url(#gv)" d="M2110 2230v170h-770v-137l39-14 14-16 25-4 15-26 25-4 15-26 65-14q3-30 32-29 22-6 22-28 47-21 98-12l30 30h50l30 20h50l20 20 60 10q10 6 13 18l67 12c17 5 5 14 13 18Z"/>
+  </g>
+  <g id="farve-22" fill="#4bb36b">
+<path fill="url(#gu)" d="M0 1620l18 3c4 1 7 6 12 7h100l20 10h140q11 9 20 20h100l20 10h150v50l10 20v80c7 4 19-3 27 2q7 32 41 31l5 15c9 4 18 0 27 2l88 23q6 26 32 17c5 1 8 6 13 8l17 2 18 3q7 24 32 17l20 10v140l28 3q10 14 22 27l108 23 5 15 65 15q7 24 32 17l48 13q7 25 32 17l70 40h20v140h-1340Z"/>
+  </g>
+  <g id="farve-23" fill="#c043ad">
+<path fill="url(#gt)" d="M2950 0h650v760h-130l-20 10h-60l-20 10h-180q-60 25-120 1-11-6-12-19-46-8-80-41l-25-3-15-27-35-4-4-16-27-4c-6-7 3-22-2-27l68-22 15-25 35-5 5-15 25-5 15-25 25-5 15-25 25-5 15-25 37-13-12-47-25-5-15-45-25-5-15-55-25-5-15-47c-7-6-18 1-26-3l-22-19-20 1Z"/>
+  </g>
+  <g id="farve-24" fill="#c06996">
+<path fill="url(#gs)" d="M2780 1283q33-5 53-31 32 2 40-30l27-3c0-41 10-75 10-118 8-4 19 2 28-2 13-6 8-20 15-26l76-14 4-17 27-2 10-180c5-18 21-1 28-12l2-58h70l20-10h180l20-10h60l20-10h130v1000h-250q-33-10-52-37l-25-5-15-25-25-5-15-25-25-5-15-25-25-5-15-25q-53-14-108-13l-20-20h-220Z"/>
+  </g>
+  <g id="farve-25" fill="#5e2cba">
+<path fill="url(#gr)" d="M0 0h1350q-4 44 3 88l25 5 15 25 65 25 15 25 25 5 15 25 25 5 15 25 25 5 15 25 17 2 23 28 25 5 15 25 25 5 2 17q-35-2-50 30l-97 23-15 25q-25 0-38 22-33-4-42 28l-65 15q-7 18-23 28-22 0-40-11l-60 1-100-31-137 3q-64 38-133 67-33-4-42 28l-35 5-5 15q-32 0-40 30c-30 12-147 33-178 21-14-6-10-30-21-38l-65-14-4-17-36-3-15-26-65-14-15-27h-379Z"/>
+  </g>
+  <g id="farve-26" fill="#81a375">
+<path fill="url(#gq)" d="M2273 2028q15 2 27 12l10 90-47 13-5 15-25 5-15 25-25 5-23 27q-74 18-147-2c-8-4 4-13-13-18l-67-12-5-15-68-13-7-2-5-15-58-3-30-20h-50l-22-27-34-3-5-49-26-4-1-17c3-3-4-21 1-27 11-14 81-15 97-23l20-20 78-12 5-15 75-15c7-4-5-13 12-18 14-4 68-19 80-20h50l30-30 108 12 4 16 68 12Z"/>
+  </g>
+  <g id="farve-27" fill="#28927e">
+<path fill="url(#gp)" d="M810 2140q-25-8-32 18l-75 15-5 15-65 15-5 15-38 2-10 150q-40-10-30 30h-550v-780l18 3c4 1 7 6 12 7h100l20 10h140l20 20h100l20 10h150c0 52 10 96 10 150 7 4 19-3 27 2l16 26 25 5 5 15 115 25 5 15 57 12q31 25 70 30v140Z"/>
+  </g>
+  <g id="farve-28" fill="#98b26c">
+<path fill="url(#go)" d="M2752 2169l-2 191-10 20v20h-630v-170l68-12 15-25 25-5 15-25 25-5 5-15 35-5 22-18 30 10h150l20 10h220Z"/>
+  </g>
+  <g id="farve-29" fill="#28af6d">
+<path fill="url(#gn)" d="M810 2140q-25-8-32 18l-75 15-5 15-65 15-5 15-38 2-10 150q-40-10-30 30h-550v-390h180q55-32 118-42l5-15 75-15 5-15 35-5 15-25 115-25 5-15 37-13c16-3 55 3 68 13l5 15 115 25 5 15 57 12q31 25 70 30v140Z"/>
+  </g>
+  <g id="farve-30" fill="#3e34b5">
+<path fill="url(#gm)" d="M0 0h1350v100l-12 18-25 5-15 15-35 5-5 15-25 5q-19 28-50 40l-5 15-65 15q-12 26-40 30l-15 25-35 5-5 15-26 5-1 56 27 3q13 21 13 47l27 3c8 7 3 20 12 29l-2 17-40 10-128 62q-33-4-42 28l-35 5-5 15q-32 0-40 30c-6 2-71 20-78 21l-107-3-14-35-65-14-4-17-36-3-15-26-65-14-15-27h-379Z"/>
+  </g>
+  <g id="farve-31" fill="#4a788e">
+<path fill="url(#gl)" d="M1300 1290l-2 18-25 5-3 17c-8 19-5 38-12 58l-25 5q-7 37-15 75-16 2-28 12l-10 90-27 3q-2 12-13 17h-440q5-35-30-30 2-40-12-77l-25-5-15-65-25-5q-13-42-13-84 40-4 53-42l28-11q36-46 89-21l220 10 60 20Z"/>
+  </g>
+  <g id="farve-32" fill="#38a275">
+<path fill="url(#gk)" d="M810 2140q-25-8-32 18l-68 12q-10 6-12 18l-58 12c-17 7-4 11-12 18q-39 9-68-18l-47-12-5-15-35-5-15-25-105-25q-10-32-43-28-10-6-12-17l-65-15-15-25-35-5-3-18q54-33 118-42l5-15 75-15 5-15 35-5 15-25 107-23c17-6 4-12 13-17 15-10 48-16 67-13l38 13 5 15 115 25 5 15 57 12q31 25 70 30v140Z"/>
+  </g>
+  <g id="farve-33" fill="#7320c1">
+<path fill="url(#gj)" d="M1350 0h540 290l8 3-10 25q-39 1-40 40l-25 5-15 25-25 5-15 35-25 5-15 25-25 5-15 45-25 5q-12 15-15 35l-25 5-15 25-25 5-5 25h-195l-15-25-25-5-15-25-25-5-15-25-25-5-15-25-25-5-23-28-17-2-15-25-65-25q-10-31-43-28Z"/>
+  </g>
+  <g id="farve-34" fill="#847c8b">
+<path fill="url(#gi)" d="M2260 1290c2 9 11 75 13 78l25 5q6 48 12 97 12 10 28 13l12 87q-10 6-12 18l-65 15-5 15-40 10c-16 8-35 16-48 22-22 9-42 14-67 23-14 4 5 19-43 17q-9-7-10-19c-15-8-57-4-70-11q-8-12-19-21h-50l-30-21-57-2q0-14-13-18l-31 1v-219l68-12 5-15 40-10 35-5 5-15 75-15 5-15 67-13 23-17 67-4q13 5 13 18Z"/>
+  </g>
+  <g id="farve-35" fill="#4d21c1">
+<path fill="url(#gh)" d="M713 248q-14-27-43-18l2-109q16 0 28-11v-110h650v100l-12 18-25 5-15 15-35 5-5 15-25 5q-19 28-50 40l-5 15-65 15-15 25-25 5-15 25-35 5-5 15-38 12-67-12q-3-12-13-18h-30Z"/>
+  </g>
+  <g id="farve-36" fill="#2f1fc2">
+<path fill="url(#gg)" d="M0 0h700v110c-6 22-22 1-28 11l-2 109q-24-2-47 3-2 12-13 17-29-2-57 3-11 10-15 25l-25 5c-9 10 2 24-15 35l-25 5-15 55-25 5-15 55-25 5q-2 38-40 40l-5 15c-27 8-69 2-98 2h-250Z"/>
+  </g>
+  <g id="farve-37" fill="#c356a2">
+<path fill="url(#gf)" d="M3410 1060h-180l-20-20h-150l10-180c5-18 21-1 28-12l2-58h70l20-10h180l20-10h60l20-10h130v310h-170Z"/>
+  </g>
+  <g id="farve-38" fill="#c68387">
+<path fill="url(#ge)" d="M3600 1369v391h-150c-46 0-96 6-137-12l-15-25-25-5-15-25-25-5-15-25-25-5-15-25-25-5-15-25-38-13c4-4 5-20 13-27l25-5 5-15 35-5 15-25 25-5 15-25 25-5 15-25 25-5 15-25c11-9 25 0 35-15l5-26Z"/>
+  </g>
+  <g id="farve-39" fill="#b28e81">
+<path fill="url(#gd)" d="M2793 1923l27-13-2-18q-44-12-78-43l10-259 37-3q1-12 13-17h210l20 20q55-1 108 13l15 25 25 5 15 25 25 5 22 27 18 3 15 25 25 5 15 25c41 18 91 12 137 12h150v640h-860v-20l10-20 2-191q-17-24-2-49l3-57q15-3 27-13Z"/>
+  </g>
+  <g id="farve-40" fill="#be1fc2">
+<path fill="url(#gc)" d="M2950 0h650v500h-130l-90-20-230-10-12-47q-28 5-28-23-6-31-37-32l-15-55-25-5-15-47c-7-6-18 1-26-3-10-5-9-16-22-19l-20 1Z"/>
+  </g>
+  <g id="farve-41" fill="#b3788d">
+<path fill="url(#gb)" d="M2780 1283q33-4 53-31 34 1 39-33q38 3 76 14 2 11 12 17l90 20 30 20 58 3 12 17 60 10q10 6 13 18l75 15q2 11 12 17h40l-2 38c-10 15-24 6-35 15l-15 25q-33 2-48 32l-17 3-15 25-25 5q-10 31-43 27-13 22-37 23l-23 27-67-2q-2-13-13-18h-220Z"/>
+  </g>
+  <g id="farve-42" fill="#9b798d">
+<path fill="url(#ga)" d="M2790 1589l-270 1-20-20h-150l-12-87q-16-3-28-13-3-49-12-97l-28-13c0-27-7-46-10-70h520Z"/>
+  </g>
+  <g id="farve-43" fill="#c69c79">
+<path fill="url(#g9)" d="M2750 2360l2-191q-19-24-2-49-3-29 3-57l25-5q-3-36 12-68v-70q36 6 30-30h310l50-30q16-27 48-22l5-15 25-5q10-15 22-28l58-12 5-15c23-7 52-3 77-3h180v640h-860v-20Z"/>
+  </g>
+  <g id="farve-44" fill="#c42eb9">
+<path fill="url(#g8)" d="M3380 480l-230-10-12-47-25-5-15-45-25-5-15-55-25-5-13-48q88 4 170-30l150-10 20-20 170-10q11-5 13-17 28-7 57-3v330h-130Z"/>
+  </g>
+  <g id="farve-45" fill="#a11fc2">
+<path fill="url(#g7)" d="M2950 0v230l-10 20-180 10-30 20-170 10q-16-16-22-37l-25-5-15-25-25-5-15-25-25-5-15-25-25-5-15-25q-37-4-40-40l-28-3q-13-22-37-22l-5-25c-10-16-23-8-35-15-5-3-13-18-13-18l3-7 7-3Z"/>
+  </g>
+  <g id="farve-46" fill="#b2a375">
+<path fill="url(#g6)" d="M3233 2133q-12 29-43 37l3 18 25 5q3 73 12 147 12 11 28 13 5 23 2 47h-520v-20l10-20 2-191-12-29 10-20 3-57 25-5q14-69 12-138 35 5 30-30l288 3 5 15 25 5q11 15 15 35l25 5 15 45 25 5 15 35 25 5q2 39 40 50 10 17-8 27Z"/>
+  </g>
+  <g id="farve-47" fill="#272db9">
+<path fill="url(#g5)" d="M0 140q25-7 33 18l137 12 20 20 108 13q1 12 12 17 71-13 130 30l100 10-2 18-25 5c-9 11 0 25-15 35l-25 5-15 55-25 5-15 55-25 5q-4 19-15 35l-25 5-5 15-98 2h-250Z"/>
+  </g>
+  <g id="farve-48" fill="#9ba076">
+<path fill="url(#g4)" d="M2260 1880h110l30-10h250q11-5 13-17l77-4q12 6 12 19 39 5 68 32l-2 18-25 5-13 127q-12 10-27 13l-3 67-20 10h-210l-20-10q-95 1-190-10l-12-87q-16-2-28-13Z"/>
+  </g>
+  <g id="farve-49" fill="#b3b36b">
+<path fill="url(#g3)" d="M3230 2340q12 11 28 13 5 23 2 47h-520v-20l10-20v-190h260l20-10h160q-5 35 30 30Z"/>
+  </g>
+  <g id="farve-50" fill="#c7b16c">
+<path fill="url(#g2)" d="M3600 2090v310h-340l-2-47-28-3-12-157-25-5-3-18 28-12q28-43 80-40 1-13 12-18h270Z"/>
+  </g>
+  <g id="farve-51" fill="#000000">
+<path d="M1500 1260h50v50h-50Z"/>
+  </g>
+</svg>

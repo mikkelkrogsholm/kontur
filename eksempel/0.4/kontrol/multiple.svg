@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="192" viewBox="0 0 2560 1920" fill-rule="evenodd">
+  <defs><mask id="opacity" maskUnits="userSpaceOnUse" x="0" y="0" width="2560" height="1920">
+    <path fill="#555555" d="M0 0H2560V1920H0Z"/>
+    <path fill="#cecece" d="M1440 300h1020v1320h-1020Z"/>
+  </mask></defs><g mask="url(#opacity)">
+  <g id="farve-1" fill="#abc0fc">
+<path d="M100 300h1020v1320h-1020Z"/>
+  </g>
+  <g id="farve-2" fill="#53dead">
+<path d="M1440 300h1020v1320h-1020Z"/>
+  </g>
+</g>
+</svg>

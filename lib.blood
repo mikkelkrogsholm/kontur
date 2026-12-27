@@ -1,0 +1,300 @@
+namespace kontur
+
+// Labels 1..192 are inks. Zero always means transparent paper.
+@derive(Copy)
+priv struct Bin {
+    n: u64 = 0
+    r: u64 = 0
+    g: u64 = 0
+    b: u64 = 0
+}
+
+priv fn rgb(p: [u8], i: u64) -> u32 {
+    (p[i].to_u32() << 16) | (p[i+1].to_u32() << 8) | p[i+2].to_u32()
+}
+
+priv fn add_color(mut a: Bin, c: u32, weight: u64) {
+    a.n += weight
+    a.r += (c >> 16).to_u64() * weight
+    a.g += ((c >> 8) & 255).to_u64() * weight
+    a.b += (c & 255).to_u64() * weight
+}
+
+priv fn mean(a: Bin) -> u32 {
+    let half = a.n / 2
+    (((a.r + half) / a.n).to_u32() << 16) |
+        (((a.g + half) / a.n).to_u32() << 8) | ((a.b + half) / a.n).to_u32()
+}
+
+priv fn gap(c: u32, d: u32) -> u32 {
+    let r = (c >> 16).to_i32() - (d >> 16).to_i32()
+    let g = ((c >> 8) & 255).to_i32() - ((d >> 8) & 255).to_i32()
+    let b = (c & 255).to_i32() - (d & 255).to_i32()
+    (2*r*r + 3*g*g + 2*b*b).to_u32()
+}
+
+priv fn nearest(c: u32, inks: [u32], count: u64) -> u64 {
+    let best: u64 = 1
+    let dist: u32 = 500000
+    for j in 1..(count+1) {
+        let q = gap(c, inks[j])
+        if q < dist {
+            dist = q
+            best = j
+        }
+    }
+    best
+}
+
+// Flat interiors outweigh blended edge pixels. Work on a small histogram
+// so refinement costs depend on the palette, not the image dimensions.
+priv fn palette(src: [u8], w: u64, mut inks: [u32], limit: u64) -> u64 {
+    let bins = Vec.filled<Bin>(32768, Bin {})
+    let occupied: Vec<u64> = []
+    let total: u64 = 0
+    let detail = limit > 12
+    let step = if detail { 1 } else { src.len() / 1600000 + 1 }
+    let i: u64 = 0
+    while i + 3 < src.len() {
+        let pos = i
+        i += step * 4
+        if src[pos+3] < 128 { continue }
+        let c = rgb(src, pos)
+        let key = (((c >> 9) & 31744) | ((c >> 6) & 992) | ((c >> 3) & 31)).to_u64()
+        if bins[key].n == 0 { occupied.push(key) }
+        let flat = pos >= w*4 && pos%(w*4) != 0 && gap(c, rgb(src,pos-4)) < 680 &&
+            gap(c, rgb(src,pos-4*w)) < 680
+        let weight: u64 = if flat { if detail { 3 } else { 24 } } else { 1 }
+        add_color(mut bins[key], c, weight)
+        total += weight
+    }
+    if total == 0 { return 0 }
+    if detail { return rich_palette(bins, occupied, mut inks, limit, total) }
+    let count: u64 = 0
+    while count < limit {
+        let score: u64 = 0
+        let choice: u32 = 0
+        for key in occupied {
+            let bin = bins[key]
+            if count > 0 && bin.n * 1800 < total { continue }
+            let color = mean(bin)
+            let d: u64 = if count == 0 { 1 } else { gap(color, inks[nearest(color, inks, count)]).to_u64() }
+            if count > 0 && d < 2200 { continue }
+            let s = d * d * bin.n
+            if s > score { score = s; choice = color }
+        }
+        if score == 0 { break }
+        count += 1
+        inks[count] = choice
+    }
+    for _ in 0..6 {
+        let clusters = Vec.filled<Bin>(count+1, Bin {})
+        for key in occupied {
+            let bin = bins[key]
+            let c = mean(bin)
+            let j = nearest(c, inks, count)
+            add_color(mut clusters[j], c, bin.n)
+        }
+        for j in 1..(count+1) {
+            if clusters[j].n > 0 { inks[j] = mean(clusters[j]) }
+        }
+    }
+    count
+}
+
+// For illustrations, retain less common shades. Seed by weighted distance
+// from the closest ink, updating that distance only for the new centre.
+priv fn rich_palette(bins: [Bin], keys: [u64], mut inks: [u32],
+                     limit: u64, total: u64) -> u64 {
+    let count: u64 = 0
+    let dist = Vec.filled<u32>(keys.len(),500000)
+    let colors = Vec.with_capacity<u32>(keys.len())
+    for key in keys { colors.push(mean(bins[key])) }
+    while count < limit {
+        let score: u64 = 0
+        let choice: u32 = 0
+        for i in 0..keys.len() {
+            let weight = bins[keys[i]].n
+            if count > 0 {
+                dist[i] = std.num.min(dist[i],gap(colors[i],inks[count]))
+                if dist[i] < 1100 || weight*200000 < total { continue }
+            }
+            let d = if count == 0 { 1 } else { dist[i].to_u64() }
+            let s = d*d*weight
+            if s > score { score = s; choice = colors[i] }
+        }
+        if score == 0 { break }
+        count += 1
+        inks[count] = choice
+    }
+    for _ in 0..9 {
+        let clusters = Vec.filled<Bin>(count+1, Bin {})
+        for i in 0..keys.len() {
+            let j = nearest(colors[i],inks,count)
+            add_color(mut clusters[j],colors[i],bins[keys[i]].n)
+        }
+        for j in 1..(count+1) {
+            if clusters[j].n > 0 { inks[j] = mean(clusters[j]) }
+        }
+        // Large flat areas are painted first. Detail goes on top.
+        for j in 2..(count+1) {
+            let k = j
+            while k > 1 && clusters[k].n > clusters[k-1].n {
+                let tmp = inks[k]
+                inks[k] = inks[k-1]
+                inks[k-1] = tmp
+                let t = clusters[k]
+                clusters[k] = clusters[k-1]
+                clusters[k-1] = t
+                k -= 1
+            }
+        }
+    }
+    count
+}
+
+// A mixture of navy and white on an antialiased edge can be closer
+// to a third ink. Only trust nearby solid colors for uncertain pixels.
+priv fn resolve_edges(src: [u8], w: u64, mut ids: [u8], inks: [u32]) {
+    let h = ids.len()/w
+    for i in 0..ids.len() {
+        let label = ids[i].to_u64()
+        if label == 0 { continue }
+        let c = rgb(src,i*4)
+        if gap(c,inks[label]) < 5200 { continue }
+        let x = i%w
+        let y = i/w
+        let best: u32 = 500000
+        let choice = label
+        let first: u64 = 0
+        let mixed = false
+        for yy in (if y > 2 { y-2 } else { 0 })..std.num.min(y+3,h) {
+            for xx in (if x > 2 { x-2 } else { 0 })..std.num.min(x+3,w) {
+                let at = yy*w+xx
+                let j = ids[at].to_u64()
+                if j == 0 || gap(rgb(src,at*4),inks[j]) >= 2800 { continue }
+                if first == 0 { first = j }
+                if j != first { mixed = true }
+                let d = gap(c,inks[j])
+                if d < best { best = d; choice = j }
+            }
+        }
+        if mixed { ids[i] = choice.to_u8() }
+    }
+}
+
+// A narrow stroke may contain a different intermediate shade in every
+// other pixel. Look for an actual two-colour ramp crossing the pixel,
+// then keep one of its endpoints. At a local maximum (a thin bright
+// stroke on dark paper) the centre is outside the ramp and survives.
+priv fn ramp(c: u32, a: u32, b: u32) -> i32 {
+    let edge = gap(a,b).to_i32()
+    if edge < 3500 { return 0 }
+    let da = gap(c,a).to_i32()
+    let db = gap(c,b).to_i32()
+    let proj = (edge+da-db)/2
+    if proj <= 0 || proj >= edge { return 0 }
+    let err = da-(proj.to_i64()*proj.to_i64()/edge.to_i64()).to_i32()
+    if err > 650+edge/100 { return 0 }
+    let score = edge/(5+err/600)
+    if da < db { score } else { -score }
+}
+
+priv fn recover(src: [u8], w: u64, mut ids: [u8], inks: [u32]) {
+    let n = ids.len()
+    let before = Vec.filled<u8>(n,0)
+    for i in 0..n { before[i] = ids[i] }
+    for i in 0..n {
+        let own = before[i]
+        if own == 0 || i <= w || i+w+1 >= n || i%w == 0 || i%w == w-1 { continue }
+        if before[i-1] == own && before[i+1] == own && before[i-w] == own && before[i+w] == own { continue }
+        let c = rgb(src,i*4)
+        let best: i32 = 0
+        let label = own
+        for d in 0..4 {
+            let k = match d { 0 => 1, 1 => w, 2 => w+1, _ => w-1 }
+            let a = before[i-k]
+            let b = before[i+k]
+            if a == 0 || b == 0 || a == b { continue }
+            let s = ramp(c,inks[a.to_u64()],inks[b.to_u64()])
+            if s > best { best = s; label = a }
+            else if -s > best { best = -s; label = b }
+        }
+        ids[i] = label
+    }
+
+    // Penalize very short boundaries between near-identical inks.
+    // The local term keeps a high-contrast feature even when it is small.
+    for pass in 0..2 {
+        for t in 0..n {
+            let i = if pass == 0 { t } else { n-1-t }
+            let own = ids[i]
+            if own == 0 || i <= w || i+w+1 >= n || i%w == 0 || i%w == w-1 { continue }
+            let sides = [ids[i-1],ids[i+1],ids[i-w],ids[i+w]]
+            if sides[0] == own && sides[1] == own && sides[2] == own && sides[3] == own { continue }
+            let c = rgb(src,4*i)
+            let best: u32 = 1000000
+            let pick = own
+            for j in 0..5 {
+                let v = if j == 4 { own } else { sides[j] }
+                if v == 0 { continue }
+                let score = gap(c,inks[v.to_u64()])
+                for u in sides { if u != v { score += 750 } }
+                if score < best { best = score; pick = v }
+            }
+            ids[i] = pick
+        }
+    }
+}
+
+// mode 0 = palette, 1 = dark ink, 2 = light ink. A bounded image keeps
+// the numeric and allocation limits identical in native tests and wasm.
+@export("kt_segment")
+pub fn segment(src: [u8], width: u32, mut labels: [u8], mut inks: [u32],
+               limit: u32, mode: u32, threshold: u32) -> u32 {
+    let n = labels.len()
+    let w = width.to_u64()
+    if w == 0 || n == 0 || n > 4194304 || n % w != 0 || src.len() != 4*n ||
+        limit == 0 || limit > 192 || inks.len() <= limit.to_u64() { return 0 }
+    inks[1] = 0
+    let k = if mode == 0 { palette(src, w, mut inks, limit.to_u64()) } else { 1 }
+    for i in 0..n {
+        let p = i * 4
+        if src[p+3] < 128 || k == 0 { labels[i] = 0; continue }
+        if mode == 0 {
+            labels[i] = nearest(rgb(src,p), inks, k).to_u8()
+        } else {
+            let luma = (src[p].to_u32()*54 + src[p+1].to_u32()*183 + src[p+2].to_u32()*19) / 256
+            labels[i] = if (luma < threshold) == (mode == 1) { 1 } else { 0 }
+        }
+    }
+    if mode == 0 && limit > 12 && k > 2 { recover(src,w,mut labels,inks) }
+    if mode == 0 && limit <= 12 && k > 2 { resolve_edges(src,w,mut labels,inks) }
+    k.to_u32()
+}
+
+// Suggest a profile from the distribution of coarse colours. A few
+// blended edge pixels should not turn a flat logo into a rich drawing.
+@export("kt_profile")
+pub fn suggest(src: [u8]) -> u32 {
+    if src.len()%4 != 0 || src.len() > 16777216 { return 0 }
+    let mass = Vec.filled<u32>(729,0)
+    let n: u32 = 0
+    for i in 0..(src.len()/4) {
+        let p = i*4
+        if src[p+3] < 128 { continue }
+        let key = ((src[p].to_u64()+16)/32)*81+((src[p+1].to_u64()+16)/32)*9+(src[p+2].to_u64()+16)/32
+        mass[key] += 1
+        n += 1
+    }
+    let covered: u32 = 0
+    for _ in 0..4 {
+        let peak: u64 = 0
+        for j in 1..mass.len() { if mass[j] > mass[peak] { peak = j } }
+        covered += mass[peak]
+        mass[peak] = 0
+    }
+    if covered*100 >= n*90 { return 0 }
+    if n > 2200000 || covered*100 < n*9 { return 2 }
+    3
+}

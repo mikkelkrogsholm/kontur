@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'">
+<title>Kontur · Billede til SVG</title>
+<style>/* STYLE */</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 36 36" width="36" height="36" fill="none" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="currentColor"/>
+      <path d="M10 26V10M10 21C22 21 18 10 26 10M16 20L25 28" stroke="white" stroke-width="2.9" stroke-linecap="round"/>
+      <rect x="22.8" y="6.8" width="6.4" height="6.4" rx="1.2" fill="white"/>
+    </svg>
+    Kontur
+  </div>
+  <div class="file"><i data-icon="image"></i><strong id="filename"></strong><span id="dimensions"></span></div>
+  <div class="examples"><label for="demo">Eksempel</label><select id="demo" aria-label="Vælg eksempel">
+    <option value="" disabled hidden>Vælg</option><option value="havn">Havnen</option><option value="lunde">Lunden</option>
+  </select></div>
+  <div class="actions">
+    <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+    <button id="open" aria-label="Åbn billede" title="Åbn billede"><i data-icon="folder"></i><span>Åbn billede</span></button>
+    <button class="primary" id="save" disabled><i data-icon="download"></i>Gem SVG</button>
+  </div>
+</header>
+<main>
+  <section class="workspace" aria-label="Forhåndsvisning">
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Visning">
+        <button data-view="original" aria-pressed="false"><i data-icon="image"></i>Original</button>
+        <button data-view="compare" aria-pressed="false"><i data-icon="compare"></i>Sammenlign</button>
+        <button data-view="vector" aria-pressed="true"><i data-icon="curve"></i>SVG</button>
+      </div>
+      <button id="nodes" title="Vis kurvernes knudepunkter" aria-label="Vis knudepunkter" aria-pressed="false" class="icon"><i data-icon="nodes"></i></button>
+    </div>
+    <div id="stage" tabindex="0" role="region" aria-label="Billede. Zoom med plus og minus, flyt med piletaster, tilpas med 0.">
+      <div id="art" data-view="vector" hidden>
+        <img id="original" draggable="false" alt="Original grafik">
+        <div id="vector" role="img" aria-label="Vektoriseret grafik"></div>
+        <div id="divider" role="slider" aria-label="Andel af originalen" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" tabindex="0"><b><i data-icon="split"></i></b></div>
+      </div>
+      <div id="busy" hidden role="status">Beregner kurver…</div>
+    </div>
+    <div class="zoom" role="group" aria-label="Zoom">
+      <button class="plain icon" id="minus" aria-label="Zoom ud"><i data-icon="minus"></i></button>
+      <button class="plain" id="zoom" title="Vis i 100 %">100 %</button>
+      <button class="plain icon" id="plus" aria-label="Zoom ind"><i data-icon="plus"></i></button>
+      <span></span>
+      <button class="plain icon" id="fit" title="Tilpas til vindue" aria-label="Tilpas til vindue"><i data-icon="fit"></i></button>
+      <div id="backdrops" role="group" aria-label="Baggrund i forhåndsvisning" hidden>
+        <span></span>
+        <button class="plain" data-backdrop="grid" aria-label="Ternet baggrund" title="Ternet baggrund · kun visning" aria-pressed="true"></button>
+        <button class="plain" data-backdrop="white" aria-label="Hvid baggrund" title="Hvid baggrund · kun visning" aria-pressed="false"></button>
+        <button class="plain" data-backdrop="black" aria-label="Sort baggrund" title="Sort baggrund · kun visning" aria-pressed="false"></button>
+      </div>
+    </div>
+    <div class="status">
+      <div id="stats" role="status"></div><span class="privacy"><i data-icon="lock"></i>Behandles lokalt</span>
+    </div>
+    <div id="drop" hidden>Slip billedet her</div>
+  </section>
+  <aside>
+    <div class="title"><h1>Vektorisering</h1><button id="reset" title="Nulstil indstillinger" aria-label="Nulstil indstillinger" class="icon plain"><i data-icon="reset"></i></button></div>
+    <div class="seg mode" role="group" aria-label="Farvetilstand">
+      <button data-mode="color" aria-pressed="true">Farver</button>
+      <button data-mode="mono" aria-pressed="false">Sort/hvid</button>
+    </div>
+    <section class="panel">
+      <div id="colorControls">
+        <div class="row profile"><label for="profile">Profil</label>
+          <select id="profile">
+            <option value="logo">Logo</option>
+            <option value="compact">Kompakt</option>
+            <option value="balanced">Illustration</option>
+            <option value="detail">Flest detaljer</option>
+            <option value="custom" disabled>Manuel</option>
+          </select>
+        </div>
+        <div class="row"><label for="limit">Maks. farver</label>
+          <div class="stepper">
+            <button id="less" class="plain" aria-label="Færre farver"><i data-icon="minus"></i></button>
+            <input id="limit" type="number" min="2" max="192" value="4" step="1">
+            <button id="more" class="plain" aria-label="Flere farver"><i data-icon="plus"></i></button>
+          </div>
+        </div>
+      </div>
+      <div id="monoControls" hidden>
+        <div class="row"><label for="threshold">Tærskel</label><output for="threshold"></output></div>
+        <input id="threshold" type="range" min="1" max="255" value="145">
+      </div>
+      <div id="swatches" aria-label="Rediger farver"></div>
+      <label class="row switch" id="shadeRow" title="Finjustér farven i hver form. Større flader kan få en farveovergang.">Lokale nuancer<input id="shades" type="checkbox" role="switch"></label>
+      <label class="row switch" id="alphaRow" title="Gengiv blød gennemsigtighed med opacitet, farveovergange eller en vektormaske. Slå fra for en skarp alfagrænse." hidden>Delvis gennemsigtighed<input id="transparency" type="checkbox" role="switch" checked></label>
+      <label class="row switch" id="paperRow">Fjern baggrund<input id="remove" type="checkbox" role="switch"></label>
+      <label class="row switch" id="invertRow" hidden>Vend sort og hvid<input id="invert" type="checkbox" role="switch"></label>
+    </section>
+    <section class="panel">
+      <h2>Konturer</h2>
+      <div class="row"><label for="smooth">Udglatning</label><output for="smooth"></output></div>
+      <input id="smooth" type="range" min="0" max="100" value="40">
+      <div class="row"><label for="noise">Fjern små pletter</label><output for="noise"></output></div>
+      <input id="noise" type="range" min="0" max="100" value="10">
+      <label class="row switch" id="simplifyRow" title="Saml små farveflader, og prøv kortere kurver. Slå fra for at sammenligne med den tidligere metode." hidden>Forenkl lokalt<input id="simplify" type="checkbox" role="switch" checked></label>
+      <label class="row switch">Bevar skarpe hjørner<input id="corners" type="checkbox" role="switch" checked></label>
+    </section>
+    <section class="panel">
+      <h2>SVG-fil</h2>
+      <div class="row"><label for="mm">Bredde</label>
+        <div class="measure"><input id="mm" type="number" min="0.1" max="10000" step="any" placeholder="Auto" inputmode="decimal"><span>mm</span></div>
+      </div>
+      <div id="size"></div>
+    </section>
+    <div class="tip">
+      <i data-icon="upload"></i>
+      <div>Træk en PNG, JPG eller WebP ind, eller indsæt med <kbd>Ctrl</kbd> + <kbd>V</kbd>.</div>
+    </div>
+  </aside>
+</main>
+<div id="notice" role="alert" hidden><span></span><button aria-label="Luk" class="icon plain"><i data-icon="close"></i></button></div>
+<script id="engine" type="text/plain">/* ENGINE */</script>
+<script>
+const examples={havn:'data:image/png;base64,/* HAVN */',lunde:'data:image/png;base64,/* PNG */'};
+/* SVG */
+/* CLIENT */
+</script>
+</body>
+</html>

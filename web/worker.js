@@ -1,0 +1,676 @@
+'use strict';
+// All per-image allocations, including Blood's scratch vectors, live in a
+// fresh wasm instance. Reusing the module avoids recompiling on adjustments.
+let engine;
+function fitRing(e, ptr, len, buffer, options, image, vertices, plan, ring) {
+  const args=[ptr,len,options.tolerance,+options.corners,buffer,7*len+2,...image];
+  const size=plan ? e.kt_fit_weighted(...args,plan.src,4*plan.w*plan.h) : e.kt_fit(...args);
+  if (!size) throw Error('En kontur er for kompleks. Prøv færre farver eller mere støjfilter.');
+  if(plan && (size>=17 || ring.area<0 || ring.children.length))propose(e,plan,ring,buffer,size);
+  const cmd = new Float64Array(e.memory.buffer, buffer, size);
+  if(options.limit>12 && !options.mode)return encodeRing(cmd,vertices,[],null,0,!!plan || !!options.compact);
+  if(vertices)for(let i=2;i<size;){
+    i+=cmd[i]===1?3:7;
+    const x=Math.max(0,Math.round(10*cmd[i-2])),y=Math.max(0,Math.round(10*cmd[i-1]));
+    vertices.push(x+(y<<16));
+  }
+  const dec = x => Math.round(x*100)/100;
+  let d = 'M'+dec(cmd[0])+' '+dec(cmd[1]);
+  let nodes = 0, curves = 0;
+  for (let i=2; i<size;) {
+    nodes++;
+    if (cmd[i++] === 1) {
+      // The final straight side is already represented by Z.
+      if (i+2 < size) d += 'L'+dec(cmd[i])+' '+dec(cmd[i+1]);
+      i+=2;
+    } else {
+      curves++;
+      d += 'C'+dec(cmd[i])+' '+dec(cmd[i+1])+' '+dec(cmd[i+2])+' '+dec(cmd[i+3])+' '+dec(cmd[i+4])+' '+dec(cmd[i+5]);
+      i+=6;
+    }
+  }
+  return {d: d+'Z', nodes, curves};
+}
+
+// Dense artwork uses relative integer coordinates in tenths of a pixel.
+// Round absolute endpoints first so errors cannot accumulate along a path.
+function encodeRing(cmd,vertices,cuts,boxes,drops,compact=true) {
+  const quant = x => Math.round(10*x);
+  let x=quant(cmd[0]),y=quant(cmd[1]),d='M'+x+' '+y,prev='',nodes=0,curves=0;
+  const moveLength=d.length;
+  let omit=null,closing=0;
+  function emit(op,...args) {
+    if(prev!==op)d+=op;
+    for(let i=0;i<args.length;i++){
+      if(args[i]>=0 && (i || prev===op)) d+=' ';
+      d+=args[i];
+    }
+    prev=op;
+  }
+  for(let i=2,k=0;i<cmd.length;){
+    let line=cmd[i]===1,j=i+(line?3:7),q=0;
+    if(cuts[k]===i){
+      if(boxes[drops+cuts[k+2]]){line=true;j=cuts[k+1];q=cuts[k+3]}
+      k+=5;
+    }
+    let nx=quant(cmd[j-2]),ny=quant(cmd[j-1]),dx=nx-x,dy=ny-y;
+    // Rounding to output units can align adjacent lines exactly. Skip
+    // redundant endpoints without crossing a selected curve edit.
+    while(compact && line && !q && cmd[j]===1 && cuts[k]!==j){
+      const bx=quant(cmd[j+1]),by=quant(cmd[j+2]),sx=bx-nx,sy=by-ny;
+      if(dx*sy!==dy*sx || dx*sx+dy*sy<0)break;
+      nx=bx;ny=by;dx=nx-x;dy=ny-y;j+=3;
+    }
+    if(vertices)vertices.push(Math.max(0,nx)+(Math.max(0,ny)<<16));
+    if(q){
+      emit('q',q-1000-x,cuts[k-1]-1000-y,dx,dy);
+      curves++;
+    }else if(line){
+      const from=d.length;
+      if(j===cmd.length)closing=from;
+      if(!dx)emit('v',dy);
+      else if(!dy)emit('h',dx);
+      else emit('l',dx,dy);
+      if(compact && !closing && (!omit || d.length-from>omit.length)){
+        omit={from,to:d.length,length:d.length-from,nx,ny,op:prev};
+      }
+    }else{
+      const ax=10*cmd[i+1]-x,ay=10*cmd[i+2]-y,bx=10*cmd[i+3]-x,by=10*cmd[i+4]-y;
+      // A cubic whose two implied quadratic handles nearly coincide
+      // can be encoded as Q with less than 0.1 pixel displacement.
+      const ex=1.5*(ax-bx)+.5*dx,ey=1.5*(ay-by)+.5*dy;
+      if(ex*ex+ey*ey<4)emit('q',Math.round(.75*(ax+bx)-.25*dx),Math.round(.75*(ay+by)-.25*dy),dx,dy);
+      else emit('c',Math.round(ax),Math.round(ay),Math.round(bx),Math.round(by),dx,dy);
+      curves++;
+    }
+    nodes++;x=nx;y=ny;i=j;
+  }
+  // Z supplies the last straight side for free. Rotate a closed loop
+  // only if starting just after another line produces a shorter string.
+  if(omit && omit.length>d.length-(closing||d.length)){
+    let tail=d.slice(omit.to);
+    if(!/^[a-z]/.test(tail))tail=omit.op+tail.trimStart();
+    const rotated='M'+omit.nx+' '+omit.ny+tail+d.slice(moveLength,omit.from);
+    if(rotated.length<(closing||d.length))return {d:rotated+'Z',nodes,curves};
+  }
+  return {d:(closing?d.slice(0,closing):d)+'Z',nodes,curves};
+}
+
+// A hole belongs to the smallest enclosing positive loop in its own ink.
+// Use the original pixel boundaries, before any curve fitting.
+function contains(points, ring, x, y) {
+  if (x<ring.left || x>ring.right || y<ring.top || y>ring.bottom) return false;
+  let inside=false;
+  for(let i=ring.index,j=i+ring.len-1; i<ring.index+ring.len; j=i++) {
+    if (((points[i]>>>16)>y) !== ((points[j]>>>16)>y) && (points[i]&65535)>x) inside=!inside;
+  }
+  return inside;
+}
+function readRings(raw,peeled) {
+  const layers=new Map();
+  let longest=0, loops=0;
+  for(let k=0;k<raw.length;) {
+    const ink=raw[k++], len=raw[k++], index=k;
+    if (++loops>95000 || len>1000000) throw Error('For mange detaljer. Øg støjfilteret eller brug færre farver.');
+    longest=Math.max(longest,len);
+    let area=0, left=Infinity, right=0, top=Infinity, bottom=0;
+    for(let i=0;i<len;i++) {
+      const x=raw[k+i]&65535, y=raw[k+i]>>>16;
+      left=Math.min(left,x); right=Math.max(right,x);
+      top=Math.min(top,y); bottom=Math.max(bottom,y);
+      area+=x*((raw[k+(i+1)%len]>>>16)-y);
+    }
+    if(!layers.has(ink)) layers.set(ink,{shells:[], holes:[]});
+    const ring={index,len,left,right,top,bottom,area,children:[]};
+    const layer=layers.get(ink);
+    // Peeling visits one complete connected patch at a time, beginning
+    // with its outer loop, followed by any holes in this patch.
+    if(area>0)layer.shells.push(ring);
+    else if(peeled)layer.shells.at(-1).children.push(ring);
+    else layer.holes.push(ring);
+    k+=len;
+  }
+  if(peeled)return {layers,longest,loops};
+  for(const {shells,holes} of layers.values()) {
+    const byArea=[...shells].sort((a,b)=>a.area-b.area);
+    for(const hole of holes) {
+      const x=(raw[hole.index]&65535)+0.5, y=(raw[hole.index]>>>16)-0.5;
+      const owner=byArea.find(r=>r.area>=-hole.area && contains(raw,r,x,y));
+      if(!owner) throw Error('Et hul kunne ikke placeres. Prøv lidt mere støjfilter.');
+      owner.children.push(hole);
+    }
+  }
+  return {layers,longest,loops};
+}
+
+function background(labels,w,h) {
+  const counts=new Uint32Array(193);
+  for(let x=0;x<w;x++){counts[labels[x]]++; counts[labels[(h-1)*w+x]]++}
+  for(let y=0;y<h;y++){counts[labels[y*w]]++; counts[labels[(y+1)*w-1]]++}
+  return counts.indexOf(Math.max(...counts));
+}
+
+function trace(input,report=()=>{}) {
+  const {w,h,pixels,options}=input, n=w*h;
+  if (!w || !h || n>4194304 || pixels.byteLength!==4*n) throw Error('Billedet har en ugyldig størrelse.');
+  engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
+  const e=new WebAssembly.Instance(engine).exports;
+  e.__wasm_call_ctors?.();
+  function alloc(size) {
+    const p=e.blood_alloc(size,16)>>>0;
+    if(!p) throw Error('Der er for lidt hukommelse til dette billede.');
+    return p;
+  }
+  const src=alloc(4*n), map=alloc(n), inks=alloc(193*4);
+  new Uint8Array(e.memory.buffer,src,4*n).set(new Uint8Array(pixels));
+  if(options.auto){
+    const profile=['logo','compact','balanced','detail'][e.kt_profile(src,4*n)];
+    Object.assign(options,options.profiles[profile]);
+    report('Finder farver…',profile);
+  }
+  let alpha,field,mask;
+  if(!options.mode && !options.remove && options.simplify!==false && options.transparency!==false){
+    const ptr=alloc(23*8);
+    const len=e.kt_surface(src,4*n,w,+(options.limit>12 && options.shades!==false),ptr,23);
+    if(len)field=Array.from(new Float64Array(e.memory.buffer,ptr,len));
+  }
+  if(!field && !options.mode && options.transparency!==false){
+    const ptr=alloc(22*8),len=e.kt_opacity(src,4*n,w,ptr,22,map,n);
+    if(len)alpha=Array.from(new Float64Array(e.memory.buffer,ptr,len));
+    if(len>1 && len<=8){
+      mask=traceMask(e,alloc,w,h,map,alpha,options,!!input.id);
+      alpha=null;
+    }
+  }
+  const colors=field?1:e.kt_segment(src,4*n,w,map,n,inks,193,options.limit,options.mode,options.threshold);
+  if(field){
+    const rgba=new Uint8Array(e.memory.buffer,src,4*n),ids=new Uint8Array(e.memory.buffer,map,n);
+    for(let i=0;i<n;i++)ids[i]=+(rgba[4*i+3]>=128);
+    new Uint32Array(e.memory.buffer,inks,2)[1]=field[5];
+  }
+  if(!colors) throw Error('Billedet indeholder ingen dækkende pixels.');
+  const palette=Array.from(new Uint32Array(e.memory.buffer,inks,colors+1),c=>'#'+c.toString(16).padStart(6,'0'));
+  const paper=options.mode===0?background(new Uint8Array(e.memory.buffer,map,n),w,h):0;
+  const skip=options.remove?paper:0;
+  report('Følger konturer…');
+  const capacity=Math.min(colors>12?6400000:1600000,Math.max(8192,n*8)), output=alloc(capacity*4);
+  const shade=colors>12 && options.shades!==false && typeof OffscreenCanvas!=='undefined';
+  const owners=shade?alloc(4*n):0;
+  if(shade) new Uint32Array(e.memory.buffer,owners,n).fill(0);
+  const optimize=shade && options.simplify!==false;
+  if(optimize && !options.remove && !mask && e.kt_bandable(src,4*n,w)){
+    const sheet=blendSurface(e,alloc,w,h,src,inks,options,!!input.id);
+    if(sheet){
+      sheet.paper=paper;
+      if(alpha?.[0]<255)sheet.opacity=alpha[0]/255;
+      if(alpha?.length===22)addGlow(sheet,w,h,alpha);
+      return sheet;
+    }
+  }
+  if(optimize)e.kt_join(src,4*n,w,map,n,inks,colors+1,skip);
+  const size=e.kt_rings(map,n,w,colors,options.noise,skip,output,capacity,owners,shade?n:0)>>>0;
+  if(size===4294967295) throw Error('For mange kanter. Vælg færre farver eller et kraftigere støjfilter.');
+  if(!size) throw Error('Ingen synlige flader. Behold baggrunden, eller justér tærsklen.');
+  const {layers,longest,loops}=readRings(new Uint32Array(e.memory.buffer,output,size),colors>12);
+  const buffer=alloc((longest*7+2)*8);
+  const image=[src,4*n,map,n,inks,options.limit>12?193:13,options.mode===0?w:0,skip];
+  const plan=optimize ? {w,h,src,boxes:[],tmp:alloc(36*longest),capacity:9*longest} : null;
+  function fit(capture) {
+    const vertices=capture && input.id ? [] : null;
+    let nodes=0, curves=0, shapes=0;
+    const groups=[];
+    for(const [ink,{shells}] of layers) {
+      const paths=[];
+      for(const shell of shells) {
+        const first=nodes, prior=curves;
+        let d='';
+        for(const ring of [shell,...shell.children]) {
+          const part=fitRing(e, output+ring.index*4, ring.len, buffer, options, image, vertices, capture && plan, ring);
+          if(ring.edit?.cuts.length)shell.offer=true;
+          d+=part.d; nodes+=part.nodes; curves+=part.curves;
+          if(nodes>730000) throw Error('SVG’en bliver for stor. Vælg færre farver eller et kraftigere støjfilter.');
+        }
+        if(capture && shade)Object.assign(shell,{first,nodes:nodes-first,curves:curves-prior});
+        shapes++;
+        paths.push(d);
+      }
+      groups.push({ink,color:palette[ink],paths,start:shapes-paths.length+1});
+    }
+    if(colors>12) groups.reverse();
+    return {groups,vertices:vertices?Uint32Array.from(vertices):null,units:options.limit>12 && !options.mode?10:1, nodes, curves, shapes, loops, paper, palette};
+  }
+  report('Tilpasser kurver…');
+  let result=fit(!shade);
+  if(shade) {
+    report('Forfiner kanter…');
+    image[0]=raster(e,alloc,w,h,result.groups);
+    e.kt_correct(src,4*n,image[0],4*n);
+    result=fit(true);
+    report('Finjusterer nuancer…');
+    if(plan)for(const g of result.groups)g.cache=g.paths.map(d=>new Path2D(d));
+    result.compact=!!plan;
+    result.gradients=refineColors(e,alloc,w,h,src,owners,result.shapes,result.groups,!!plan);
+    if(plan && result.gradients){
+      report('Måler små detaljer…');
+      simplify(e,alloc,w,h,src,owners,result,layers,plan);
+    }
+    for(const g of result.groups)delete g.cache;
+  }
+  if(field){
+    const stops=[];
+    for(let i=5;i<field.length;i+=2)stops.push([field[i],field[i+1]/255]);
+    result.gradients=new Map([[1,[...field.slice(1,5),stops[0][0],stops.at(-1)[0],field[0],stops]]]);
+    result.groups[0].shades=result.groups[0].paths.map(()=>1);
+    result.groups[0].field=1;
+  }
+  if(mask){
+    if(result.vertices){
+      const combined=new Uint32Array(result.nodes+mask.nodes);
+      combined.set(result.vertices);
+      combined.set(mask.vertices,result.nodes);
+      result.vertices=combined;
+    }
+    result.mask={paths:mask.paths,shades:mask.shades};
+    result.nodes+=mask.nodes;
+    result.curves+=mask.curves;
+    result.shapes+=mask.paths.length;
+    result.loops+=mask.loops;
+  }
+  if(alpha){
+    if(alpha[0]<255)result.opacity=alpha[0]/255;
+    if(alpha.length===22 && !options.remove)addGlow(result,w,h,alpha);
+  }
+  return result;
+}
+
+// Trace grey levels separately from pigment. One luminance mask on the
+// composite keeps the overpaint opaque inside, even across colour groups.
+function traceMask(e,alloc,w,h,ids,levels,options,capture) {
+  const capacity=64*(w+h)+32;
+  const output=alloc(capacity*4);
+  const size=e.kt_rings(ids,w*h,w,levels.length-1,1,0,output,capacity,0,0)>>>0;
+  if(size===4294967295)throw Error('For mange detaljer i gennemsigtigheden.');
+  const raw=new Uint32Array(e.memory.buffer,output,size);
+  const {layers,longest,loops}=readRings(raw,false);
+  const buffer=alloc((longest*7+2)*8);
+  const units=options.limit>12?10:1;
+  const vertices=capture?[0,w*10,10*w+(10*h<<16),10*h<<16]:null;
+  const paths=['M0 0H'+w*units+'V'+h*units+'H0Z'],shades=[levels[0]];
+  let nodes=4,curves=0;
+  for(const [ink,{shells}] of layers){
+    for(const s of shells){
+      let d='';
+      for(const ring of [s,...s.children]){
+        const part=fitRing(e,output+4*ring.index,ring.len,buffer,options,[ids,0,ids,0,ids,0,0,0],vertices);
+        d+=part.d;
+        nodes+=part.nodes;
+        curves+=part.curves;
+      }
+      paths.push(d);
+      shades.push(levels[ink]);
+    }
+  }
+  return {paths,shades,nodes,curves,loops:loops+1,vertices};
+}
+
+// Project the entire overlap stripe, including every ink that still
+// relies on the base paint. Join touching padded intervals into groups.
+function bandIntervals(ids,w,count,padding) {
+  const ranges=Array.from({length:count},(_,i)=>({left:w,right:0,ink:i+1}));
+  for(let i=0;i<ids.length;i++){
+    const ink=ids[i];
+    if(!ink)continue;
+    const x=i%w,range=ranges[ink-1];
+    range.left=Math.min(range.left,x);
+    range.right=Math.max(range.right,x+1);
+  }
+  const groups=[];
+  for(const {left,right,ink} of ranges.sort((a,b)=>a.left-b.left)){
+    if(left>=right)continue;
+    const start=left-padding,end=right+padding,last=groups.at(-1);
+    if(last && start<=last.right){
+      last.right=Math.max(last.right,end);
+      last.inks.push(ink);
+    }else groups.push({left:start,right:end,inks:[ink]});
+  }
+  return groups;
+}
+
+// Keep each original paint unchanged across its own padded extent.
+// A transition between profiles is visible only in the empty gap.
+function joinBandProfiles(intervals,profiles) {
+  const base=profiles.get(1),store=[];
+  const baseLeft=base[0][0];
+  const append=(x,c)=>{
+    if(store.length>=2 && store.at(-2)[1]===c && store.at(-1)[1]===c)store.at(-1)[0]=x;
+    else store.push([x,c]);
+  };
+  for(let i=0;i<intervals.length;i++){
+    const {left,right,inks}=intervals[i];
+    const own=inks.length===1 && inks[0]!==1 && profiles.get(inks[0]);
+    const stops=own || (inks.includes(1)?base:null);
+    const solid=left<baseLeft?base[0][1]:base.at(-1)[1];
+    if(i>0)append(left,stops?stops[0][1]:solid);
+    if(stops)for(const [x,c] of stops)append(x,c);
+    if(i+1<intervals.length)append(right,stops?stops.at(-1)[1]:solid);
+  }
+  return store;
+}
+
+// Horizontal gradients overlap by one sampling interval. A shared
+// opacity mask interpolates vertically. Internal colour boundaries use
+// their own paths, while the silhouette and its holes are traced once.
+function blendSurface(e,alloc,w,h,src,inks,options,capture) {
+  const [step,stopTolerance]=options.limit<=32?[32,4]:options.limit<=128?[26,3.2]:[20,2.5];
+  const guard=4, pixels=w*h, stripes=2*step*w;
+  const mask=alloc(pixels),ids=alloc(stripes);
+  const capacity=Math.max(8192,Math.min(pixels*6,1600000));
+  const output=alloc(capacity*4),samples=alloc(16*w);
+  const silhouette=new Uint8Array(e.memory.buffer,mask,pixels);
+  const image=new Uint8Array(e.memory.buffer,src,4*pixels);
+  for(let i=0;i<pixels;i++)silhouette[i]=+(image[4*i+3]>=128);
+  const vertices=capture?[]:null,gradients=new Map();
+  let nodes=0,loops=0,curves=0,buf=0,allocated=0,stops=0;
+  function geometry(ptr,n,count,y,outline,absorbed) {
+    const size=e.kt_rings(ptr,n,w,Math.max(13,count),1,0,output,capacity,0,0)>>>0;
+    if(!size||size===4294967295)return;
+    const raw=new Uint32Array(e.memory.buffer,output,size);
+    const {layers,longest}=readRings(raw,true);
+    if(longest>allocated){allocated=longest;buf=alloc(8*(7*longest+2))}
+    const paths=new Map();
+    // Coalesce collinear endpoints and choose the shortest implicit close
+    // on these rings too, without changing their fitting tolerance.
+    const fit={...options,compact:true,tolerance:outline?options.tolerance:Math.max(.5,options.tolerance)};
+    const source=outline?[src,4*pixels,mask,pixels,inks,193,w,0]:[ptr,0,ptr,0,inks,0,0,0];
+    for(const [ink,{shells}] of layers){
+      if(!outline&&(ink===1||absorbed?.has(ink)))continue;
+      let d='';
+      for(const shell of shells)for(const ring of [shell,...shell.children]){
+        const address=output+4*ring.index;
+        if(y){
+          const pts=new Uint32Array(e.memory.buffer,address,ring.len);
+          for(let i=0;i<pts.length;i++)pts[i]+=y<<16;
+        }
+        const part=fitRing(e,address,ring.len,buf,fit,source,vertices);
+        d+=part.d;nodes+=part.nodes;curves+=part.curves;loops++;
+      }
+      paths.set(ink,d);
+    }
+    return paths;
+  }
+  const clip=geometry(mask,pixels,1,0,true)?.get(1);
+  if(!clip||nodes>20000)return;
+  const group={ink:1,color:null,paths:[],shades:[],rows:[]};
+  const paint=(path,fill)=>{group.paths.push(path);group.shades.push(fill)};
+  // The normalized unit square is the reusable mask path.
+  if(vertices)vertices.push(0,10,10+(10<<16),10<<16);
+  nodes+=4;loops++;
+  // A verified bilinear surface needs just the two horizontal gradients
+  // at its top and bottom, even if the silhouette contains holes.
+  const quad=e.kt_bilinear(src,pixels*4,w,samples,4)===4;
+  if(quad){
+    const c=new Uint32Array(e.memory.buffer,samples,4);
+    group.color='#'+c[0].toString(16).padStart(6,'0');
+    for(let i=0;i<2;i++){
+      group.rows.push([i,i===1]);
+      gradients.set(i+1,[.5,0,w-.5,0,c[2*i],c[2*i+1],0]);
+      paint('M0 0H'+w*10+'V'+h*10+'H0Z',i+1);
+      if(vertices)vertices.push(0,w*10,w*10+(h*10<<16),h*10<<16);
+      nodes+=4;loops++;
+    }
+  }
+  for(let y=0;!quad && y<h+step;y+=step){
+    const lo=Math.max(0,y-step),hi=Math.min(h,y+step),n=(hi-lo)*w;
+    const address=src+4*lo*w;
+    // If just one scanline remains, the previous row already covers it.
+    if(n<=w && y>=h)break;
+    const count=e.kt_band(address,4*n,w,ids,n);
+    if(count===0){
+      const visible=new Uint8Array(e.memory.buffer,mask+lo*w,n).includes(1);
+      if(visible)return;
+      continue;
+    }
+    if(count>32)return;
+    const getProfile=ink=>{
+      const len=e.kt_stops(address,4*n,ids,n,w,Math.min(y,hi-1)-lo,ink,stopTolerance,samples,2*w);
+      const pairs=new Float64Array(e.memory.buffer,samples,len),profile=[];
+      for(let j=0;j<len;j+=2)profile.push([pairs[j],pairs[j+1]]);
+      return profile;
+    };
+    const base=getProfile(1);
+    if(!base.length)return;
+    const profiles=new Map([[1,base]]);
+    const absorbs=new Set();
+    let underpaint=base;
+    const flat=profile=>profile.every(([,c])=>c===profile[0][1]);
+    if(count>1){
+      const padding=Math.ceil(3+2*Math.max(.5,options.tolerance));
+      const intervals=bandIntervals(new Uint8Array(e.memory.buffer,ids,n),w,count,padding);
+      for(const {inks:[ink,...rest]} of intervals){
+        if(ink===1 || rest.length)continue;
+        const profile=getProfile(ink);
+        if(!profile.length)return;
+        profiles.set(ink,profile);
+        absorbs.add(ink);
+      }
+      if(absorbs.size){
+        const joined=joinBandProfiles(intervals,profiles);
+        // Do not turn a set of solid fills into a new paint server.
+        if(flat(joined) || [...profiles.values()].some(p=>!flat(p)))underpaint=joined;
+        else absorbs.clear();
+      }
+    }
+    const paths=count>1+absorbs.size?geometry(ids,n,count,lo,false,absorbs):new Map();
+    if(!paths||nodes>30000)return;
+    group.rows.push([group.paths.length,y>0]);
+    group.color??='#'+base[0][1].toString(16).padStart(6,'0');
+    for(let ink=1;ink<=count;ink++){
+      if(absorbs.has(ink))continue;
+      let d=paths.get(ink);
+      if(ink===1){
+        // Extend the underpaint past the next fully opaque row to avoid
+        // fractional-pixel seams when the SVG is scaled down.
+        const x=10*w,a=10*(y-step),b=10*(y+step+guard);
+        d='M0 '+a+'H'+x+'V'+b+'H0Z';
+        if(vertices)vertices.push(Math.max(0,a)<<16,x+(Math.max(0,a)<<16),x+(Math.min(10*h,b)<<16),Math.min(10*h,b)<<16);
+        nodes+=4;loops++;
+      }
+      if(!d)continue;
+      const profile=ink===1?underpaint:profiles.get(ink)??getProfile(ink);
+      if(!profile.length)return;
+      const [x0,first]=profile[0], [x1,last]=profile.at(-1);
+      if(flat(profile)){paint(d,'#'+first.toString(16).padStart(6,'0'));continue}
+      const id=gradients.size+1,entries=profile.map(([x,c])=>[c,1,(x-x0)/(x1-x0)]);
+      gradients.set(id,[x0,0,x1,0,first,last,0,entries]);
+      paint(d,id);stops+=entries.length;
+      if(stops>7500 || gradients.size>350)return;
+    }
+  }
+  if(!group.paths.length)return;
+  return {groups:[group],vertices:vertices?Uint32Array.from(vertices):null,units:10,compact:true,clip,
+    nodes,loops,curves,fade:quad?1-.5/h:step/(2*step+guard),fadeStart:quad?.5/h:0,
+    paper:0,shapes:group.paths.length+2,gradients};
+}
+
+function addGlow(result,w,h,alpha) {
+  const x=w*result.units,y=h*result.units;
+  const stops=[];
+  for(let i=4;i<20;i+=2)stops.push([alpha[i],alpha[i+1]/255]);
+  const [,cx,cy,radius]=alpha;
+  result.gradients??=new Map();
+  result.gradients.set(0,[cx,cy,0,radius,stops[0][0],stops.at(-1)[0],1,stops,alpha.slice(20)]);
+  result.groups.unshift({ink:0,color:'#'+stops[0][0].toString(16).padStart(6,'0'),
+    paths:['M0 0H'+x+'V'+y+'H0Z'],shades:[0],field:0});
+  result.shapes++;
+  result.loops++;
+  if(result.vertices){
+    const v=new Uint32Array(result.nodes+4);
+    v.set(result.vertices);
+    v.set([0,10*w,10*w+(10*h<<16),10*h<<16],result.nodes);
+    result.vertices=v;
+  }
+  result.nodes+=4;
+}
+
+// Browser rasterization is the same operation used to display the final SVG.
+// Blood estimates how much of the remaining error belongs to each patch.
+function raster(e,alloc,w,h,groups,shades=0,buffer=0) {
+  const c=new OffscreenCanvas(w,h),ctx=c.getContext('2d',{willReadFrequently:true});
+  if(!ctx)throw Error('Kunne ikke måle farverne. Slå lokale nuancer fra.');
+  ctx.scale(.1,.1);
+  const n=w*h,rgba=buffer||alloc(4*n);
+  const table=shades && new Uint32Array(e.memory.buffer,shades);
+  for(const g of groups) {
+    ctx.fillStyle=g.color;
+    for(let i=0;i<g.paths.length;i++){
+      if(table)ctx.fillStyle='#'+table[g.start+i].toString(16).padStart(6,'0');
+      ctx.fill(g.cache?.[i] || new Path2D(g.paths[i]),'evenodd');
+    }
+  }
+  new Uint8Array(e.memory.buffer,rgba,4*n).set(ctx.getImageData(0,0,w,h).data);
+  return rgba;
+}
+function refineColors(e,alloc,w,h,src,owners,shapes,groups,repeat) {
+  const n=w*h,rgba=raster(e,alloc,w,h,groups),colors=alloc(4*(shapes+1));
+  const table=new Uint32Array(e.memory.buffer,colors,shapes+1);
+  for(const g of groups)table.fill(parseInt(g.color.slice(1),16),g.start,g.start+g.paths.length);
+  if(!e.kt_refine(src,4*n,rgba,4*n,owners,n,colors,shapes+1))return;
+  // A second pass compensates for partial coverage along thin edges.
+  if(repeat){
+    raster(e,alloc,w,h,groups,colors,rgba);
+    e.kt_refine(src,4*n,rgba,4*n,owners,n,colors,shapes+1);
+  }
+  const capacity=8*Math.floor(n/180);
+  const buffer=alloc(8*Math.max(1,capacity));
+  const size=(repeat?e.kt_blends:e.kt_gradients)(src,4*n,owners,n,colors,shapes+1,w,buffer,capacity);
+  const ramps=new Float64Array(e.memory.buffer,buffer,size);
+  const gradients=new Map();
+  for(let i=0;i<size;i+=8)gradients.set(ramps[i],Array.from(ramps.slice(i+1,i+8)));
+  const result=new Uint32Array(e.memory.buffer,colors,shapes+1);
+  for(const g of groups)g.shades=g.paths.map((_,i)=>gradients.has(g.start+i)
+    ?(g.start+i):'#'+result[g.start+i].toString(16).padStart(6,'0'));
+  return gradients;
+}
+
+// Match the SVG paint server including its quantized coordinates and stops.
+function paint(ctx,shade,ramp) {
+  if(!ramp)return shade;
+  const [x,y,a,b]=ramp.slice(0,4).map(n=>Math.round(n*10));
+  const radial=ramp[6] && b>0;
+  const gradient=radial ? ctx.createRadialGradient(x,y,0,x,y,b) : ctx.createLinearGradient(x,y,a,b);
+  const hex=v=>'#'+v.toString(16).padStart(6,'0');
+  gradient.addColorStop(radial?Number((a/b).toFixed(4)):0,hex(ramp[4]));
+  gradient.addColorStop(1,hex(ramp[5]));
+  return gradient;
+}
+
+function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
+  // The first slots match the patch IDs in owners. The remaining ones
+  // are independent line/curve replacements in the same box format.
+  const size=4*w*h, drops=5*(result.shapes+1),count=drops+plan.boxes.length;
+  const base=alloc(size),trial=alloc(size),data=alloc(count*4);
+  const boxes=new Uint32Array(e.memory.buffer,data,count);
+  boxes.fill(0,0,drops);
+  boxes.set(plan.boxes,drops);
+  const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+  ctx.scale(.1,.1);
+  const paths=[];
+  for(const g of result.groups) {
+    const shells=layers.get(g.ink).shells;
+    for(let i=0;i<shells.length;i++){
+      const s=shells[i],id=g.start+i;
+      if(!s.children.length && s.area<=16 && !result.gradients.has(id)){
+        boxes.set([Math.max(0,s.left-1),Math.max(0,s.top-1),Math.min(w,s.right+1),Math.min(h,s.bottom+1),s.nodes],5*id);
+      }
+      paths.push([id,s,g.cache[i],paint(ctx,g.shades[i],result.gradients.get(id))]);
+    }
+  }
+  function draw(target,shorten) {
+    ctx.clearRect(0,0,w*10,h*10);
+    for(const [id,s,path,fill] of paths){
+      if(target===trial && boxes[5*id+4])continue;
+      ctx.fillStyle=fill;
+      const d=shorten && s.offer ? edited(s,boxes,drops) : null;
+      ctx.fill(d?new Path2D(d.d):path,'evenodd');
+    }
+    new Uint8Array(e.memory.buffer,target,size).set(ctx.getImageData(0,0,w,h).data);
+  }
+  draw(base,false);
+  draw(trial,false);
+  e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,drops,0);
+  // Recheck the surviving subset. Restoring one foreground detail can
+  // change the visible edge of a different trial in an adjacent patch.
+  for(let pass=0;pass<2;pass++){
+    draw(trial,true);
+    if(!e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,count,1))return;
+  }
+  let end=0;
+  const vertices=result.vertices && new Uint32Array(result.nodes+plan.boxes.length/5);
+  for(const g of result.groups) {
+    const shells=layers.get(g.ink).shells;
+    let kept=0;
+    for(let i=0;i<shells.length;i++) {
+      const s=shells[i];
+      if(boxes[5*(g.start+i)+4]){
+        result.nodes-=s.nodes;
+        result.curves-=s.curves;
+        result.loops--;
+        result.shapes--;
+        continue;
+      }
+      const next=s.offer && edited(s,boxes,drops,vertices?[]:null);
+      if(next){
+        result.nodes+=next.nodes-s.nodes;
+        result.curves+=next.curves-s.curves;
+        if(vertices)vertices.set(next.vertices,end);
+        end+=next.nodes;
+      }else{
+        if(vertices)vertices.set(result.vertices.subarray(s.first,s.first+s.nodes),end);
+        end+=s.nodes;
+      }
+      g.paths[kept]=next?next.d:g.paths[i];
+      g.shades[kept++]=g.shades[i];
+    }
+    g.paths.length=g.shades.length=kept;
+  }
+  result.groups=result.groups.filter(g=>g.paths.length);
+  if(vertices)result.vertices=vertices.slice(0,end);
+}
+
+function propose(e,plan,ring,buffer,size) {
+  const n=e.kt_chords(buffer,size,plan.tmp,plan.capacity);
+  // A compound path may need to replay an unchanged hole or shell.
+  if(!n && ring.area>0 && !ring.children.length)return;
+  const offers=new Uint32Array(e.memory.buffer,plan.tmp,n);
+  const cuts=[];
+  for(let i=0;i<n;i+=9) {
+    cuts.push(offers[i],offers[i+1],plan.boxes.length+4,offers[i+7],offers[i+8]);
+    plan.boxes.push(offers[i+2],offers[i+3],Math.min(plan.w,offers[i+4]),Math.min(plan.h,offers[i+5]),offers[i+6]);
+  }
+  ring.edit={cmd:new Float64Array(e.memory.buffer,buffer,size).slice(),cuts};
+}
+
+function edited(s,boxes,drops,vertices=null) {
+  const rings=[s,...s.children];
+  if(!rings.some(r=>{
+    const {cuts}=r.edit;
+    for(let i=2;i<cuts.length;i+=5)if(boxes[drops+cuts[i]])return true;
+    return false;
+  }))return null;
+  let d='',nodes=0,curves=0;
+  for(const ring of rings){
+    const {cmd,cuts}=ring.edit;
+    const part=encodeRing(cmd,vertices,cuts,boxes,drops);
+    d+=part.d;
+    nodes+=part.nodes;curves+=part.curves;
+  }
+  return {d,nodes,curves,vertices};
+}
+
+self.onmessage=({data})=>{
+  try {
+    const result=trace(data,(progress,profile)=>self.postMessage({id:data.id,progress,profile}));
+    self.postMessage({id:data.id,...result},result.vertices?[result.vertices.buffer]:[]);
+  }
+  catch(err) { self.postMessage({id:data.id,error:err instanceof WebAssembly.RuntimeError ? 'Billedet kunne ikke analyseres. Prøv færre detaljer.' : err.message}) }
+};

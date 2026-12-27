@@ -1,0 +1,309 @@
+namespace kontur
+
+priv fn band_delta(src: [u8], a: u64, b: u64) -> i32 {
+    let total: i32 = 0
+    for k in 0..3 {
+        let d = src[4*a+k].to_i32()-src[4*b+k].to_i32()
+        total += std.num.max(d,-d)
+    }
+    total
+}
+
+// A wide secant reveals deliberate shading. The shorter second
+// difference rejects texture that happens to lie near that secant.
+priv fn band_axis(src: [u8], p: u64, step: u64) -> u32 {
+    let a = p-8*step
+    let b = p+8*step
+    for k in 0..3 {
+        let lo = src[4*a+k].to_i32()
+        let hi = src[4*b+k].to_i32()
+        for t in 1..4 {
+            let mid = a+4*t*step
+            let err = 4*src[4*mid+k].to_i32()-(4-t.to_i32())*lo-t.to_i32()*hi
+            if std.num.max(err,-err) > 10 { return 0 }
+        }
+        let curvature = 2*src[4*p+k].to_i32()-src[4*(p-step)+k].to_i32()-src[4*(p+step)+k].to_i32()
+        if std.num.max(curvature,-curvature) > 3 { return 0 }
+    }
+    if band_delta(src,a,b) >= 8 { 2 } else { 1 }
+}
+
+// A small contrasting stroke can sit entirely between two sample
+// profiles. Detect opposing edges with matching surroundings and defer
+// such drawings to the contour tracer.
+@derive(Copy)
+priv struct ThinStroke { strong: bool = false, moderate: bool = false }
+
+priv fn channel_return(src: [u8], p: u64, a: u64, b: u64) -> bool {
+    for k in 0..3 {
+        let c = src[4*p+k].to_i32()
+        let d = c-src[4*a+k].to_i32()
+        let e = c-src[4*b+k].to_i32()
+        if (d >= 60 && e >= 60) || (d <= -60 && e <= -60) { return true }
+    }
+    false
+}
+
+priv fn short_stroke(src: [u8], p: u64, step: u64, reach: u64) -> ThinStroke {
+    let found = ThinStroke {}
+    let a = p-step
+    if src[4*p+3] < 240 || src[4*a+3] < 240 { return found }
+    let jump = band_delta(src,p,a)
+    if jump < 60 { return found }
+    let strong = reach >= 7 && jump >= 110
+    let limit = if strong { 7 } else { std.num.min(reach,3) }
+    for k in 1..(limit+1) {
+        let q = p+step*k
+        if src[4*q+3] < 240 { break }
+        if band_delta(src,a,q) > 24 { continue }
+        let back = band_delta(src,p,q)
+        if strong && back >= 110 { found.strong = true; break }
+        if k <= 3 && ((jump >= 65 && back >= 65) ||
+            (k == 1 && back >= 60 && channel_return(src,p,a,q))) { found.moderate = true }
+    }
+    found
+}
+
+priv fn supported_stroke(src: [u8], p: u64, step: u64, along: u64, reach: u64) -> bool {
+    // Match the stroke and both sides of it in neighbouring sections.
+    // A single moderately contrasting pixel needs no fallback.
+    if band_delta(src,p,p-along) > 24 || band_delta(src,p,p+along) > 24 { return false }
+    let a = short_stroke(src,p-along,step,std.num.min(reach,3))
+    let b = short_stroke(src,p+along,step,std.num.min(reach,3))
+    a.moderate && b.moderate
+}
+
+priv fn thin_marks(src: [u8], w: u64) -> bool {
+    let n = src.len()/4
+    let h = n/w
+    for p in 0..n {
+        if src[4*p+3] < 240 { continue }
+        let x = p%w
+        let y = p/w
+        if x > 0 && x+1 < w {
+            let stroke = short_stroke(src,p,1,w-x-1)
+            if stroke.strong || (stroke.moderate && y > 0 && y+1 < h &&
+                supported_stroke(src,p,1,w,w-x-1)) { return true }
+        }
+        if y > 0 && y+1 < h {
+            let stroke = short_stroke(src,p,w,h-y-1)
+            if stroke.strong || (stroke.moderate && x > 0 && x+1 < w &&
+                supported_stroke(src,p,w,1,h-y-1)) { return true }
+        }
+    }
+    false
+}
+
+@export("kt_bandable")
+pub fn bandable(src: [u8], width: u32) -> u32 {
+    let w = width.to_u64()
+    if w < 96 || w > 4096 || src.len()%4 != 0 { return 0 }
+    let n = src.len()/4
+    let h = n/w
+    if n%w != 0 || n < 20000 || n > 4194304 || h < 96 || h > 4096 { return 0 }
+    let opaque: u32 = 0
+    let partial: u32 = 0
+    let core: u32 = 0
+    let smooth: u32 = 0
+    let variable: u32 = 0
+    let y: u64 = 2
+    while y < h {
+        let x: u64 = 2
+        while x < w {
+            let p = y*w+x
+            x += 4
+            let alpha = src[4*p+3]
+            if alpha < 240 {
+                if alpha >= 48 { partial += 1 }
+                continue
+            }
+            opaque += 1
+            let col = p%w
+            if col < 8 || col+8 >= w || y < 8 || y+8 >= h { continue }
+            let interior = for t in 0..5 {
+                let a = p-8+4*t
+                let b = p-8*w+4*t*w
+                if src[4*a+3] < 240 || src[4*b+3] < 240 { break false }
+            } else { true }
+            if !interior { continue }
+            core += 1
+            let a = band_axis(src,p,1)
+            if a == 0 { continue }
+            let b = band_axis(src,p,w)
+            if b == 0 { continue }
+            smooth += 1
+            if a == 2 || b == 2 { variable += 1 }
+        }
+        y += 4
+    }
+    if core >= 600 && core*4 >= opaque*3 && partial*15 <= opaque &&
+        smooth*100 >= core*65 && variable*100 >= core*40 && !thin_marks(src,w) { 1 } else { 0 }
+}
+
+// Compare the local jump with slopes measured away from the boundary.
+// A steep but continuous ramp can have a large first difference too.
+priv fn band_edge(src: [u8], p: u64, step: u64, at: u64, span: u64) -> bool {
+    let q = p+step
+    if src[4*q+3] < 240 { return false }
+    let jump = band_delta(src,p,q)
+    if jump < 14 { return false }
+    let slope: i32 = 0
+    if at >= 2 && src[4*(p-2*step)+3] >= 240 && src[4*(p-step)+3] >= 240 {
+        slope = band_delta(src,p-2*step,p-step)
+    }
+    if at+3 < span && src[4*(q+step)+3] >= 240 && src[4*(q+2*step)+3] >= 240 {
+        slope = std.num.max(slope,band_delta(src,q+step,q+2*step))
+    }
+    jump >= 2*slope+8 || (jump >= 32 && jump >= slope+12)
+}
+
+priv fn band_neighbor(p: u64, d: u64, w: u64, n: u64) -> u64 {
+    match d {
+        0 => if p%w == 0 { n } else { p-1 },
+        1 => if p%w+1 == w { n } else { p+1 },
+        2 => if p < w { n } else { p-w },
+        _ => if p+w >= n { n } else { p+w }
+    }
+}
+
+priv fn band_blocked(edges: [u8], p: u64, q: u64, d: u64) -> bool {
+    match d {
+        0 => edges[q]&1 != 0,
+        1 => edges[p]&1 != 0,
+        2 => edges[q]&2 != 0,
+        _ => edges[p]&2 != 0
+    }
+}
+
+priv fn band_edges(src: [u8], w: u64, mut edges: [u8], mut ids: [u8]) {
+    let h = ids.len()/w
+    for p in 0..ids.len() {
+        ids[p] = 0
+        if src[4*p+3] < 240 { continue }
+        let x = p%w
+        let y = p/w
+        if x+1 < w && band_edge(src,p,1,x,w) { edges[p] |= 1 }
+        if y+1 < h && band_edge(src,p,w,y,h) { edges[p] |= 2 }
+    }
+    // Leave a narrow strip free of seeds at abrupt transitions. Extend
+    // along the edge to cover one-pixel gaps in an antialiased crease.
+    if h < 5 || w < 5 { return }
+    for p in 0..ids.len() {
+        if edges[p]&1 != 0 {
+            let a = if p >= w { p-w } else { p }
+            let b = if p+w < ids.len() { p+w } else { p }
+            for i in [a,p,b] { ids[i] = 254; ids[i+1] = 254 }
+        }
+        if edges[p]&2 != 0 {
+            let a = if p%w > 0 { p-1 } else { p }
+            let b = if p%w+1 < w { p+1 } else { p }
+            for i in [a,p,b] { ids[i] = 254; ids[i+w] = 254 }
+        }
+    }
+}
+
+priv fn band_grow(src: [u8], w: u64, edges: [u8], mut ids: [u8], mut queue: [u32],
+                  start: u64, end: u64, respect_edges: bool) -> u64 {
+    let head = start
+    let tail = end
+    while head < tail {
+        let p = queue[head].to_u64()
+        head += 1
+        for d in 0..4 {
+            let q = band_neighbor(p,d,w,ids.len())
+            if q >= ids.len() || ids[q] != 0 || src[4*q+3] < 128 ||
+                (respect_edges && band_blocked(edges,p,q,d)) { continue }
+            ids[q] = ids[p]
+            queue[tail] = q.to_u32()
+            tail += 1
+        }
+    }
+    tail
+}
+
+@export("kt_band")
+pub fn band(src: [u8], width: u32, mut ids: [u8]) -> u32 {
+    let w = width.to_u64()
+    let n = ids.len()
+    if w < 2 || w > 4096 || n%w != 0 || n/w < 2 || n/w > 80 || src.len() != 4*n { return 0 }
+    let edges = Vec.filled<u8>(n,0)
+    band_edges(src,w,mut edges,mut ids)
+    let queue = Vec.filled<u32>(n,0)
+    let sizes: [u64; 13] = [0; 13]
+    let count: u64 = 0
+    let kept: u64 = 0
+    let minimum = std.num.clamp(n/1400,12,48)
+    for p in 0..n {
+        if ids[p] != 0 || src[4*p+3] < 240 { continue }
+        ids[p] = 255
+        queue[kept] = p.to_u32()
+        let head = kept
+        let tail = kept+1
+        while head < tail {
+            let q = queue[head].to_u64()
+            head += 1
+            for d in 0..4 {
+                let r = band_neighbor(q,d,w,n)
+                if r >= n || ids[r] != 0 || src[4*r+3] < 240 || band_blocked(edges,q,r,d) { continue }
+                ids[r] = 255
+                queue[tail] = r.to_u32()
+                tail += 1
+            }
+        }
+        if tail-kept < minimum { continue }
+        count += 1
+        if count >= sizes.len() { return 0 }
+        sizes[count] = tail-kept
+        for i in kept..tail { ids[queue[i].to_u64()] = count.to_u8() }
+        kept = tail
+    }
+    if kept == 0 {
+        let visible: u64 = 0
+        for p in 0..n {
+            ids[p] = if src[4*p+3] >= 128 { 1 } else { 0 }
+            visible += ids[p].to_u64()
+        }
+        return if visible > 0 && visible < 2*minimum { 1 } else { 0 }
+    }
+    let ranks: [u8; 13] = [0; 13]
+    for i in 1..(count+1) {
+        let best: u64 = 1
+        for j in 2..(count+1) { if sizes[j] > sizes[best] { best = j } }
+        sizes[best] = 0
+        ranks[best] = i.to_u8()
+    }
+    let sums = Vec.filled<Bin>(count+1,Bin {})
+    for p in 0..n {
+        let label = ids[p].to_u64()
+        let rank = if label <= count { ranks[label] } else { 0 }
+        ids[p] = rank
+        if rank != 0 { add_color(mut sums[rank.to_u64()],rgb(src,4*p),1) }
+    }
+    let reached = band_grow(src,w,edges,mut ids,mut queue,0,kept,true)
+    if reached < n { band_grow(src,w,edges,mut ids,mut queue,0,reached,false) }
+    // Detached specks and thin alpha fringes borrow a nearby colour.
+    let inks: [u32; 13] = [0; 13]
+    for i in 1..(count+1) { inks[i] = mean(sums[i]) }
+    for p in 0..n {
+        if ids[p] == 0 && src[4*p+3] >= 128 { ids[p] = nearest(rgb(src,4*p),inks,count).to_u8() }
+    }
+    count.to_u32()
+}
+
+test "bands preserve strokes with a moderate jump supported along their length" {
+    let w: u64 = 200
+    let n: u64 = w*128
+    let src = Vec.filled<u8>(4*n,255)
+    for i in 0..n {
+        src[4*i] = (20+i%w).to_u8()
+        src[4*i+1] = (40+i/w).to_u8()
+        src[4*i+2] = 60
+    }
+    let p = 4*(65*w+20)+2
+    src[p] = 143
+    assert bandable(src,w.to_u32()) == 1
+    src[p] = 173
+    assert bandable(src,w.to_u32()) == 0
+    for x in 10..190 { src[4*(65*w+x)+2] = 143 }
+    assert bandable(src,w.to_u32()) == 0
+}

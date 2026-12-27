@@ -1,0 +1,76 @@
+namespace kontur
+
+// Compare two actual renderings in the footprint of a candidate. Measure
+// positive errors separately so one bad pixel can't hide in a good average.
+@derive(Copy)
+priv struct Change {
+    count: i64 = 0
+    error: i64 = 0
+    loss: i64 = 0
+    cost: i64 = 0
+    peak: i32 = 0
+}
+
+priv fn difference(src: [u8], base: [u8], trial: [u8], at: u64, mut c: Change) {
+    if base[at+3] != trial[at+3] { c.peak = 255; return }
+    let increase = 0
+    let error = 0
+    let shift = 0
+    for k in 0..3 {
+        let v = src[at+k].to_i32()
+        let a = base[at+k].to_i32()
+        let b = trial[at+k].to_i32()
+        let d = std.num.max(b-a,a-b)
+        shift += d
+        error += std.num.max(v-a,a-v)
+        let penalty = std.num.max(v-b,b-v)-std.num.max(v-a,a-v)
+        c.peak = std.num.max(c.peak, std.num.max(penalty,d/2))
+        increase += penalty
+    }
+    if shift == 0 { return }
+    c.error += error.to_i64()
+    c.count += 1
+    c.loss += increase.to_i64()
+    c.cost += std.num.max(0,increase).to_i64()
+}
+
+// Boxes are packed pixel ranges [left, top, right, bottom) followed by
+// the saving in nodes (one unit for a shorter curve command). A zero
+// saving means the edit is disabled.
+// First test the visible centre. In the next rendering also inspect its
+// neighbourhood, including antialiasing and interactions with other edits.
+@export("kt_select")
+pub fn select_edits(src: [u8], base: [u8], trial: [u8], owners: [u32],
+                    width: u32, mut boxes: [u32], verify: u32) -> u32 {
+    let w = width.to_u64()
+    if w == 0 || boxes.len() < 10 || src.len() != 4*owners.len() || src.len() != base.len() ||
+       src.len() != trial.len() || owners.len()%w != 0 || boxes.len()%5 != 0 { return 0 }
+    let h = owners.len()/w
+    let kept: u32 = 0
+    for id in 1..(boxes.len()/5) {
+        let i = id*5
+        let saved = boxes[i+4].to_i64()
+        if saved == 0 { continue }
+        boxes[i+4] = 0
+        let left = boxes[i].to_u64()
+        let top = boxes[i+1].to_u64()
+        let right = boxes[i+2].to_u64()
+        let bottom = boxes[i+3].to_u64()
+        if left >= right || top >= bottom || right > w || bottom > h { continue }
+        let c = Change {}
+        for y in top..bottom {
+            for x in left..right {
+                let j = y*w+x
+                if verify == 0 && owners[j].to_u64() != id { continue }
+                difference(src,base,trial,4*j,mut c)
+            }
+        }
+        // Only spend a small part of an existing mismatch. In smooth
+        // regions even a one-level step can create a visible band.
+        let budget = 5*saved+c.error/24
+        if c.peak > 24 || c.cost > 14*c.count || c.loss > std.num.min(9*c.count,budget) { continue }
+        boxes[i+4] = saved.to_u32()
+        kept += 1
+    }
+    kept
+}

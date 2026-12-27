@@ -1,0 +1,367 @@
+namespace kontur
+
+// Sample a horizontal colour profile inside one connected part of the
+// stripe. At sloping edges use the nearest interior pixels of that part.
+@derive(Copy)
+priv struct ProfileSample {
+    x: f64 = 0.0
+    rgb: [f64; 3] = [0.0,0.0,0.0]
+}
+
+// Near a crease the label map includes the antialiased boundary and
+// occasionally a pixel from the far side. Fit only supported colours.
+priv fn profile_interior(src: [u8], ids: [u8], p: u64, w: u64, ink: u8) -> bool {
+    if ids[p] != ink || src[4*p+3] < 235 { return false }
+    let x = p%w
+    for d in 1..3 {
+        if x >= d && (ids[p-d] != ink || src[4*(p-d)+3] < 235 || band_delta(src,p,p-d) > 12*d.to_i32()) { return false }
+        if x+d < w && (ids[p+d] != ink || src[4*(p+d)+3] < 235 || band_delta(src,p,p+d) > 12*d.to_i32()) { return false }
+    }
+    if p >= w && (ids[p-w] != ink || src[4*(p-w)+3] < 235 || band_delta(src,p,p-w) > 12) { return false }
+    if p+w < ids.len() && (ids[p+w] != ink || src[4*(p+w)+3] < 235 || band_delta(src,p,p+w) > 12) { return false }
+    true
+}
+
+priv fn profile_column(src: [u8], ids: [u8], w: u64, row: u64, x: u64, ink: u8,
+                       mut sample: ProfileSample) -> bool {
+    let h = ids.len()/w
+    let lo = std.num.max(row,10)-10
+    let hi = std.num.min(h,row+11)
+    let anchor = h
+    let distance = h
+    for y in lo..hi {
+        let d = std.num.max(y,row)-std.num.min(y,row)
+        if d < distance && profile_interior(src,ids,y*w+x,w,ink) { anchor = y; distance = d }
+    }
+    if anchor == h { return false }
+    // Use the nearest contiguous interior run. Evaluate its local slope
+    // at the requested row to avoid bias towards one side of the stripe.
+    let a = anchor
+    let b = anchor
+    while a > 0 && anchor-a < 5 && profile_interior(src,ids,(a-1)*w+x,w,ink) { a -= 1 }
+    while b+1 < h && b-anchor < 5 && profile_interior(src,ids,(b+1)*w+x,w,ink) { b += 1 }
+    if distance > 2 && b-a < 3 { return false }
+    let total: f64 = 0.0
+    let sy: f64 = 0.0
+    let syy: f64 = 0.0
+    let sc: [f64; 3] = [0.0,0.0,0.0]
+    let syc: [f64; 3] = [0.0,0.0,0.0]
+    for y in a..(b+1) {
+        let t = y.to_f64()-anchor.to_f64()
+        let weight = 6.0-std.num.max(t,-t)
+        total += weight
+        sy += weight*t
+        syy += weight*t*t
+        for k in 0..3 {
+            let c = src[4*(y*w+x)+k].to_f64()
+            sc[k] += weight*c
+            syc[k] += weight*t*c
+        }
+    }
+    let target = row.to_f64()-anchor.to_f64()
+    let variance = syy-sy*sy/total
+    for k in 0..3 {
+        let mean = sc[k]/total
+        let slope = if variance > 0.0 { (syc[k]-sy*mean)/variance } else { 0.0 }
+        let delta = std.num.clamp(slope*(target-sy/total),-14.0,14.0)
+        sample.rgb[k] = std.num.clamp(mean+delta,0.0,255.0)
+    }
+    true
+}
+
+priv fn profile_sparse(src: [u8], ids: [u8], w: u64, row: u64, ink: u8) -> Vec<ProfileSample> {
+    let h = ids.len()/w
+    let samples: Vec<ProfileSample> = []
+    for x in 0..w {
+        let best = h
+        let score = 4*h+4
+        for y in 0..h {
+            let at = y*w+x
+            if ids[at] != ink || src[4*at+3] < 128 { continue }
+            let d = std.num.max(y,row)-std.num.min(y,row)
+            let cost = 4*d+if src[4*at+3] < 235 { 3 } else { 0 }
+            if cost < score { best = y; score = cost }
+        }
+        if best == h { continue }
+        let i = 4*(best*w+x)
+        samples.push(ProfileSample { x: x.to_f64()+0.5,
+            rgb: [src[i].to_f64(),src[i+1].to_f64(),src[i+2].to_f64()] })
+    }
+    move samples
+}
+
+priv fn profile_row(src: [u8], ids: [u8], w: u64, row: u64, ink: u8) -> Vec<ProfileSample> {
+    if ids.len() == w { return profile_sparse(src,ids,w,row,ink) }
+    let samples: Vec<ProfileSample> = []
+    for x in 0..w {
+        let v = ProfileSample { x: x.to_f64()+0.5 }
+        if profile_column(src,ids,w,row,x,ink,mut v) { samples.push(v) }
+    }
+    if samples.len() < 3 {
+        // The entire patch may fall between two sample rows. Move the
+        // profile into its supported interior before using edge colours.
+        let best: u64 = 0
+        let peak: u64 = 0
+        for y in 0..(ids.len()/w) {
+            let count: u64 = 0
+            for x in 0..w {
+                if profile_interior(src,ids,y*w+x,w,ink) { count += 1 }
+            }
+            if count > peak { peak = count; best = y }
+        }
+        if peak == 0 { return profile_sparse(src,ids,w,row,ink) }
+        samples.clear()
+        for x in 0..w {
+            let v = ProfileSample { x: x.to_f64()+0.5 }
+            if profile_column(src,ids,w,best,x,ink,mut v) { samples.push(v) }
+        }
+        if samples.len() == 0 { return profile_sparse(src,ids,w,row,ink) }
+    }
+    // Smooth only contiguous samples. A local line preserves the slope
+    // at the ends of each run, where a plain average shifts the colour.
+    let smooth: Vec<ProfileSample> = []
+    for i in 0..samples.len() {
+        let a = i
+        let b = i
+        while a > 0 && i-a < 5 && samples[a].x-samples[a-1].x == 1.0 { a -= 1 }
+        while b+1 < samples.len() && b-i < 5 && samples[b+1].x-samples[b].x == 1.0 { b += 1 }
+        let total: f64 = 0.0
+        let sx: f64 = 0.0
+        let sxx: f64 = 0.0
+        let sc: [f64; 3] = [0.0,0.0,0.0]
+        let sxc: [f64; 3] = [0.0,0.0,0.0]
+        for j in a..(b+1) {
+            let d = samples[j].x-samples[i].x
+            let weight = 6.0-std.num.max(d,-d)
+            total += weight
+            sx += weight*d
+            sxx += weight*d*d
+            for k in 0..3 {
+                sc[k] += weight*samples[j].rgb[k]
+                sxc[k] += weight*d*samples[j].rgb[k]
+            }
+        }
+        let v = ProfileSample { x: samples[i].x }
+        let det = total*sxx-sx*sx
+        for k in 0..3 {
+            v.rgb[k] = if det > 0.0 { std.num.clamp((sxx*sc[k]-sx*sxc[k])/det,0.0,255.0) } else { samples[i].rgb[k] }
+        }
+        smooth.push(v)
+    }
+    move smooth
+}
+
+priv fn profile_peak(samples: [ProfileSample], lo: u64, hi: u64, left: [f64; 3], right: [f64; 3],
+                     tolerance: f64) -> u64 {
+    let x = samples[lo].x
+    let length = samples[hi].x-x
+    let split = lo
+    let peak = tolerance
+    for j in (lo+1)..hi {
+        let t = (samples[j].x-x)/length
+        for k in 0..3 {
+            let diff = samples[j].rgb[k]-left[k]*(1.0-t)-right[k]*t
+            let err = std.num.max(diff,-diff)
+            if err > peak { peak = err; split = j }
+        }
+    }
+    split
+}
+
+priv fn profile_split(samples: [ProfileSample], lo: u64, hi: u64, tolerance: f64,
+                      depth: u64, colors: [[f64; 3]], mut marks: [u8]) {
+    if hi <= lo+1 || depth > 18 { return }
+    let split = profile_peak(samples,lo,hi,colors[lo],colors[hi],tolerance)
+    if split == lo { return }
+    marks[split] = 1
+    profile_split(samples,lo,split,tolerance,depth+1,colors,mut marks)
+    profile_split(samples,split,hi,tolerance,depth+1,colors,mut marks)
+}
+
+@derive(Copy)
+priv struct ProfileKnot {
+    at: u64 = 0
+    diagonal: f64 = 1.5
+    adjacent: f64 = 0.0
+    color: [f64; 3] = [0.0,0.0,0.0]
+}
+
+// A source sample contributes only to its two bracketing stops. Solve
+// the resulting tridiagonal least-squares system for all three channels.
+priv fn profile_fit_stops(samples: [ProfileSample], marks: [u8], tolerance: f64,
+                          mut colors: [[f64; 3]]) {
+    let knots: Vec<ProfileKnot> = []
+    for i in 0..marks.len() {
+        if marks[i] == 0 { continue }
+        let knot = ProfileKnot { at: i }
+        for k in 0..3 { knot.color[k] = 1.5*samples[i].rgb[k] }
+        knots.push(knot)
+    }
+    for i in 1..knots.len() {
+        let lo = knots[i-1].at
+        let hi = knots[i].at
+        let x = samples[lo].x
+        let length = samples[hi].x-x
+        for j in (lo+1)..hi {
+            let b = (samples[j].x-x)/length
+            let a = 1.0-b
+            knots[i-1].diagonal += a*a
+            knots[i-1].adjacent += a*b
+            knots[i].diagonal += b*b
+            for k in 0..3 {
+                knots[i-1].color[k] += a*samples[j].rgb[k]
+                knots[i].color[k] += b*samples[j].rgb[k]
+            }
+        }
+        let factor = knots[i-1].adjacent/knots[i-1].diagonal
+        knots[i].diagonal -= factor*knots[i-1].adjacent
+        for k in 0..3 { knots[i].color[k] -= factor*knots[i-1].color[k] }
+    }
+    let i = knots.len()
+    while i > 0 {
+        i -= 1
+        for k in 0..3 {
+            let following = if i+1 < knots.len() { knots[i+1].color[k] } else { 0.0 }
+            knots[i].color[k] = (knots[i].color[k]-knots[i].adjacent*following)/knots[i].diagonal
+        }
+    }
+    for j in 0..knots.len() {
+        let at = knots[j].at
+        let x = samples[at].x
+        let spacing = if j > 0 { x-samples[knots[j-1].at].x } else { samples[samples.len()-1].x-x }
+        if j+1 < knots.len() { spacing = std.num.min(spacing,samples[knots[j+1].at].x-x) }
+        // Bound added slope so nearby stops cannot introduce a fresh edge.
+        let limit = std.num.min(0.8*tolerance,0.2*spacing)
+        for k in 0..3 {
+            let c = samples[at].rgb[k]
+            let fitted = std.num.clamp(knots[j].color[k],c-limit,c+limit)
+            colors[at][k] = std.num.clamp(fitted+0.5,0.0,255.0).to_u32().to_f64()
+        }
+    }
+}
+
+priv fn profile_stops_fit(samples: [ProfileSample], tolerance: f64, mut marks: [u8], mut colors: [[f64; 3]]) {
+    let end = samples.len()-1
+    marks[0] = 1
+    marks[end] = 1
+    for i in 0..samples.len() { colors[i] = samples[i].rgb }
+    if end == 0 { return }
+    if tolerance <= 0.0 {
+        profile_split(samples,0,end,tolerance,0,colors,mut marks)
+        return
+    }
+    // Begin with fewer stops, then put back a stop only in intervals
+    // whose measured residual still exceeds the tolerance after fitting.
+    profile_split(samples,0,end,1.55*tolerance,0,colors,mut marks)
+    for pass in 0..3 {
+        profile_fit_stops(samples,marks,tolerance,mut colors)
+        let lo: u64 = 0
+        let added = false
+        for hi in 1..samples.len() {
+            if marks[hi] == 0 { continue }
+            if hi > lo+1 {
+                let error = tolerance+0.25
+                if pass == 2 {
+                    profile_split(samples,lo,hi,error,0,colors,mut marks)
+                } else {
+                    let split = profile_peak(samples,lo,hi,colors[lo],colors[hi],error)
+                    if split != lo { marks[split] = 1; added = true }
+                }
+            }
+            lo = hi
+        }
+        if !added { break }
+    }
+}
+
+@export("kt_stops")
+pub fn profile_stops(src: [u8], ids: [u8], width: u32, centre: u32, ink: u32,
+                     tolerance: f64, mut out: [f64]) -> u32 {
+    let w = width.to_u64()
+    let row = centre.to_u64()
+    if w == 0 || w > 4096 || ids.len()%w != 0 || ids.len()/w > 128 ||
+        row >= ids.len()/w || src.len() != 4*ids.len() || ink > 255 || ink == 0 { return 0 }
+    let samples = profile_row(src,ids,w,row,ink.to_u8())
+    let n = samples.len()
+    if n == 0 { return 0 }
+    let marks = Vec.filled<u8>(n,0)
+    let colors = Vec.filled<[f64; 3]>(n,[0.0,0.0,0.0])
+    profile_stops_fit(samples,tolerance,mut marks,mut colors)
+    let pos: u64 = 0
+    for i in 0..n {
+        if marks[i] == 0 { continue }
+        if pos+2 > out.len() { return 0 }
+        let c: u32 = 0
+        for k in 0..3 {
+            c = (c << 8) | std.num.clamp(colors[i][k]+0.5,0.0,255.0).to_u32()
+        }
+        out[pos] = samples[i].x
+        out[pos+1] = c.to_f64()
+        pos += 2
+    }
+    pos.to_u32()
+}
+
+test "profile fit drops linear intermediate colours and retains a peak" {
+    let pixels = Vec.filled<u8>(4*32,255)
+    let ids = Vec.filled<u8>(32,1)
+    let stops = Vec.filled<f64>(64,0.0)
+    for i in 0..32 { pixels[4*i] = (2*i).to_u8() }
+    assert profile_stops(pixels,ids,32,0,1,1.0,mut stops) == 4
+    pixels[4*16] = 255
+    assert profile_stops(pixels,ids,32,0,1,1.0,mut stops) >= 6
+    assert profile_stops(pixels,ids,32,1,1,1.0,mut stops) == 0
+}
+
+test "profile estimates the centre colour beside a sloping crease" {
+    let w: u64 = 80
+    let n: u64 = w*19
+    let pixels = Vec.filled<u8>(4*n,252)
+    let ids = Vec.filled<u8>(n,0)
+    for i in 0..n {
+        let x = i%w
+        let y = i/w
+        ids[i] = if x < 20+y { 1 } else { 2 }
+        pixels[4*i] = if ids[i] == 1 { (20+x+2*y).to_u8() } else { 200 }
+    }
+    pixels[4*(8*w+18)] = 200
+    let stops = Vec.filled<f64>(2*w,0.0)
+    let len = profile_stops(pixels,ids,w.to_u32(),8,1,1.5,mut stops).to_u64()
+    assert len >= 4 && len <= 10
+    for x in [18.5f64,30.5] {
+        let at: u64 = 0
+        while at+4 < len && stops[at+2] < x { at += 2 }
+        let a = (stops[at+1].to_u32() >> 16).to_f64()
+        let b = (stops[at+3].to_u32() >> 16).to_f64()
+        let t = (x-stops[at])/(stops[at+2]-stops[at])
+        let c = a+t*(b-a)
+        let expected = 35.5+x
+        assert c >= expected-1.75 && c <= expected+1.75
+    }
+}
+
+test "profile retains a single visible pixel without an opaque sample" {
+    let pixels = Vec.filled<u8>(4*16,0)
+    let ids = Vec.filled<u8>(16,0)
+    ids[6] = 1
+    pixels[4*6] = 96
+    pixels[4*6+3] = 180
+    let stops = Vec.filled<f64>(8,0.0)
+    assert profile_stops(pixels,ids,8,1,1,1.5,mut stops) == 2
+    assert stops[0] == 6.5 && stops[1] == 6291456.0
+}
+
+test "fitted endpoints describe a shallow curved profile with two stops" {
+    let pixels = Vec.filled<u8>(4*41,255)
+    let ids = Vec.filled<u8>(41,1)
+    let stops = Vec.filled<f64>(82,0.0)
+    for i in 0..41 { pixels[4*i] = (80+i+(i*(40-i)+50)/100).to_u8() }
+    assert profile_stops(pixels,ids,41,0,1,2.8,mut stops) == 4
+    let start = (stops[1].to_u32() >> 16).to_f64()
+    let end = (stops[3].to_u32() >> 16).to_f64()
+    for i in 0..41 {
+        let t = i.to_f64()/40.0
+        let diff = pixels[4*i].to_f64()-(1.0-t)*start-t*end
+        assert std.num.max(diff,-diff) <= 2.8
+    }
+}

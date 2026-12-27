@@ -1,0 +1,112 @@
+{
+  "plane": {
+    "sheet": true,
+    "nodes": 16,
+    "bytes": 1021,
+    "gradients": 3,
+    "mae": 0.374,
+    "alpha": 0,
+    "peak": 1,
+    "miss": 0,
+    "holes": 0
+  },
+  "lastRow": {
+    "sheet": true,
+    "nodes": 16,
+    "bytes": 1020,
+    "gradients": 3,
+    "mae": 0.307,
+    "alpha": 0,
+    "peak": 1,
+    "miss": 0,
+    "holes": 0
+  },
+  "short": {
+    "sheet": true,
+    "nodes": 16,
+    "bytes": 1020,
+    "gradients": 3,
+    "mae": 0.266,
+    "alpha": 0,
+    "peak": 1,
+    "miss": 0,
+    "holes": 0
+  },
+  "crease": {
+    "sheet": true,
+    "nodes": 120,
+    "bytes": 6776,
+    "gradients": 29,
+    "mae": 0.365,
+    "alpha": 0,
+    "peak": 1,
+    "miss": 0,
+    "holes": 0
+  },
+  "islands": {
+    "sheet": true,
+    "nodes": 64,
+    "bytes": 5873,
+    "gradients": 14,
+    "mae": 0.32,
+    "alpha": 0,
+    "peak": 1,
+    "miss": 0,
+    "holes": 0
+  },
+  "hole": {
+    "sheet": true,
+    "nodes": 20,
+    "bytes": 1045,
+    "gradients": 3,
+    "mae": 0.305,
+    "alpha": 0,
+    "peak": 1,
+    "miss": 0,
+    "holes": 0
+  },
+  "mark": {
+    "sheet": false,
+    "nodes": 1699,
+    "bytes": 25743,
+    "gradients": 50,
+    "mae": 2.711,
+    "alpha": 0,
+    "peak": 24,
+    "miss": 0,
+    "holes": 0
+  },
+  "line": {
+    "sheet": false,
+    "nodes": 2164,
+    "bytes": 30350,
+    "gradients": 56,
+    "mae": 2.779,
+    "alpha": 0,
+    "peak": 30,
+    "miss": 0,
+    "holes": 0
+  },
+  "blue": {
+    "sheet": false,
+    "nodes": 2120,
+    "bytes": 30131,
+    "gradients": 56,
+    "mae": 2.786,
+    "alpha": 0,
+    "peak": 23,
+    "miss": 0,
+    "holes": 0
+  },
+  "alpha": {
+    "sheet": true,
+    "nodes": 16,
+    "bytes": 1033,
+    "gradients": 3,
+    "mae": 0.405,
+    "alpha": 0,
+    "peak": 1,
+    "miss": 0,
+    "holes": 0
+  }
+}

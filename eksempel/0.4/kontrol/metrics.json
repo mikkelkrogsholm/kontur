@@ -1,0 +1,74 @@
+{
+  "linear": {
+    "alpha": 0,
+    "black": 0.143,
+    "white": 0.143,
+    "holes": 0,
+    "nodes": 4,
+    "bytes": 421,
+    "stops": 2
+  },
+  "spectrum": {
+    "alpha": 0,
+    "black": 0.174,
+    "white": 0.174,
+    "holes": 0,
+    "nodes": 4,
+    "bytes": 546,
+    "stops": 5
+  },
+  "alphaColor": {
+    "alpha": 0.12,
+    "black": 0.124,
+    "white": 0.191,
+    "holes": 0,
+    "nodes": 4,
+    "bytes": 462,
+    "stops": 2
+  },
+  "fade": {
+    "alpha": 0,
+    "black": 0.378,
+    "white": 0.378,
+    "holes": 0,
+    "nodes": 4,
+    "bytes": 446,
+    "stops": 2
+  },
+  "radial": {
+    "alpha": 0.013,
+    "black": 0.01,
+    "white": 0.02,
+    "holes": 0,
+    "nodes": 4,
+    "bytes": 463,
+    "stops": 2
+  },
+  "ring": {
+    "alpha": 0,
+    "black": 0,
+    "white": 0,
+    "holes": 0,
+    "nodes": 8,
+    "bytes": 247,
+    "stops": 0
+  },
+  "multiple": {
+    "alpha": 0,
+    "black": 0,
+    "white": 0,
+    "holes": 0,
+    "nodes": 16,
+    "bytes": 523,
+    "stops": 0
+  },
+  "mixed": {
+    "alpha": 0,
+    "black": 0,
+    "white": 0,
+    "holes": 0,
+    "nodes": 16,
+    "bytes": 512,
+    "stops": 0
+  }
+}

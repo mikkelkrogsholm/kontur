@@ -1,0 +1,275 @@
+namespace kontur
+
+// Fit equally spaced SVG stops to a smooth field. Each sample touches
+// only two adjacent stops, so the normal matrix is tridiagonal. Work in
+// premultiplied RGBA to avoid amplifying noise in very faint colours.
+@derive(Copy)
+priv struct Knot {
+    diag: f64 = 0.0
+    next: f64 = 0.0
+    value: [f64; 4] = [0.0,0.0,0.0,0.0]
+}
+
+priv fn accumulate(mut knots: [Knot], pos: f64, src: [u8], at: u64, straight: bool) {
+    let i = std.num.min(pos.to_u64(),knots.len()-2)
+    let v = pos-i.to_f64()
+    let u = 1.0-v
+    knots[i].diag += u*u
+    knots[i].next += u*v
+    knots[i+1].diag += v*v
+    let a = src[at+3].to_f64()
+    for k in 0..4 {
+        let c = if k == 3 { a } else if straight { src[at+k].to_f64() } else { src[at+k].to_f64()*a/255.0 }
+        knots[i].value[k] += u*c
+        knots[i+1].value[k] += v*c
+    }
+}
+
+priv fn solve_stops(mut knots: [Knot]) {
+    // Smooth weakly sampled intervals, e.g. behind a foreground object.
+    for i in 1..knots.len() {
+        knots[i].diag += 1.0
+        knots[i-1].diag += 1.0
+        knots[i-1].next -= 1.0
+    }
+    for i in 1..knots.len() {
+        let factor = knots[i-1].next/knots[i-1].diag
+        knots[i].diag -= factor*knots[i-1].next
+        for k in 0..4 { knots[i].value[k] -= factor*knots[i-1].value[k] }
+    }
+    for j in 0..knots.len() {
+        let i = knots.len()-1-j
+        for k in 0..4 {
+            let tail = if j == 0 { 0.0 } else { knots[i].next*knots[i+1].value[k] }
+            knots[i].value[k] = (knots[i].value[k]-tail)/std.num.max(0.00001,knots[i].diag)
+        }
+    }
+}
+
+priv fn knot_color(stop: Knot) -> u32 {
+    let a = std.num.max(0.001,stop.value[3])
+    let c: u32 = 0
+    for k in 0..3 {
+        c = (c << 8) | std.num.clamp(255.0*stop.value[k]/a+0.5,0.0,255.0).to_u32()
+    }
+    c
+}
+
+@derive(Copy)
+priv struct Halo {
+    centre: Pt = Pt {}
+    shear: f64 = 0.0
+    aspect: f64 = 1.0
+}
+
+priv fn halo_radius(model: Halo, w: u64, h: u64) -> f64 {
+    let a = model.centre
+    let x = std.num.max(a.x,w.to_f64()-a.x)
+    let y = std.num.max(a.y,h.to_f64()-a.y)
+    norm(Pt { x: x+std.num.max(model.shear,-model.shear)*y, y: model.aspect*y })
+}
+
+priv fn halo_loss(src: [u8], w: u64, model: Halo, step: u64, mut stops: [Knot]) -> f64 {
+    let n = src.len()/4
+    let radius = halo_radius(model,w,n/w)
+    for j in 0..stops.len() { stops[j] = Knot {} }
+    let loss = 0.0
+    let outside: u64 = 0
+    let samples: u64 = 0
+    for pass in 0..2 {
+        let i: u64 = 0
+        while i < n {
+            let at = i
+            i += step
+            let a = src[4*at+3].to_f64()
+            if a > 48.0 { continue }
+            let v = sub(location(at,w),model.centre)
+            let pos = norm(Pt { x: v.x+v.y*model.shear, y: v.y*model.aspect })*7.0/radius
+            if pass == 0 { accumulate(mut stops,pos,src,4*at,false); continue }
+            let alpha = read_stop(stops,pos,3)
+            if a == 0.0 && alpha > 4.0 { outside += 1 }
+            samples += 1
+            loss += std.num.max(alpha-a,a-alpha)
+            for k in 0..3 {
+                let b = read_stop(stops,pos,k)
+                let d = b-src[4*at+k].to_f64()*a/255.0
+                let e = d-alpha+a
+                loss += (std.num.max(d,-d)+std.num.max(e,-e))/3.0
+            }
+        }
+        if pass == 0 {
+            solve_stops(mut stops)
+            for j in 0..8 {
+                stops[j].value[3] = std.num.clamp(stops[j].value[3],0.0,48.0)
+                for k in 0..3 {
+                    stops[j].value[k] = std.num.clamp(stops[j].value[k],0.0,stops[j].value[3])
+                }
+            }
+        }
+    }
+    if outside*200 > samples || samples == 0 { return 1.0e12 }
+    loss/samples.to_f64()
+}
+
+// Infer a faint diffuse background independently of the opaque drawing.
+// Include zero-alpha pixels both in the fit and the rejection test.
+priv fn backdrop(src: [u8], w: u64, mut out: [f64]) -> bool {
+    let n = src.len()/4
+    let t = Trend {}
+    for i in 0..n {
+        let a = src[4*i+3].to_f64()
+        if a > 48.0 { continue }
+        let x = (i%w).to_f64()+0.5
+        let y = (i/w).to_f64()+0.5
+        let q = x*x+y*y
+        t.n += 1.0
+        t.x += x
+        t.y += y
+        t.xx += x*x
+        t.xy += x*y
+        t.yy += y*y
+        t.q += q
+        t.qq += q*q
+        t.qx += q*x
+        t.qy += q*y
+        t.mean[0] += a
+        t.cx[0] += a*x
+        t.cy[0] += a*y
+        t.cq[0] += a*q
+    }
+    if t.n < 256.0 || t.n*8.0 < n.to_f64() || t.mean[0] < t.n*1.5 { return false }
+    estimate(mut t)
+    if t.outer <= 0.0 || t.radial[0] >= 0.0 { return false }
+    // Improve the circular fit on a sparse sample. Verify the winning
+    // centre, eccentricity and tilt again at full resolution.
+    let stops = Vec.filled<Knot>(8,Knot {})
+    let step = (n/18000) | 1
+    let best = Halo { centre: t.centre }
+    let loss = halo_loss(src,w,best,step,mut stops)
+    for delta in [0.08f64,0.04,0.02,0.01] {
+        for k in 0..4 {
+            let base = best
+            for sign in [-1.0f64,1.0] {
+                let m = base
+                let shift = sign*delta
+                if k == 0 { m.centre.x += shift*w.to_f64()*0.5 }
+                if k == 1 { m.centre.y += shift*(n/w).to_f64()*0.5 }
+                if k == 2 { m.aspect += shift*2.0 }
+                if k == 3 { m.shear += shift*2.0 }
+                let score = halo_loss(src,w,m,step,mut stops)
+                if score < loss { best = m; loss = score }
+            }
+        }
+    }
+    if halo_loss(src,w,best,1,mut stops) > 1.1*t.mean[0] { return false }
+    out[1] = best.centre.x
+    out[2] = best.centre.y
+    out[3] = halo_radius(best,w,n/w)
+    out[20] = -best.shear/best.aspect
+    out[21] = 1.0/best.aspect
+    for j in 0..8 {
+        out[4+2*j] = knot_color(stops[j]).to_f64()
+        out[5+2*j] = stops[j].value[3]
+    }
+    true
+}
+
+// Distinct interior opacities belong to the artwork. Isolated edge
+// samples are coverage, and should not produce a separate mask layer.
+priv fn levels(mut src: [u8], w: u64, mut out: [f64], mut ids: [u8]) -> u32 {
+    let n = ids.len()
+    let hist = Vec.filled<u64>(256,0)
+    let total: u64 = 0
+    for i in w..(n-w) {
+        let a = src[4*i+3]
+        if a == 0 || i%w == 0 || i%w+1 == w { continue }
+        if src[4*(i-w)+3] == a && src[4*(i+w)+3] == a &&
+            src[4*i-1] == a && src[4*i+7] == a {
+            hist[a.to_u64()] += 1
+            total += 1
+        }
+    }
+    if total < 16 { return 0 }
+    let count: u64 = 0
+    let covered: u64 = 0
+    for j in 0..8 {
+        let best: u64 = 1
+        for a in 2..256 { if hist[a] > hist[best] { best = a } }
+        if hist[best] < 4 || hist[best]*2000 < total { break }
+        out[j] = best.to_f64()
+        count += 1
+        for a in (std.num.max<u64>(best,4)-3)..std.num.min<u64>(256,best+4) {
+            covered += hist[a]
+            hist[a] = 0
+        }
+    }
+    if count < 2 || covered*100 < total*98 { return 0 }
+    let tags = Vec.filled<u8>(256,0)
+    let strength = Vec.filled<u8>(256,0)
+    for a in 1..256 {
+        let best: u64 = 256
+        for j in 0..count {
+            let k = out[j].to_u64()
+            let gap = std.num.max(a,k)-std.num.min(a,k)
+            if gap < best {
+                tags[a] = j.to_u8()
+                strength[a] = std.num.min<u64>(255,(a*255+k/2)/k).to_u8()
+                best = gap
+            }
+        }
+        if strength[a] < 128 { tags[a] = 0 }
+    }
+    let cost: u64 = 0
+    let bad: u64 = 0
+    let active: u64 = 0
+    for i in 0..n {
+        let a = src[4*i+3].to_u64()
+        let id = tags[a]
+        ids[i] = id
+        if a > 0 {
+            active += 1
+            let k = out[id.to_u64()].to_u64()
+            if std.num.max(k,a)-std.num.min(k,a) > 5 { bad += 1 }
+        }
+        if i >= w && ids[i-w] != id { cost += 1 }
+        if i%w != 0 && ids[i-1] != id { cost += 1 }
+    }
+    // A continuous fade or noisy edge needs a different model.
+    if active == 0 || bad*20 > active || cost > 16*(w+n/w) { return 0 }
+    for i in 0..n { src[4*i+3] = strength[src[4*i+3].to_u64()] }
+    count.to_u32()
+}
+
+// Normalize coverage before tracing. Apply the common opacity to the
+// composite in SVG, once, so an underpaint never darkens the overlaps.
+@export("kt_opacity")
+pub fn opacity(mut src: [u8], width: u32, mut out: [f64], mut ids: [u8]) -> u32 {
+    let w = width.to_u64()
+    let n = src.len()/4
+    if w == 0 || n == 0 || n%w != 0 || n*4 != src.len() ||
+       n > 4194304 || out.len() < 22 || ids.len() != n { return 0 }
+    let hist = Vec.filled<u64>(256,0)
+    for i in 0..n { hist[src[4*i+3].to_u64()] += 1 }
+    if hist[0]+hist[255] == n { return 0 }
+    let peak: u64 = 1
+    let upper: u64 = 0
+    for j in 1..256 {
+        if hist[j]*j > hist[peak]*peak { peak = j }
+        if hist[j] > 0 { upper = j }
+    }
+    let level = if peak+3 >= upper && hist[peak]*3 >= n-hist[0] { peak } else { upper }
+    out[0] = level.to_f64()
+    let glow = level >= 192 && backdrop(src,w,mut out)
+    if !glow && w >= 3 && n >= 3*w {
+        let size = levels(mut src,w,mut out,mut ids)
+        if size > 1 { return size }
+        out[0] = level.to_f64()
+    }
+    if level < 255 {
+        for i in 0..n {
+            let a = src[4*i+3].to_u64()
+            src[4*i+3] = std.num.min<u64>(255,(255*a+level/2)/level).to_u8()
+        }
+    }
+    if glow { 22 } else { 1 }
+}

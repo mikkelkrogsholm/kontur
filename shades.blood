@@ -1,0 +1,58 @@
+namespace kontur
+
+// Estimate a local shade from the residual after rasterizing the fitted
+// paths. A robust mean discounts pixels that straddle another contour.
+@derive(Copy)
+priv struct Offset {
+    sum: i64 = 0
+    weight: i64 = 0
+}
+
+@export("kt_refine")
+pub fn refine(src: [u8], rendered: [u8], owners: [u32], mut colors: [u32]) -> u32 {
+    if src.len() != 4*owners.len() || rendered.len() != src.len() ||
+        colors.len() > 100001 || colors.len() < 2 { return 0 }
+    let shifts = Vec.filled<Offset>(colors.len()*3, Offset {})
+    for i in 0..owners.len() {
+        let j = owners[i].to_u64()
+        if j == 0 || j >= colors.len() || src[4*i+3] < 128 || rendered[4*i+3] < 128 { continue }
+        for k in 0..3 {
+            let at = 3*j+k
+            let diff = src[4*i+k].to_i64()-rendered[4*i+k].to_i64()
+            let wt = 600/(12+std.num.max(diff,-diff))
+            shifts[at].sum += diff*wt
+            shifts[at].weight += wt
+        }
+    }
+    for j in 1..colors.len() {
+        let c: u32 = 0
+        for k in 0..3 {
+            let v = shifts[3*j+k]
+            let prior = ((colors[j] >> ((2-k)*8).to_u32()) & 255).to_i64()
+            let den = v.weight+2
+            let delta = (v.sum + if v.sum < 0 { -den/2 } else { den/2 }) / den
+            let adjusted = std.num.clamp(prior+std.num.clamp(delta,-48,48),0,255)
+            c = (c << 8) | adjusted.to_u32()
+        }
+        colors[j] = c
+    }
+    1
+}
+
+// A second contour fit can use the rendering error as a bounded
+// correction to the coverage estimates. Never change the alpha mask.
+@export("kt_correct")
+pub fn correct(src: [u8], mut rendered: [u8]) -> u32 {
+    if src.len() != rendered.len() || src.len()%4 != 0 { return 0 }
+    for i in 0..(src.len()/4) {
+        for k in 0..3 {
+            let at = i*4+k
+            let v = src[at].to_i32()
+            let diff = v-rendered[at].to_i32()
+            let delta = std.num.clamp(diff*3/4,-32,32)
+            rendered[at] = std.num.clamp(v+delta,0,255).to_u8()
+        }
+        rendered[i*4+3] = src[i*4+3]
+    }
+    1
+}

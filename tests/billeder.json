@@ -1,0 +1,32 @@
+[
+  {
+    "id": "lunde",
+    "name": "Lunde",
+    "input": "eksempel/lunde.png",
+    "sha256": "9a817a3b459202051473e0ae6461846d7ab5e23001e77a1dadd820f8d677af71"
+  },
+  {
+    "id": "havn",
+    "name": "Havn",
+    "input": "eksempel/havn/havn.png",
+    "sha256": "55cf239460b4a33020d992dd7ac6b85894b5bff655be0dc1caed45adcfdb31f4"
+  },
+  {
+    "id": "cykel",
+    "name": "Cykel",
+    "input": "tests/billeder/cykel.png",
+    "sha256": "ff0a73faeace9e77b12a9428c3d379c4d38800516e4f402603bdc51c15e2c2ea"
+  },
+  {
+    "id": "baand",
+    "name": "Bånd",
+    "input": "tests/billeder/baand.png",
+    "sha256": "8a8131ae57e4160c0a07277b85d4371578f006767a5d9bf5322e92f8cc764373"
+  },
+  {
+    "id": "kaffe",
+    "name": "Kaffe",
+    "input": "tests/billeder/kaffe.png",
+    "sha256": "cc02f8ca188b167c775a7101b5d767d1e71792cf762c33d6fa15a4599b5a8de7"
+  }
+]

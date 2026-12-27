@@ -1,0 +1,206 @@
+namespace kontur
+
+test "ink, paper and transparent pixels" {
+    let src: [u8; 12] = [0,0,0,255,255,255,255,255,0,0,0,0]
+    let map = Vec.filled<u8>(3, 0)
+    let inks = Vec.filled<u32>(13, 0)
+    assert segment(src,3,mut map,mut inks,3,1,128) == 1
+    assert map[0] == 1 && map[1] == 0 && map[2] == 0
+    assert segment(src,3,mut map,mut inks,3,2,128) == 1
+    assert map[0] == 0 && map[1] == 1 && map[2] == 0
+    assert segment(src,3,mut map,mut inks,3,0,128) == 2
+    assert inks[map[1].to_u64()] == 16777215
+    assert map[0] != map[1] && map[2] == 0
+}
+
+test "full border and an enclosed hole" {
+    let ids: Vec<u8> = [1,1,1, 1,0,1, 1,1,1]
+    let out = Vec.filled<u32>(20, 0)
+    assert rings(mut ids, 3, 1, 0, 0, mut out) == 20
+    assert out[1] == 12 && out[15] == 4 && out[2] == 0
+    assert rings(mut ids, 3, 1, 2, 0, mut out) == 14
+}
+
+test "diagonal touch leaves two contours" {
+    let ids: Vec<u8> = [1,0,0,1]
+    let out = Vec.filled<u32>(12, 0)
+    assert rings(mut ids, 2, 1, 0, 0, mut out) == 12
+    assert out[1] == 4 && out[7] == 4
+}
+
+test "two adjacent inks share an underpaint, disconnected ones do not" {
+    let ids: Vec<u8> = [1,2,0,2]
+    let out = Vec.filled<u32>(64, 0)
+    assert rings(mut ids, 4, 2, 0, 0, mut out) == 20
+    assert out[1] == 6 && out[9] == 4 && out[15] == 4
+    assert rings(mut ids, 4, 2, 0, 1, mut out) == 12
+    let short = Vec.filled<u32>(2, 0)
+    assert rings(mut ids, 4, 2, 0, 0, mut short) == 4294967295
+}
+
+test "square has four straight sides and closes exactly" {
+    let square: [u32; 8] = [0,1,2,65538,131074,131073,131072,65536]
+    let out = Vec.filled<f64>(58,0.0)
+    assert fit(square,0.5,1,mut out,[],[],[],0,0) == 14
+    assert out[0] == out[12] && out[1] == out[13]
+    assert out[2] == 1.0 && out[5] == 1.0 && out[8] == 1.0 && out[11] == 1.0
+}
+
+test "long rectangle has no extra points along straight sides" {
+    let ids = Vec.filled<u8>(2400, 1)
+    let stream = Vec.filled<u32>(282,0)
+    assert rings(mut ids,120,1,1,0,mut stream) == 282
+    let out = Vec.filled<f64>(2000,0.0)
+    assert fit(stream[2..],0.72,1,mut out,[],[],[],0,0) == 14
+}
+
+test "profile distinguishes flat and varied palettes and ignores transparent pixels" {
+    let src: Vec<u8> = [0,0,0,255,255,255,255,255,255,0,0,255,0,255,0,255,0,0,255,0]
+    assert suggest(src) == 0
+    src[19] = 255
+    assert suggest(src) == 3
+    let ids = Vec.filled<u8>(5,0)
+    let inks = Vec.filled<u32>(193,0)
+    assert segment(src,5,mut ids,mut inks,192,0,145) == 5
+    assert segment(src,5,mut ids,mut inks,193,0,145) == 0
+}
+
+test "peeling retains the visible owner and a hole" {
+    let ids: Vec<u8> = [1,1,1,1,1, 1,13,13,13,1, 1,13,0,13,1, 1,13,13,13,1, 1,1,1,1,1]
+    let out = Vec.filled<u32>(128,0)
+    let owners = Vec.filled<u32>(25,0)
+    assert layers(mut ids,5,13,0,0,mut out,mut owners) == 48
+    assert owners[0] == 2 && owners[6] == 1 && owners[12] == 0
+    assert out[0] == 13 && out[1] == 12 && out[15] == 4 && out[20] == 1
+}
+
+test "the residual corrects colours within a bound and keeps alpha" {
+    let src: Vec<u8> = [255,98,1,255, 0,0,0,0]
+    let image: Vec<u8> = [0,88,255,255, 255,255,255,255]
+    let owners: Vec<u32> = [1,1]
+    let colors: Vec<u32> = [0,8421504]
+    assert refine(src,image,owners,mut colors) == 1
+    assert colors[1] >> 16 > 128 && (colors[1] & 255) < 128
+    assert correct(src,mut image) == 1
+    assert image[0] == 255 && image[1] == 105 && image[2] == 0 && image[7] == 0
+}
+
+test "a planar ramp is accepted and a solid colour needs no gradient" {
+    let src = Vec.filled<u8>(1600,255)
+    let owners = Vec.filled<u32>(400,1)
+    let colors: Vec<u32> = [0,16777215]
+    let values = Vec.filled<f64>(8,0.0)
+    assert gradients(src,owners,colors,20,mut values) == 0
+    for i in 0..400 { src[4*i] = (20 + 6*(i%20)).to_u8() }
+    assert gradients(src,owners,colors,20,mut values) == 8
+    assert values[7] == 0.0 && values[5] < values[6]
+    for i in 0..400 {
+        let x = (i%20).to_i32()-10
+        let y = (i/20).to_i32()-10
+        src[4*i] = (x*x+y*y).to_u8()
+    }
+    assert gradients(src,owners,colors,20,mut values) == 8
+    assert values[7] == 1.0 && values[3] < values[4]
+}
+
+test "join a faint speck but keep a highlight and respect hidden ink and alpha" {
+    let ids = Vec.filled<u8>(25,1)
+    let src = Vec.filled<u8>(100,100)
+    for i in 0..25 { src[4*i+3] = 255 }
+    let inks: Vec<u32> = [0,6579300,6710886,16777215]
+    ids[12] = 2
+    for k in 0..3 { src[48+k] = 102 }
+    assert join(src,5,mut ids,inks,1) == 1 && ids[12] == 2
+    src[51] = 128
+    assert join(src,5,mut ids,inks,0) == 1 && ids[12] == 2
+    src[51] = 255
+    assert join(src,5,mut ids,inks,0) == 1 && ids[12] == 1
+    ids[12] = 3
+    for k in 0..3 { src[48+k] = 255 }
+    assert join(src,5,mut ids,inks,0) == 1 && ids[12] == 3
+    assert join(src,6,mut ids,inks,0) == 0
+}
+
+test "screen the owned pixel then veto damage to an adjacent contour or alpha" {
+    let src: Vec<u8> = [65,65,65,255,90,90,90,255]
+    let base: Vec<u8> = [70,70,70,255,90,90,90,255]
+    let trial: Vec<u8> = [65,65,65,255,130,90,90,255]
+    let owners: Vec<u32> = [1,2]
+    let boxes: Vec<u32> = [0,0,0,0,0, 0,0,2,1,3]
+    assert select_edits(src,base,trial,owners,2,mut boxes,0) == 1
+    assert select_edits(src,base,trial,owners,2,mut boxes,1) == 0 && boxes[9] == 0
+    boxes[9] = 3
+    trial[4] = 90
+    trial[7] = 254
+    assert select_edits(src,base,trial,owners,2,mut boxes,1) == 0
+    boxes[9] = 3
+    trial[7] = 255
+    assert select_edits(src,base,trial,owners,2,mut boxes,1) == 1
+    boxes[7] = 3
+    assert select_edits(src,base,trial,owners,2,mut boxes,1) == 0
+}
+
+test "shorten collinear segments and leave the four corners intact" {
+    let path: Vec<f64> = [0.0,0.0, 1.0,1.0,0.0, 1.0,2.0,0.0,
+                          1.0,2.0,2.0, 1.0,0.0,2.0, 1.0,0.0,0.0]
+    let out = Vec.filled<u32>(45,0)
+    assert chords(path,mut out) == 9
+    assert out[0] == 2 && out[1] == 8 && out[6] == 1 && out[7] == 0
+    path[14] = 2.0
+    assert chords(path,mut out) == 0
+}
+
+test "a sampled arch supports a quadratic with fixed endpoints" {
+    let path: Vec<f64> = [0.0,1.0, 1.0,1.0,0.25, 1.0,2.0,0.0, 1.0,3.0,0.25,
+                          1.0,4.0,1.0, 1.0,4.0,5.0, 1.0,0.0,5.0, 1.0,0.0,1.0]
+    let out = Vec.filled<u32>(63,0)
+    assert chords(path,mut out) == 9
+    assert out[0] == 2 && out[1] == 14 && out[6] == 3 && out[7] == 1020
+}
+
+test "normalize a faint shape once and leave fully clear pixels clear" {
+    let src: Vec<u8> = [10,20,30,85,10,20,30,85,10,20,30,42,0,0,0,0]
+    let out = Vec.filled<f64>(22,0.0)
+    let ids = Vec.filled<u8>(4,0)
+    assert opacity(mut src,4,mut out,mut ids) == 1
+    assert out[0] == 85.0 && src[3] == 255 && src[11] == 126 && src[15] == 0
+    assert opacity(mut src,3,mut out,mut ids) == 0
+}
+
+test "opacity plate keeps two interior strengths separate" {
+    let src = Vec.filled<u8>(800,255)
+    let out = Vec.filled<f64>(22,0.0)
+    let ids = Vec.filled<u8>(200,0)
+    for i in 0..200 {
+        src[4*i+3] = if i%20 < 10 { 64 } else { 190 }
+    }
+    assert opacity(mut src,20,mut out,mut ids) == 2
+    assert ids[22] != ids[37] && src[4*22+3] == 255 && src[4*37+3] == 255
+    assert out[ids[22].to_u64()] == 64.0 && out[ids[37].to_u64()] == 190.0
+}
+
+test "a continuous alpha ramp is one paint while an isolated mark survives" {
+    let src = Vec.filled<u8>(4096,255)
+    let out = Vec.filled<f64>(23,0.0)
+    for i in 0..1024 { src[4*i+3] = (20+7*(i%32)).to_u8() }
+    src[350] = 0
+    assert surface(mut src,32,1,mut out) == 0
+    assert src[3] == 20
+    src[350] = 255
+    assert surface(mut src,32,1,mut out) == 9
+    assert out[0] == 0.0 && out[6] < 23.0 && out[8] > 232.0
+    assert src[3] >= 240
+}
+
+test "only smooth opaque neighbourhoods allow shorter gradient contours" {
+    let src = Vec.filled<u8>(8*8*4,255)
+    for i in 0..64 { src[i*4] = (120+i%8).to_u8() }
+    let at: u32 = (4 << 16) | 4
+    assert soft_edge(at,src,8)
+    assert !soft_edge(0,src,8)
+    src[4*27+3] = 254
+    assert !soft_edge(at,src,8)
+    src[4*27+3] = 255
+    src[4*27] = 30
+    assert !soft_edge(at,src,8)
+}

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="327" height="149" viewBox="0 0 3270 1490" fill-rule="evenodd">
+  <defs>
+<linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="5" y1="0" x2="3265" y2="0"><stop stop-color="#1c18c6"/><stop offset="1" stop-color="#bf18c6"/></linearGradient>
+<linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="5" y1="0" x2="3265" y2="0"><stop stop-color="#1c7d8b"/><stop offset="1" stop-color="#bf7d8b"/></linearGradient>
+  </defs>
+<defs><mask id="outline" mask-type="alpha"><path fill="#fff" d="M0 0h3270v1490h-3270Z"/></mask>
+<linearGradient id="gfade" x2="0" y1="0.003355704697986577" y2="0.9966443"><stop/><stop offset="1" stop-color="#fff"/></linearGradient>
+<mask id="blend" maskContentUnits="objectBoundingBox"><path d="M0 0H1V1H0Z" fill="url(#gfade)"/></mask></defs>
+  <g id="farve-1" fill="#1c18c6">
+<g mask="url(#outline)">
+<g>
+<path fill="url(#g1)" d="M0 0H3270V1490H0Z"/>
+</g>
+<g mask="url(#blend)">
+<path fill="url(#g2)" d="M0 0H3270V1490H0Z"/>
+</g></g>
+  </g>
+</svg>

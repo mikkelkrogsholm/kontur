@@ -1,0 +1,135 @@
+namespace kontur
+
+// Fit 1, x, y and xy on a coarse grid of near-opaque samples. Centred
+// coordinates keep the four normal equations well scaled around holes.
+priv fn bilinear_fit(src: [u8], w: u64, h: u64, mut corners: [[u32; 3]; 4]) -> bool {
+    let m: [[f64; 7]; 4] = [[0.0; 7]; 4]
+    let dx = std.num.max(1,w/32)
+    let dy = std.num.max(1,h/32)
+    let y: u64 = 0
+    while y < h {
+        let v = 2.0*y.to_f64()/(h-1).to_f64()-1.0
+        let x: u64 = 0
+        while x < w {
+            let at = 4*(y*w+x)
+            if src[at+3] >= 250 {
+                let u = 2.0*x.to_f64()/(w-1).to_f64()-1.0
+                let basis: [f64; 4] = [1.0,u,v,u*v]
+                for i in 0..4 {
+                    for j in i..4 { m[i][j] += basis[i]*basis[j] }
+                    for k in 0..3 { m[i][4+k] += basis[i]*src[at+k].to_f64() }
+                }
+            }
+            x += dx
+        }
+        y += dy
+    }
+    let minimum = std.num.max(0.00001,0.0001*m[0][0])
+    for i in 1..4 { for j in 0..i { m[i][j] = m[j][i] } }
+    for i in 0..4 {
+        let pivot = m[i][i]
+        if pivot < minimum { return false }
+        for k in i..7 { m[i][k] /= pivot }
+        for j in 0..4 {
+            if j == i { continue }
+            let factor = m[j][i]
+            for k in i..7 { m[j][k] -= factor*m[i][k] }
+        }
+    }
+    for i in 0..4 {
+        let u = if i%2 == 0 { -1.0 } else { 1.0 }
+        let v = if i < 2 { -1.0 } else { 1.0 }
+        for k in 0..3 {
+            let c = m[0][4+k]+u*m[1][4+k]+v*m[2][4+k]+u*v*m[3][4+k]
+            corners[i][k] = std.num.clamp(c+0.5,0.0,255.0).to_u32()
+        }
+    }
+    true
+}
+
+@export("kt_bilinear")
+pub fn bilinear(src: [u8], width: u32, mut out: [u32]) -> u32 {
+    let w = width.to_u64()
+    let n = src.len()/4
+    if w < 2 || w > 4096 || n%w != 0 || src.len() != 4*n || n > 4194304 || out.len() < 4 { return 0 }
+    let h = n/w
+    if h < 2 || h > 4096 { return 0 }
+    for p in [0u64,w-1,n-w,n-1] { if src[4*p+3] < 250 { return 0 } }
+    let corners: [[u32; 3]; 4] = [[0; 3]; 4]
+    if !bilinear_fit(src,w,h,mut corners) { return 0 }
+    // Verify the actual quantized SVG stop colours on every visible
+    // pixel. Weight partial coverage by its contribution to the image.
+    let mass: f64 = 0.0
+    let error: f64 = 0.0
+    for y in 0..h {
+        let v = y.to_f64()/(h-1).to_f64()
+        let left: [f64; 3] = [0.0; 3]
+        let slope: [f64; 3] = [0.0; 3]
+        for k in 0..3 {
+            left[k] = (1.0-v)*corners[0][k].to_f64()+v*corners[2][k].to_f64()
+            let right = (1.0-v)*corners[1][k].to_f64()+v*corners[3][k].to_f64()
+            slope[k] = (right-left[k])/(w-1).to_f64()
+        }
+        for x in 0..w {
+            let at = 4*(y*w+x)
+            let alpha = src[at+3].to_f64()
+            if alpha == 0.0 { continue }
+            mass += alpha
+            for k in 0..3 {
+                let d = src[at+k].to_f64()-left[k]-slope[k]*x.to_f64()
+                let e = alpha*std.num.max(d,-d)
+                if e > 1.75*255.0 { return 0 }
+                error += e
+            }
+        }
+    }
+    if error > 3.0*0.70*mass { return 0 }
+    for i in 0..4 { out[i] = (corners[i][0]<<16)|(corners[i][1]<<8)|corners[i][2] }
+    4
+}
+
+priv fn bilinear_fixture(w: u64, h: u64, corners: [[u32; 3]; 4]) -> Vec<u8> {
+    let src = Vec.filled<u8>(4*w*h,255)
+    for y in 0..h {
+        let v = y.to_f64()/(h-1).to_f64()
+        for x in 0..w {
+            let u = x.to_f64()/(w-1).to_f64()
+            for k in 0..3 {
+                let top = (1.0-u)*corners[0][k].to_f64()+u*corners[1][k].to_f64()
+                let bottom = (1.0-u)*corners[2][k].to_f64()+u*corners[3][k].to_f64()
+                src[4*(y*w+x)+k] = ((1.0-v)*top+v*bottom+0.5).to_u8()
+            }
+        }
+    }
+    move src
+}
+
+test "opposing colour slopes fit one bilinear field with a transparent hole" {
+    let corners: [[u32; 3]; 4] = [[24,60,130],[170,90,26],[130,42,90],[45,180,120]]
+    let w: u64 = 75
+    let src = bilinear_fixture(w,81,corners)
+    let out: [u32; 4] = [0; 4]
+    assert bilinear(src,w.to_u32(),mut out) == 4
+    for i in 0..4 { assert out[i] == (corners[i][0]<<16)|(corners[i][1]<<8)|corners[i][2] }
+    for y in 20..41 {
+        for x in 14..35 {
+            let p = 4*(y*w+x)
+            src[p] = 255
+            src[p+3] = 0
+        }
+    }
+    assert bilinear(src,w.to_u32(),mut out) == 4
+    for i in 0..4 { assert out[i] == (corners[i][0]<<16)|(corners[i][1]<<8)|corners[i][2] }
+    src[4*(45*w+43)] += 4
+    assert bilinear(src,w.to_u32(),mut out) == 0
+}
+
+test "a full rectangular planar colour field fits at the pixel centres" {
+    let corners: [[u32; 3]; 4] = [[20,40,120],[60,50,100],[50,70,100],[90,80,80]]
+    let src = bilinear_fixture(81,69,corners)
+    let out: [u32; 4] = [0; 4]
+    assert bilinear(src,81,mut out) == 4
+    for i in 0..4 { assert out[i] == (corners[i][0]<<16)|(corners[i][1]<<8)|corners[i][2] }
+    src[3] = 0
+    assert bilinear(src,81,mut out) == 0
+}

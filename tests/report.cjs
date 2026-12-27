@@ -1,0 +1,93 @@
+'use strict';
+const fs=require('node:fs');
+const path=require('node:path');
+const fmt=(x,digits=0)=>x.toLocaleString('da-DK',{minimumFractionDigits:digits,maximumFractionDigits:digits});
+const diff=(a,b,digits=0)=>a===b?'–':(a>b?'+':'')+fmt(a-b,digits);
+const names={detail:'Flest detaljer',balanced:'Illustration',logo:'Logo',compact:'Kompakt'};
+const label=trial=>trial==='kompakt'?'Kompakt':trial==='uden'?'Uden lokal forenkling':trial==='naerfarve'?'Forsøg med nærliggende farver':trial==='standard'?'Automatisk profil':trial.startsWith('smooth-')?
+  'Ekstra udglatning på '+trial.slice(7)+' procentpoint':'Støjgrænsen øget med '+trial.slice(6)+' px²';
+
+function verdict(current,base){
+  // Quality and editing cost are independent. Never trade away an image
+  // by hiding it inside an average, or treat a noisy timing as a failure.
+  const deltas=['mae','rmse','maeBlack','large','alpha','bytes','nodes','shapes'].map(k=>base[k]-current[k]);
+  deltas.push(current.ssim8-base.ssim8,current.ssimBlack-base.ssimBlack);
+  for(const key of ['steps','smoothMae','gradients','stops']){
+    if(Number.isFinite(base[key])&&Number.isFinite(current[key]))deltas.push(base[key]-current[key]);
+  }
+  const gain=deltas.some(d=>d>0),loss=deltas.some(d=>d<0);
+  if(gain&&loss)return 'Afvejning';
+  if(loss)return 'Tilbagegang';
+  return gain?'Bedre':'Uændret';
+}
+
+function comparison(cases,run,reference,title){
+  const out=['## '+title,'','| Motiv | Vurdering | Δ fejl på hvid | Δ struktur på hvid | Δ fejl på sort | Δ struktur på sort | Δ alfa | Δ punkter | Δ former | Δ byte |',
+    '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'];
+  for(const {id,name} of cases){
+    const v=run.images[id],r=reference.images[id];
+    if(v.error||!r||r.error||v.sha256!==r.sha256){
+      out.push('| '+name+' | Kan ikke sammenlignes |');continue;
+    }
+    const result=verdict(v,r);
+    const values=[name,result,diff(v.mae,r.mae,3),diff(v.ssim8,r.ssim8,5),
+      diff(v.maeBlack,r.maeBlack,3),diff(v.ssimBlack,r.ssimBlack,5),diff(v.alpha,r.alpha,4),
+      diff(v.nodes,r.nodes),diff(v.shapes,r.shapes),diff(v.bytes,r.bytes)];
+    out.push('| '+values.join(' | ')+' |');
+    if(result!=='Uændret')console.log(title,name,result,'ΔMAE',values[2],'Δpunkter',values[7],'Δbyte',values[9]);
+  }
+  if(reference.chromium!==run.chromium)out.push('','Browseren i sammenligningen var Chromium '+reference.chromium+'. Browserforskelle kan påvirke målingen.');
+  return out.concat('');
+}
+
+module.exports=function report(dir,cases,run,reference){
+  const json=path.join(dir,'resultat.json');
+  const previous=fs.existsSync(json)?JSON.parse(fs.readFileSync(json,'utf8')):null;
+  const passed=cases.filter(({id})=>!run.images[id].error);
+  const md=['# Kontur · '+label(run.label),'',
+    'Målt '+new Date(run.date).toLocaleString('da-DK',{timeZone:'Europe/Copenhagen'})+
+      ' i Chromium '+run.chromium+'. '+passed.length+' af '+cases.length+' billeder blev eksporteret og tegnet igen.','',
+    '[Testmetode](../../../tests/README.md) · [Måledata](resultat.json) · [Fast reference](../../../tests/reference-0.2.json)','',
+    ...(passed.length===cases.length?['![Originaler og eksport. En lys og mørk baggrund viser gennemsigtighed.](oversigt.png)','']:[]),
+    '| Motiv | Valgt profil | Farvefejl ↓ | Struktur ↑ | Store fejl ↓ | Knudepunkter | Former | Byte | Tid, ms |',
+    '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'];
+  for(const {id,name,input} of cases){
+    const r=run.images[id];
+    if(r.error){
+      md.push('| '+name+' | Fejl |');
+      continue;
+    }
+    const link='['+name+'](../../../'+input+') · [SVG]('+id+'.svg)';
+    const values=[link,names[r.profile]||r.profile,fmt(r.mae,3),fmt(r.ssim8,5),fmt(r.large,3)+' %',
+      fmt(r.nodes),fmt(r.shapes),fmt(r.bytes),fmt(r.ms)];
+    md.push('| '+values.join(' | ')+' |');
+  }
+  md.push('','Tabellen viser hvid baggrund. Lyse nuancer og delvis gennemsigtighed kan se anderledes ud på sort.','',
+    '| Motiv | Farvefejl på sort ↓ | Struktur på sort ↑ | Alfafejl ↓ | Grupper | Konturer | Former ≤ 3 × 3 px | Udglatning | Mindste areal |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+  for(const {id,name} of passed){
+    const v=run.images[id];
+    md.push('| '+[name,fmt(v.maeBlack,3),fmt(v.ssimBlack,5),fmt(v.alpha,4),fmt(v.groups),fmt(v.loops),fmt(v.small),v.smooth+' %',v.noise+' px²'].join(' | ')+' |');
+  }
+  md.push('');
+  for(const {id,name} of cases){
+    if(run.images[id].error)md.push('**'+name+' fejlede**','',run.images[id].error,'');
+  }
+  md.push(...comparison(cases,run,reference,'Ændring siden 0.2'));
+  const v03=require('../eksempel/0.3/resultat.json');
+  md.push(...comparison(cases,run,v03,'Ændring siden 0.3'));
+  const ref04=path.join(__dirname,'reference-0.4.json');
+  if(fs.existsSync(ref04))md.push(...comparison(cases,run,JSON.parse(fs.readFileSync(ref04,'utf8')),'Ændring siden 0.4'));
+  md.push('## Farveovergange','','| Motiv | Gradienter | Stop | Farvetrin ↓ | Undersøgte nabopar | Lokal farvefejl ↓ |','| --- | ---: | ---: | ---: | ---: | ---: |');
+  for(const {id,name} of passed){
+    const v=run.images[id];
+    md.push('| '+[name,v.gradients,v.stops,fmt(v.steps),fmt(v.smoothPairs),fmt(v.smoothMae,4)].join(' | ')+' |');
+  }
+  md.push('','Farvetrin er nye spring i jævne områder af originalen. Vurderingen inddrager også dem, lokal farvefejl, antal gradienter og antal stop, når målene findes i begge kørsler.','');
+  if(previous)md.push(...comparison(cases,run,previous,'Ændring siden sidste kørsel med samme indstilling'));
+  md.push('En streg betyder uændret. Positiv strukturændring er en gevinst. For fejl, punkter, former, byte, gradienter, stop og nye farvetrin er et fald en gevinst. En afvejning betyder, at mindst ét mål blev bedre og et andet dårligere. Tid er vejledende og tæller ikke med.','');
+  fs.writeFileSync(json,JSON.stringify(run,null,2)+'\n');
+  fs.appendFileSync(path.join(dir,'historik.jsonl'),JSON.stringify(run)+'\n');
+  fs.writeFileSync(path.join(dir,'README.md'),md.join('\n'));
+  console.log(passed.length+'/'+cases.length+' · '+path.join(dir,'README.md'));
+};

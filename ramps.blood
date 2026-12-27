@@ -1,0 +1,338 @@
+namespace kontur
+
+// Fit a linear colour ramp only inside large, continuous patches. Ignore
+// antialiasing and the edges that border a differently painted region.
+priv struct Trend {
+    n: f64 = 0.0
+    x: f64 = 0.0
+    y: f64 = 0.0
+    xx: f64 = 0.0
+    yy: f64 = 0.0
+    xy: f64 = 0.0
+    mean: [f64; 3] = [0.0,0.0,0.0]
+    cx: [f64; 3] = [0.0,0.0,0.0]
+    cy: [f64; 3] = [0.0,0.0,0.0]
+    rate: [f64; 3] = [0.0,0.0,0.0]
+    axis: Pt = Pt {}
+    light: Pt = Pt {}
+    extent: f64 = 0.0
+    flat_luma: f64 = 0.0
+    ramp_luma: f64 = 0.0
+    radial_luma: f64 = 0.0
+    texture: f64 = 0.0
+    flat_loss: f64 = 0.0
+    ramp_loss: f64 = 0.0
+    q: f64 = 0.0
+    qq: f64 = 0.0
+    qx: f64 = 0.0
+    qy: f64 = 0.0
+    cq: [f64; 3] = [0.0,0.0,0.0]
+    radial: [f64; 3] = [0.0,0.0,0.0]
+    centre: Pt = Pt {}
+    inner: f64 = 0.0
+    outer: f64 = 0.0
+    radial_loss: f64 = 0.0
+}
+
+priv fn estimate(mut t: Trend) {
+    if t.n < 150.0 { return }
+    t.x /= t.n
+    t.y /= t.n
+    let a = t.xx - t.n*t.x*t.x
+    let b = t.xy - t.n*t.x*t.y
+    let d = t.yy - t.n*t.y*t.y
+    let det = a*d-b*b
+    if det < 1.0 { return }
+    // Use the axis of the channel with the strongest fitted variation,
+    // then project all three channels onto this same axis.
+    let best = 0.0
+    for k in 0..3 {
+        t.cx[k] -= t.x*t.mean[k]
+        t.cy[k] -= t.y*t.mean[k]
+        t.mean[k] /= t.n
+        let v = Pt { x: (t.cx[k]*d-t.cy[k]*b)/det, y: (t.cy[k]*a-t.cx[k]*b)/det }
+        let score = t.cx[k]*v.x+t.cy[k]*v.y
+        if score > best { best = score; t.axis = unit(v) }
+        t.light = plus(t.light,scale(v,brightness(k)))
+    }
+    t.light = unit(t.light)
+    // A circular glow is linear in x, y and q = x²+y² to second order.
+    // Regress the part of q that the planar model cannot explain, then
+    // complete the square to find the centre. Do not assume a location.
+    let q = t.q/t.n
+    let qx = t.qx-t.x*t.q
+    let qy = t.qy-t.y*t.q
+    let qq = t.qq-q*t.q
+    let rx = (qx*d-qy*b)/det
+    let ry = (qy*a-qx*b)/det
+    let resid = qq-rx*qx-ry*qy
+    let gain = 1.6*t.n
+    if resid > 0.0001 && t.n > 250.0 {
+        for k in 0..3 {
+            t.cq[k] -= t.q*t.mean[k]
+            let f = (t.cq[k]-rx*t.cx[k]-ry*t.cy[k])/resid
+            if f*f*resid <= gain { continue }
+            let sx = (t.cx[k]*d-t.cy[k]*b)/det
+            let sy = (t.cy[k]*a-t.cx[k]*b)/det
+            t.centre = Pt { x: 0.5*(rx-sx/f), y: 0.5*(ry-sy/f) }
+            gain = f*f*resid
+        }
+        let h = t.centre
+        let avg = q-2.0*(t.x*h.x+t.y*h.y)+dot(h,h)
+        let spread = qq-4.0*(h.x*qx+h.y*qy)+4.0*(h.x*h.x*a+2.0*h.x*h.y*b+h.y*h.y*d)
+        if gain > 1.6*t.n && spread > 1.0 && avg < 12.0*(a+d)/t.n {
+            let width = 1.9*std.f64.sqrt(spread/t.n)
+            t.inner = std.f64.sqrt(std.num.max(0.0,avg-width))
+            t.outer = std.f64.sqrt(avg+width)
+            for k in 0..3 {
+                t.radial[k] = (t.cq[k]-2.0*(h.x*t.cx[k]+h.y*t.cy[k]))/spread
+            }
+            t.q = avg
+        }
+    }
+    if best < t.n*1.6 { return }
+    let u = t.axis
+    let var = u.x*u.x*a+2.0*u.x*u.y*b+u.y*u.y*d
+    if var < 1.0 { return }
+    t.extent = 1.95*std.f64.sqrt(var/t.n)
+    for k in 0..3 { t.rate[k] = (u.x*t.cx[k]+u.y*t.cy[k])/var }
+}
+
+priv fn stop_color(t: Trend, offset: f64, circular: bool) -> f64 {
+    let c: u32 = 0
+    for k in 0..3 {
+        let v = t.mean[k]+if circular { t.radial[k]*(offset*offset-t.q) } else { offset*t.rate[k] }
+        c = (c << 8) | std.num.clamp(v+0.5,0.0,255.0).to_u32()
+    }
+    c.to_f64()
+}
+
+// Measure along the actual radius, also for arcs whose centre is well
+// outside the patch. A fit in squared distance alone can produce visible
+// steps where long, curved colour bands meet.
+priv struct AxisFit {
+    sum: f64 = 0.0
+    sq: f64 = 0.0
+    cov: [f64; 3] = [0.0,0.0,0.0]
+    start: f64 = 0.0
+    end: f64 = 0.0
+    lo: u32 = 0
+    hi: u32 = 0
+    luma: f64 = 0.0
+    loss: f64 = 0.0
+}
+
+priv fn profile_sample(mut f: AxisFit, x: f64, src: [u8], at: u64) {
+    f.sum += x
+    f.sq += x*x
+    for k in 0..3 { f.cov[k] += x*src[at+k].to_f64() }
+}
+
+priv fn profile_fit(mut f: AxisFit, t: Trend, radial: bool) {
+    if t.n < 150.0 { return }
+    let mean = f.sum/t.n
+    let var = f.sq-mean*f.sum
+    if var < 1.0 { return }
+    let length = 2.15*std.f64.sqrt(var/t.n)
+    f.start = if radial { std.num.max(0.0,mean-length) } else { mean-length }
+    f.end = mean+length
+    for k in 0..3 {
+        let rate = (f.cov[k]-f.sum*t.mean[k])/var
+        let a = t.mean[k]+rate*(f.start-mean)
+        let b = t.mean[k]+rate*(f.end-mean)
+        f.lo = (f.lo << 8) | std.num.clamp(a+0.5,0.0,255.0).to_u32()
+        f.hi = (f.hi << 8) | std.num.clamp(b+0.5,0.0,255.0).to_u32()
+    }
+}
+
+priv fn brightness(k: u64) -> f64 {
+    match k { 0 => 0.2126, 1 => 0.7152, _ => 0.0722 }
+}
+
+priv fn profile_check(mut f: AxisFit, x: f64, src: [u8], at: u64) {
+    if f.end <= f.start { return }
+    let luma: f64 = 0.0
+    let u = std.num.clamp((x-f.start)/(f.end-f.start),0.0,1.0)
+    for k in 0..3 {
+        let shift = (16-8*k).to_u32()
+        let err = src[at+k].to_f64()-(1.0-u)*channel(f.lo,shift)-u*channel(f.hi,shift)
+        f.loss += std.num.max(err,-err)
+        luma += brightness(k)*err
+    }
+    f.luma += luma*luma
+}
+
+@export("kt_blends")
+pub fn blends(src: [u8], owners: [u32], colors: [u32], width: u32, mut out: [f64]) -> u32 {
+    fit_gradients(src,owners,colors,width,mut out,true)
+}
+
+// Output is a sparse list of [patch, x1, y1, x2, y2, rgb1, rgb2, radial].
+@export("kt_gradients")
+pub fn gradients(src: [u8], owners: [u32], colors: [u32], width: u32, mut out: [f64]) -> u32 {
+    fit_gradients(src,owners,colors,width,mut out,false)
+}
+
+priv fn fit_gradients(src: [u8], owners: [u32], colors: [u32], width: u32,
+                      mut out: [f64], adaptive: bool) -> u32 {
+    let w = width.to_u64()
+    let n = owners.len()
+    if w < 3 || n%w != 0 || n < 3*w || src.len() != 4*n || colors.len() > 100001 { return 0 }
+    let counts = Vec.filled<u32>(colors.len(),0)
+    for id in owners {
+        if id.to_u64() >= colors.len() { return 0 }
+        counts[id.to_u64()] += 1
+    }
+    let slots = Vec.filled<u32>(colors.len(),0)
+    let size: u32 = 0
+    for j in 1..colors.len() {
+        if counts[j] >= 180 { size += 1; slots[j] = size }
+    }
+    let ts = Vec.filled<Trend>(size.to_u64()+1,Trend {})
+    let axes = Vec.filled<AxisFit>(if adaptive { 3*ts.len() } else { 0 },AxisFit {})
+    let passes: u64 = if adaptive { 3 } else { 2 }
+    for pass in 0..passes {
+        for i in w..(n-w) {
+            let id = owners[i]
+            let j = slots[id.to_u64()].to_u64()
+            if j == 0 || owners[i-1] != id || owners[i+1] != id ||
+                owners[i-w] != id || owners[i+w] != id || i%w == 0 || i%w == w-1 { continue }
+            let x = (i%w).to_f64()+0.5
+            let y = (i/w).to_f64()+0.5
+            if pass == 0 {
+                let q = x*x+y*y
+                ts[j].q += q
+                ts[j].qq += q*q
+                ts[j].qx += q*x
+                ts[j].qy += q*y
+                ts[j].n += 1.0
+                ts[j].x += x
+                ts[j].y += y
+                ts[j].xx += x*x
+                ts[j].xy += x*y
+                ts[j].yy += y*y
+                for k in 0..3 {
+                    let v = src[4*i+k].to_f64()
+                    ts[j].cq[k] += v*q
+                    ts[j].mean[k] += v
+                    ts[j].cx[k] += v*x
+                    ts[j].cy[k] += v*y
+                }
+            } else if ts[j].extent > 0.0 || ts[j].outer > 0.0 || (adaptive && ts[j].n >= 150.0 && dot(ts[j].centre,ts[j].centre) > 0.0) {
+                let t = ts[j]
+                let r = norm(Pt { x: x-t.centre.x, y: y-t.centre.y })
+                let projected = (x-t.x)*t.axis.x+(y-t.y)*t.axis.y
+                let light = (x-t.x)*t.light.x+(y-t.y)*t.light.y
+                if pass == 2 {
+                    profile_check(mut axes[j*3+2],light,src,4*i)
+                    profile_check(mut axes[j*3],projected,src,4*i)
+                    profile_check(mut axes[j*3+1],r,src,4*i)
+                    continue
+                }
+                if adaptive {
+                    profile_sample(mut axes[j*3],projected,src,4*i)
+                    profile_sample(mut axes[j*3+2],light,src,4*i)
+                    if t.outer > 0.0 || dot(t.centre,t.centre) > 0.0 {
+                        profile_sample(mut axes[j*3+1],r,src,4*i)
+                    }
+                }
+                let f = std.num.clamp((r-t.inner)/std.num.max(0.001,t.outer-t.inner),0.0,1.0)
+                let rad = (1.0-f)*t.inner*t.inner+f*t.outer*t.outer-t.q
+                let amt = std.num.clamp(projected,-t.extent,t.extent)
+                let solid: f64 = 0.0
+                let ramp: f64 = 0.0
+                let ring: f64 = 0.0
+                for k in 0..3 {
+                    let v = src[4*i+k].to_f64()
+                    if adaptive {
+                        let around = src[4*(i-w)+k].to_f64()+src[4*(i+w)+k].to_f64()+
+                            src[4*(i-1)+k].to_f64()+src[4*(i+1)+k].to_f64()
+                        ts[j].texture += std.num.max(4.0*v-around,around-4.0*v)
+                    }
+                    let flat = v-channel(colors[id.to_u64()],(16-k*8).to_u32())
+                    let err = v-t.mean[k]-t.rate[k]*amt
+                    let distance = v-t.mean[k]-t.radial[k]*rad
+                    ts[j].radial_loss += std.num.max(distance,-distance)
+                    ts[j].flat_loss += std.num.max(flat,-flat)
+                    ts[j].ramp_loss += std.num.max(err,-err)
+                    if adaptive {
+                        solid += brightness(k)*flat
+                        ramp += brightness(k)*err
+                        ring += brightness(k)*distance
+                    }
+                }
+                ts[j].flat_luma += solid*solid
+                ts[j].ramp_luma += ramp*ramp
+                ts[j].radial_luma += ring*ring
+            }
+        }
+        if pass == 0 {
+            for j in 1..ts.len() { estimate(mut ts[j]) }
+        } else if adaptive && pass == 1 {
+            for j in 1..ts.len() {
+                profile_fit(mut axes[3*j],ts[j],false)
+                profile_fit(mut axes[3*j+1],ts[j],true)
+                profile_fit(mut axes[3*j+2],ts[j],false)
+            }
+        }
+    }
+    let pos: u64 = 0
+    for id in 1..slots.len() {
+        if slots[id] == 0 { continue }
+        let t = ts[slots[id].to_u64()]
+        if pos+8 > out.len() { break }
+        let circular = t.outer > 0.0 && t.radial_loss < t.flat_loss*0.85 &&
+            (t.extent == 0.0 || t.radial_loss < t.ramp_loss*0.95)
+        let basic = circular || (t.extent > 0.0 && t.ramp_loss <= t.flat_loss*0.88)
+        // A smooth gradient has small second differences even with a
+        // steep slope. Retain the original fit in textured regions.
+        if adaptive && t.texture <= 18.0*t.n {
+            let best = if basic { if circular { t.radial_loss } else { t.ramp_loss } } else { t.flat_loss*0.88 }
+            let at = slots[id].to_u64()*3
+            let l = axes[at]
+            let r = axes[at+1]
+            let use_radius = r.end > r.start && (l.end <= l.start || r.loss < l.loss*0.99)
+            let h = axes[at+2]
+            // A colour channel may vary across, rather than along, a
+            // highlight. Try the direction of the brightness gradient too.
+            let plain = if use_radius { r } else { l }
+            let use_light = h.end > h.start && (plain.end <= plain.start ||
+                (h.loss < plain.loss && h.luma < plain.luma))
+            let f = if use_light { h } else { plain }
+            let axis = if use_light { t.light } else { t.axis }
+            if use_light { use_radius = false }
+            // A new paint server should earn its space. Replacing an
+            // existing gradient doesn't require an extra SVG definition.
+            // Require a wider margin on small samples. Only well
+            // supported fits should change an existing gradient.
+            let margin = 2.0/std.f64.sqrt(std.num.max(1.0,t.n))
+            let gain = if basic { best*(1.0-margin) } else { t.flat_loss*0.82 }
+            let previous = if circular { t.radial_luma } else if basic { t.ramp_luma } else { t.flat_luma }
+            if f.end > f.start && f.loss < gain && t.flat_loss-f.loss > 500.0 && f.luma < previous {
+
+                out[pos] = id.to_f64()
+                out[pos+1] = if use_radius { t.centre.x } else { t.x+axis.x*f.start }
+                out[pos+2] = if use_radius { t.centre.y } else { t.y+axis.y*f.start }
+                out[pos+3] = if use_radius { f.start } else { t.x+axis.x*f.end }
+                out[pos+4] = if use_radius { f.end } else { t.y+axis.y*f.end }
+                out[pos+5] = f.lo.to_f64()
+                out[pos+6] = f.hi.to_f64()
+                out[pos+7] = if use_radius { 1.0 } else { 0.0 }
+                pos += 8
+                continue
+            }
+        }
+        if !basic { continue }
+        let v = scale(t.axis,t.extent)
+        out[pos] = id.to_f64()
+        out[pos+1] = if circular { t.centre.x } else { t.x-v.x }
+        out[pos+2] = if circular { t.centre.y } else { t.y-v.y }
+        out[pos+3] = if circular { t.inner } else { t.x+v.x }
+        out[pos+4] = if circular { t.outer } else { t.y+v.y }
+        out[pos+5] = stop_color(t,if circular { t.inner } else { -t.extent },circular)
+        out[pos+6] = stop_color(t,if circular { t.outer } else { t.extent },circular)
+        out[pos+7] = if circular { 1.0 } else { 0.0 }
+        pos += 8
+    }
+    pos.to_u32()
+}

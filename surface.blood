@@ -1,0 +1,196 @@
+namespace kontur
+
+// A single smooth fill can span a complete silhouette, including holes.
+// Propose an axis and a circular centre from sparse interior samples.
+// The final acceptance test inspects every visible pixel.
+priv fn inside(src: [u8], i: u64, w: u64) -> bool {
+    if src[4*i+3] == 0 { return false }
+    if i%w != 0 && src[4*i-1] == 0 { return false }
+    if i%w+1 < w && src[4*i+7] == 0 { return false }
+    if i >= w && src[4*(i-w)+3] == 0 { return false }
+    i+w >= src.len()/4 || src[4*(i+w)+3] > 0
+}
+
+priv fn location(i: u64, w: u64) -> Pt {
+    Pt { x: (i%w).to_f64()+0.5, y: (i/w).to_f64()+0.5 }
+}
+
+priv fn sample_surface(src: [u8], w: u64, step: u64, mut tint: Trend, mut alpha: Trend) {
+    let n = src.len()/4
+    let i: u64 = 0
+    while i < n {
+        let j = i
+        i += step
+        if !inside(src,j,w) { continue }
+        let p = location(j,w)
+        let q = dot(p,p)
+        tint.n += 1.0
+        tint.x += p.x
+        tint.y += p.y
+        tint.xx += p.x*p.x
+        tint.xy += p.x*p.y
+        tint.yy += p.y*p.y
+        tint.q += q
+        tint.qq += q*q
+        tint.qx += q*p.x
+        tint.qy += q*p.y
+        for k in 0..3 {
+            let v = src[4*j+k].to_f64()
+            tint.mean[k] += v
+            tint.cx[k] += p.x*v
+            tint.cy[k] += p.y*v
+            tint.cq[k] += q*v
+        }
+        let a = src[4*j+3].to_f64()
+        alpha.mean[0] += a
+        alpha.cx[0] += p.x*a
+        alpha.cy[0] += p.y*a
+        alpha.cq[0] += q*a
+    }
+    alpha.n = tint.n
+    alpha.x = tint.x
+    alpha.y = tint.y
+    alpha.xx = tint.xx
+    alpha.xy = tint.xy
+    alpha.yy = tint.yy
+    alpha.q = tint.q
+    alpha.qq = tint.qq
+    alpha.qx = tint.qx
+    alpha.qy = tint.qy
+    estimate(mut tint)
+    estimate(mut alpha)
+}
+
+priv fn coordinate(p: Pt, axis: Pt, radial: bool) -> f64 {
+    if radial { norm(sub(p,axis)) } else { dot(p,axis) }
+}
+
+priv fn read_stop(stops: [Knot], f: f64, k: u64) -> f64 {
+    let j = std.num.min(f.to_u64(),stops.len()-2)
+    let t = f-j.to_f64()
+    (1.0-t)*stops[j].value[k]+t*stops[j+1].value[k]
+}
+
+priv fn try_surface(mut src: [u8], w: u64, axis: Pt, radial: bool,
+                    step: u64, mut out: [f64]) -> u32 {
+    let n = src.len()/4
+    let start = 1.0e12
+    let end = -1.0e12
+    let i: u64 = 0
+    while i < n {
+        if inside(src,i,w) {
+            let t = coordinate(location(i,w),axis,radial)
+            start = std.num.min(start,t)
+            end = std.num.max(end,t)
+        }
+        i += step
+    }
+    if end-start < 4.0 { return 0 }
+    for m in [2u64,5,9] {
+        let factor = (m-1).to_f64()/(end-start)
+        let stops = Vec.filled<Knot>(m,Knot {})
+        i = 0
+        while i < n {
+            if inside(src,i,w) {
+                let t = coordinate(location(i,w),axis,radial)
+                accumulate(mut stops,(t-start)*factor,src,4*i,true)
+            }
+            i += step
+        }
+        solve_stops(mut stops)
+        for j in 0..m {
+            for k in 0..4 {
+                let v = std.num.clamp(stops[j].value[k]+0.5,0.0,255.0)
+                stops[j].value[k] = v.to_u32().to_f64()
+            }
+        }
+        let accepted = true
+        let loss: f64 = 0.0
+        let samples: f64 = 0.0
+        for j in 0..n {
+            if src[4*j+3] == 0 { continue }
+            let t = coordinate(location(j,w),axis,radial)
+            let pos = std.num.clamp((t-start)*factor,0.0,(m-1).to_f64())
+            let a = src[4*j+3].to_f64()
+            let predicted = read_stop(stops,pos,3)
+            let d = if inside(src,j,w) { predicted-a } else { std.num.min(predicted-a,0.0) }
+            let err = std.num.max(d,-d)
+            for k in 0..3 {
+                let delta = (read_stop(stops,pos,k)-src[4*j+k].to_f64())*a/255.0
+                err = std.num.max(err,std.num.max(delta,-delta))
+            }
+            if err > 8.0 { accepted = false; break }
+            loss += err
+            samples += 1.0
+        }
+        if !accepted || loss > samples*1.6 { continue }
+        // A radial fade reaching zero already defines its own outline.
+        // Extrapolate the last fraction of a pixel. Only drop the support
+        // contour if this also explains the fully transparent pixels.
+        let cover = false
+        if radial && m == 2 && stops[1].value[3] <= 8.0 && stops[0].value[3] > 24.0 {
+            let rate = (stops[0].value[3]-stops[1].value[3])/(end-start)
+            let radius = end+stops[1].value[3]/rate
+            cover = true
+            for j in 0..n {
+                if src[4*j+3] != 0 { continue }
+                if (radius-coordinate(location(j,w),axis,true))*rate > 0.5 {
+                    cover = false
+                    break
+                }
+            }
+            if cover { end = radius; stops[1].value[3] = 0.0 }
+        }
+        out[0] = if radial { 1.0 } else { 0.0 }
+        out[1] = if radial { axis.x } else { axis.x*start }
+        out[2] = if radial { axis.y } else { axis.y*start }
+        out[3] = if radial { start } else { axis.x*end }
+        out[4] = if radial { end } else { axis.y*end }
+        for j in 0..m {
+            let c: u32 = 0
+            for k in 0..3 { c = (c << 8) | stops[j].value[k].to_u32() }
+            out[5+2*j] = c.to_f64()
+            out[6+2*j] = stops[j].value[3]
+        }
+        if cover {
+            for j in 0..n { src[4*j+3] = 255 }
+            return 9
+        }
+        // Separate geometric edge coverage from opacity of the paint.
+        for j in 0..n {
+            if src[4*j+3] == 0 { continue }
+            let t = coordinate(location(j,w),axis,radial)
+            let pos = std.num.clamp((t-start)*factor,0.0,(m-1).to_f64())
+            let a = std.num.max(1.0,read_stop(stops,pos,3))
+            src[4*j+3] = std.num.min(255.0,255.0*src[4*j+3].to_f64()/a+0.5).to_u8()
+        }
+        return (5+2*m).to_u32()
+    }
+    0
+}
+
+@export("kt_surface")
+pub fn surface(mut src: [u8], width: u32, color: u32, mut out: [f64]) -> u32 {
+    let w = width.to_u64()
+    let n = src.len()/4
+    if w < 3 || n < 3*w || n > 4194304 || n%w != 0 || src.len() != 4*n || out.len() < 23 { return 0 }
+    let step = (n/32000) | 1
+    let tint = Trend {}
+    let alpha = Trend {}
+    sample_surface(src,w,step,mut tint,mut alpha)
+    if alpha.extent > 0.0 {
+        let size = try_surface(mut src,w,alpha.axis,false,step,mut out)
+        if size > 0 { return size }
+    }
+    if alpha.outer > 0.0 {
+        let size = try_surface(mut src,w,alpha.centre,true,step,mut out)
+        if size > 0 { return size }
+    }
+    if color == 0 { return 0 }
+    if tint.extent > 0.0 {
+        let size = try_surface(mut src,w,tint.axis,false,step,mut out)
+        if size > 0 { return size }
+    }
+    if tint.outer > 0.0 { return try_surface(mut src,w,tint.centre,true,step,mut out) }
+    0
+}

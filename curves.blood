@@ -1,0 +1,460 @@
+namespace kontur
+
+@derive(Copy)
+priv struct Pt {
+    x: f64 = 0.0
+    y: f64 = 0.0
+}
+
+priv fn plus(a: Pt, b: Pt) -> Pt { Pt { x: a.x+b.x, y: a.y+b.y } }
+priv fn sub(a: Pt, b: Pt) -> Pt { Pt { x: a.x-b.x, y: a.y-b.y } }
+priv fn scale(a: Pt, k: f64) -> Pt { Pt { x: a.x*k, y: a.y*k } }
+priv fn dot(a: Pt, b: Pt) -> f64 { a.x*b.x+a.y*b.y }
+priv fn norm(a: Pt) -> f64 { std.f64.sqrt(dot(a,a)) }
+priv fn unit(a: Pt) -> Pt { scale(a, 1.0/std.num.max(0.000001, norm(a))) }
+
+priv fn cosine(p: [Pt], i: u64, r: u64) -> f64 {
+    let n = p.len()
+    let a = sub(p[i], p[(i+n-r)%n])
+    let b = sub(p[(i+r)%n], p[i])
+    dot(unit(a), unit(b))
+}
+
+// Test bends at two scales. A single staircase step is not a corner.
+// Only retain a local peak. The exact integer vertex survives at a tip.
+priv fn corners(p: [Pt], keep: bool) -> Vec<u8> {
+    let n = p.len()
+    let marks = Vec.filled<u8>(n, 0)
+    if !keep { return move marks }
+    let near = std.num.clamp<u64>(n/16, 1, 5)
+    let far = std.num.clamp<u64>(n/9, 1, 14)
+    let score = Vec.filled<f64>(n, 0.0)
+    for i in 0..n {
+        let a = cosine(p,i,near)
+        let b = cosine(p,i,far)
+        if a < 0.65 && b < 0.64 {
+            score[i] = 2.0-a-b
+            if cosine(p,i,1) < 0.01 { score[i] += 0.01 }
+        }
+    }
+    let radius = if n < 16 { 0 } else { near }
+    for i in 0..n {
+        if score[i] == 0.0 { continue }
+        marks[i] = 1
+        for k in 0..(2*radius+1) {
+            let j = (i+n-radius+k)%n
+            if score[j] > score[i] || (score[j] == score[i] && j < i) {
+                marks[i] = 0
+                break
+            }
+        }
+    }
+    move marks
+}
+
+priv fn smooth(p: [Pt], marks: [u8], i: u64, radius: u64) -> Pt {
+    if marks[i] != 0 { return p[i] }
+    let n = p.len()
+    let sum = scale(p[i], (radius+1).to_f64())
+    let weight = (radius+1).to_f64()
+    for d in 1..(radius+1) {
+        let left = (i+n-d)%n
+        let right = (i+d)%n
+        let k = (radius+1-d).to_f64()
+        sum = plus(sum, scale(plus(p[left],p[right]),k))
+        weight += k*2.0
+        if marks[left] != 0 || marks[right] != 0 { break }
+    }
+    scale(sum,1.0/weight)
+}
+
+@derive(Copy)
+priv struct Cubic { a: Pt, b: Pt, c: Pt, d: Pt }
+
+priv fn point(q: Cubic, t: f64) -> Pt {
+    let u = 1.0-t
+    plus(plus(scale(q.a,u*u*u), scale(q.b,3.0*u*u*t)),
+         plus(scale(q.c,3.0*u*t*t), scale(q.d,t*t*t)))
+}
+
+priv fn slope(q: Cubic, t: f64) -> Pt {
+    let u = 1.0-t
+    plus(plus(scale(sub(q.b,q.a),3.0*u*u),scale(sub(q.c,q.b),6.0*u*t)),
+         scale(sub(q.d,q.c),3.0*t*t))
+}
+
+// Fixed endpoints + tangent directions leave two unknown handle lengths.
+// Fit them by least squares over the sampled contour.
+priv fn handles(p: [Pt], ts: [f64], lo: u64, hi: u64, start: Pt, end: Pt, arc: f64) -> Cubic {
+    let aa = 0.0
+    let ab = 0.0
+    let bb = 0.0
+    let ax = 0.0
+    let bx = 0.0
+    for i in (lo+1)..hi {
+        let t = ts[i]
+        let u = 1.0-t
+        let a = scale(start,3.0*u*u*t)
+        let b = scale(end,3.0*u*t*t)
+        let target = sub(p[i],plus(scale(p[lo],u*u*(1.0+2.0*t)),scale(p[hi],t*t*(1.0+2.0*u))))
+        aa += dot(a,a)
+        ab += dot(a,b)
+        bb += dot(b,b)
+        ax += dot(a,target)
+        bx += dot(b,target)
+    }
+    let det = aa*bb-ab*ab
+    let left = arc/3.0
+    let right = left
+    if det > 0.00000001 {
+        let l = (ax*bb-bx*ab)/det
+        let r = (bx*aa-ax*ab)/det
+        if l > 0.0 && r > 0.0 && l < arc*0.92 && r < arc*0.92 {
+            left = l
+            right = r
+        }
+    }
+    Cubic { a: p[lo], b: plus(p[lo],scale(start,left)), c: plus(p[hi],scale(end,right)), d: p[hi] }
+}
+
+priv fn tangent(p: [Pt], i: u64, distance: u64) -> Pt {
+    let n = p.len()-1
+    unit(sub(p[(i+distance)%n],p[(i+n-distance)%n]))
+}
+
+// Minor colour differences between adjacent gradient patches need less
+// geometric precision. Measure all pixels around the unshifted boundary.
+// At a silhouette, a hole or a sharp feature keep the original tolerance.
+priv fn soft_edge(code: u32, src: [u8], w: u64) -> bool {
+    let x = (code & 65535).to_u64()
+    let y = (code >> 16).to_u64()
+    if x < 3 || y < 3 || x+3 > w || y+3 > src.len()/4/w { return false }
+    let low: [u8; 3] = [255; 3]
+    let high: [u8; 3] = [0; 3]
+    for v in (y-3)..(y+3) {
+        for u in (x-3)..(x+3) {
+            let at = 4*(v*w+u)
+            if src[at+3] != 255 { return false }
+            for k in 0..3 {
+                low[k] = std.num.min(low[k],src[at+k])
+                high[k] = std.num.max(high[k],src[at+k])
+                if high[k]-low[k] > 12 { return false }
+            }
+        }
+    }
+    true
+}
+
+priv fn line_error(p: [Pt], lo: u64, hi: u64) -> f64 {
+    let v = sub(p[hi],p[lo])
+    let denom = std.num.max(0.000001, dot(v,v))
+    let error = 0.0
+    for i in (lo+1)..hi {
+        let diff = sub(p[i],p[lo])
+        let proj = std.num.clamp(dot(diff,v)/denom,0.0,1.0)
+        let gap = sub(diff,scale(v,proj))
+        error = std.num.max(error,dot(gap,gap))
+    }
+    error
+}
+
+// Commands use 3 numbers for a line or 7 for a cubic. Each recursion
+// partitions the sample interval and shares its tangent at the split.
+priv fn fit_span(p: [Pt], length: [f64], soft: [u8], mut ts: [f64], lo: u64, hi: u64,
+                 start: Pt, end: Pt, tol2: f64, depth: u64, mut out: [f64], pos: u64) -> u64 {
+    let arc = length[hi]-length[lo]
+    let limit = tol2
+    if soft.len() > 0 && hi-lo >= 4 {
+        limit = std.num.max(limit,0.36)
+        for i in lo..(hi+1) {
+            if soft[i] == 0 { limit = tol2; break }
+        }
+    }
+    if hi <= lo+1 || arc < 0.00001 || line_error(p,lo,hi) <= limit*0.55 || depth == 32 {
+        out[pos] = 1.0
+        out[pos+1] = p[hi].x
+        out[pos+2] = p[hi].y
+        return pos+3
+    }
+    for i in lo..(hi+1) { ts[i] = (length[i]-length[lo])/arc }
+    let split = lo+(hi-lo)/2
+    for attempt in 0..5 {
+        let q = handles(p,ts,lo,hi,start,end,arc)
+        let worst = 0.0
+        for i in (lo+1)..hi {
+            let t = ts[i]
+            let delta = sub(point(q,t),p[i])
+            let err = dot(delta,delta)
+            if err > worst { worst = err; split = i }
+            let v = slope(q,t)
+            let update = dot(delta,v)/std.num.max(0.000001,dot(v,v))
+            ts[i] = std.num.clamp(t-update,ts[i-1],1.0)
+        }
+        if worst <= limit {
+            out[pos] = 2.0
+            out[pos+1] = q.b.x
+            out[pos+2] = q.b.y
+            out[pos+3] = q.c.x
+            out[pos+4] = q.c.y
+            out[pos+5] = q.d.x
+            out[pos+6] = q.d.y
+            return pos+7
+        }
+        if attempt == 0 && worst > limit * 180.0 { break }
+    }
+    if hi-lo > 10 && (split-lo <= 2 || hi-split <= 2) { split = (lo+hi)/2 }
+    let dir = tangent(p,split,std.num.min<u64>(7,std.num.min(split-lo,hi-split)))
+    let next = fit_span(p,length,soft,mut ts,lo,split,start,scale(dir,-1.0),tol2,depth+1,mut out,pos)
+    fit_span(p,length,soft,mut ts,split,hi,dir,end,tol2,depth+1,mut out,next)
+}
+
+// An edge pixel represents coverage, not necessarily a solid color.
+// Approximate the boundary shift along the inward normal by projecting
+// the two neighboring pixels onto the local background-to-ink ramp.
+priv fn channel(c: u32, shift: u32) -> f64 {
+    ((c >> shift) & 255).to_f64()
+}
+
+priv fn shift_edge(a: Pt, b: Pt, src: [u8], ids: [u8], inks: [u32],
+                   w: u64, paper: u64) -> Pt {
+    let v = Pt { x: a.y-b.y, y: b.x-a.x }
+    let cx = (a.x+b.x-1.0)*0.5
+    let cy = (a.y+b.y-1.0)*0.5
+    let x = cx+v.x*0.5
+    let y = cy+v.y*0.5
+    if std.num.min(x,x-v.x)<0.0 || std.num.min(y,y-v.y)<0.0 ||
+        std.num.max(x,x-v.x)>=w.to_f64() || std.num.max(y,y-v.y)>=(ids.len()/w).to_f64() { return Pt {} }
+    let i = y.to_u64()*w+x.to_u64()
+    let j = (y-v.y).to_u64()*w+(x-v.x).to_u64()
+    let fg = ids[i].to_u64()
+    let bg = if ids[j] == 0 { paper } else { ids[j].to_u64() }
+    if fg == 0 || fg >= inks.len() || bg >= inks.len() { return Pt {} }
+    if src[j*4+3] < 128 {
+        let amount = 1.0 - (src[i*4+3].to_f64()+src[j*4+3].to_f64())/255.0
+        return scale(v,amount)
+    }
+    if bg == 0 { return Pt {} }
+    let num = 0.0
+    let den = 0.0
+    for ch in 0..3 {
+        let step = (8*ch).to_u32()
+        let high = channel(inks[fg],step)
+        let low = channel(inks[bg],step)
+        let residual = high+low-src[4*i+2-ch].to_f64()-src[4*j+2-ch].to_f64()
+        num += residual*(high-low)
+        den += (high-low)*(high-low)
+    }
+    if den < 900.0 { return Pt {} }
+    scale(v,std.num.clamp(num/den,-0.5,0.5))
+}
+
+@export("kt_fit")
+pub fn fit(points: [u32], tolerance: f64, preserve: u32, mut out: [f64],
+           src: [u8], labels: [u8], inks: [u32], width: u32, hide: u32) -> u32 {
+    fit_weighted(points,tolerance,preserve,mut out,src,labels,inks,width,hide,[])
+}
+
+@export("kt_fit_weighted")
+pub fn fit_weighted(points: [u32], tolerance: f64, preserve: u32, mut out: [f64],
+           src: [u8], labels: [u8], inks: [u32], width: u32, hide: u32, original: [u8]) -> u32 {
+    let n = points.len()
+    if n < 4 || n > 1000000 || out.len() < 7*n+2 { return 0 }
+    let raw = Vec.with_capacity<Pt>(n)
+    for code in points {
+        raw.push(Pt { x: (code & 65535).to_f64(), y: (code >> 16).to_f64() })
+    }
+    let marks = corners(raw, preserve != 0)
+    let detail = inks.len() > 13
+    let w = width.to_u64()
+    if w > 0 && labels.len() >= w && src.len() == 4*labels.len() {
+        let start = raw[0]
+        let prev = shift_edge(raw[n-1],start,src,labels,inks,w,hide.to_u64())
+        for i in 0..n {
+            let neighbor = if i+1 == n { start } else { raw[i+1] }
+            let shift = shift_edge(raw[i],neighbor,src,labels,inks,w,hide.to_u64())
+            if marks[i] == 0 { raw[i] = plus(raw[i],scale(plus(shift,prev),0.5)) }
+            else if detail { raw[i] = plus(raw[i],scale(plus(shift,prev),0.82)) }
+            prev = shift
+        }
+    }
+    let tol = std.num.min(std.num.clamp(tolerance,0.12,4.0),n.to_f64()/40.0)
+    let radius = std.num.min<u64>(n/5, if tol < 0.4 { 2 } else if tol < 1.0 { 3 } else { 5 })
+    if detail && radius > 1 { radius -= 1 }
+    let start: u64 = 0
+    while start < n && marks[start] == 0 { start += 1 }
+    let round_loop = start == n
+    if round_loop { start = 0 }
+    let p = Vec.with_capacity<Pt>(n+1)
+    let length = Vec.filled<f64>(n+1,0.0)
+    let ts = Vec.filled<f64>(n+1,0.0)
+    let adapt = n >= 100 && w > 0 && original.len() == 4*labels.len() && labels.len() >= 4*w && tol <= 0.4
+    let soft = Vec.filled<u8>(if adapt { n+1 } else { 0 },0)
+    let count: u64 = 0
+    for i in 0..(n+1) {
+        let k = (start+i)%n
+        if adapt && soft_edge(points[k],original,w) { soft[i] = 1; count += 1 }
+        p.push(smooth(raw,marks,k,radius))
+        if i > 0 { length[i] = length[i-1]+norm(sub(p[i],p[i-1])) }
+    }
+    // Require a substantial run of soft boundaries. Occasional smooth
+    // spots in an otherwise textured contour should not change its fit.
+    if count*2 < n { soft.clear() }
+    out[0] = p[0].x
+    out[1] = p[0].y
+    let pos: u64 = 2
+    let lo: u64 = 0
+    for hi in 1..(n+1) {
+        if hi != n && marks[(start+hi)%n] == 0 && (!round_loop || hi-lo < (n+3)/4) { continue }
+        let d = std.num.min<u64>(6,std.num.max<u64>(1,(hi-lo)/3))
+        let a = if marks[(start+lo)%n] == 1 { unit(sub(p[lo+d],p[lo])) } else { tangent(p,lo,d) }
+        let b = if marks[(start+hi)%n] == 1 { unit(sub(p[hi-d],p[hi])) } else { scale(tangent(p,hi,d),-1.0) }
+        pos = fit_span(p,length,soft,mut ts,lo,hi,a,b,tol*tol,0,mut out,pos)
+        lo = hi
+    }
+    pos.to_u32()
+}
+
+// A straight chord is a candidate only if the entire control polygon
+// stays in a narrow strip along it. Distance to the finite segment is
+// convex, so this also bounds the intervening Bézier curve.
+priv fn short_chord(cmd: [f64], first: u64, end: u64) -> bool {
+    let a = Pt { x: cmd[first-2], y: cmd[first-1] }
+    let v = sub(Pt { x: cmd[end-2], y: cmd[end-1] },a)
+    let len2 = dot(v,v)
+    if len2 < 0.25 || len2 > 1024.0 { return false }
+    let i = first
+    while i < end {
+        let n: u64 = if cmd[i] == 1.0 { 1 } else { 3 }
+        i += 1
+        for k in 0..n {
+            let d = sub(Pt { x: cmd[i], y: cmd[i+1] },a)
+            let t = std.num.clamp(dot(d,v)/len2,0.0,1.0)
+            let diff = sub(d,scale(v,t))
+            if dot(diff,diff) > 0.36 { return false }
+            i += 2
+        }
+    }
+    true
+}
+
+// Fit a quadratic in the local frame of the chord. The longitudinal
+// component is linear in t, leaving just the normal displacement of
+// the handle to estimate. Reject backtracking or a large local residual.
+@derive(Copy)
+priv struct Bow {
+    valid: bool = false
+    handle: Pt = Pt {}
+}
+
+priv fn bow(cmd: [f64], first: u64, end: u64) -> Bow {
+    let a = Pt { x: cmd[first-2], y: cmd[first-1] }
+    let b = Pt { x: cmd[end-2], y: cmd[end-1] }
+    let v = sub(b,a)
+    let len2 = dot(v,v)
+    if len2 < 2.0 || len2 > 1024.0 { return Bow {} }
+    let normal = Pt { x: -v.y, y: v.x }
+    let sum = 0.0
+    let weight = 0.0
+    let prev = 0.0
+    let i = first
+    let n: u64 = 0
+    let samples: [Pt; 16] = [Pt {}; 16]
+    while i < end {
+        let start = Pt { x: cmd[i-2], y: cmd[i-1] }
+        let line = cmd[i] == 1.0
+        let j = if line { i+3 } else { i+7 }
+        let finish = Pt { x: cmd[j-2], y: cmd[j-1] }
+        let q = if line { Cubic { a: start, b: start, c: finish, d: finish } }
+                else { Cubic { a: start, b: Pt { x: cmd[i+1], y: cmd[i+2] },
+                               c: Pt { x: cmd[i+3], y: cmd[i+4] }, d: finish } }
+        for k in 1..5 {
+            let at = k.to_f64()*0.25
+            let pt = if line { plus(start,scale(sub(finish,start),at)) } else { point(q,at) }
+            let p = sub(pt,a)
+            let t = dot(v,p)/len2
+            if t < prev-0.00001 || t > 1.00001 || n >= 16 { return Bow {} }
+            prev = t
+            let u = 2.0*t*(1.0-t)
+            let d = dot(normal,p)/len2
+            sum += u*d
+            weight += u*u
+            samples[n] = Pt { x: u, y: d }
+            n += 1
+        }
+        i = j
+    }
+    if weight < 0.01 { return Bow {} }
+    let offset = sum/weight
+    if offset*offset > 1.0 { return Bow {} }
+    for k in 0..n {
+        let diff = samples[k].y-offset*samples[k].x
+        if diff*diff*len2 > 0.1225 { return Bow {} }
+    }
+    Bow { valid: true, handle: plus(scale(plus(a,b),0.5),scale(normal,offset)) }
+}
+
+// Non-overlapping offers with unchanged endpoints. Keep at least four
+// segments on a closed loop. Each record contains the command interval
+// and its padded pixel rectangle, then the estimated saving and handle.
+// A line uses zero for both handle coordinates. Offset tenths of a pixel
+// by 1000 to accommodate negative handles close to the canvas edges.
+// The chord and the normal offset are each bounded by 32 pixels.
+@export("kt_chords")
+pub fn chords(cmd: [f64], mut offers: [u32]) -> u32 {
+    if cmd.len() < 14 || cmd.len() > 7000002 { return 0 }
+    let first: u64 = 2
+    let nodes: u64 = 0
+    while first < cmd.len() {
+        if cmd[first] == 1.0 { first += 3 }
+        else if cmd[first] == 2.0 { first += 7 }
+        else { return 0 }
+        nodes += 1
+    }
+    if first != cmd.len() || nodes < 5 { return 0 }
+    let pos: u64 = 0
+    first = 2
+    while first < cmd.len() {
+        let end = first
+        let last = first
+        let saved: u64 = 0
+        let curve = Bow {}
+        let has_cubic = false
+        for k in 0..std.num.min<u64>(8,nodes-3) {
+            if end >= cmd.len() { break }
+            if cmd[end] == 2.0 { has_cubic = true }
+            end += if cmd[end] == 1.0 { 3 } else { 7 }
+            if k == 0 && cmd[first] == 1.0 { continue }
+            if short_chord(cmd,first,end) {
+                last = end
+                saved = k
+                curve = Bow {}
+            } else if k < 4 && (has_cubic || k >= 2) {
+                let fit = bow(cmd,first,end)
+                if fit.valid { last = end; saved = k; curve = fit }
+            }
+        }
+        if last == first {
+            first += if cmd[first] == 1.0 { 3 } else { 7 }
+            continue
+        }
+        if pos+9 > offers.len() { break }
+        let ax = cmd[first-2]
+        let ay = cmd[first-1]
+        let bx = cmd[last-2]
+        let by = cmd[last-1]
+        offers[pos] = first.to_u32()
+        offers[pos+1] = last.to_u32()
+        let p = if curve.valid { curve.handle } else { Pt { x: ax, y: ay } }
+        offers[pos+2] = std.num.max(0.0,std.num.min(ax,std.num.min(bx,p.x))-1.0).to_u32()
+        offers[pos+3] = std.num.max(0.0,std.num.min(ay,std.num.min(by,p.y))-1.0).to_u32()
+        offers[pos+4] = (std.num.max(ax,std.num.max(bx,p.x))+2.0).to_u32()
+        offers[pos+5] = (std.num.max(ay,std.num.max(by,p.y))+2.0).to_u32()
+        offers[pos+6] = std.num.max<u64>(1,saved).to_u32()
+        offers[pos+7] = if curve.valid { (1000.5+10.0*p.x).to_u32() } else { 0 }
+        offers[pos+8] = if curve.valid { (1000.5+10.0*p.y).to_u32() } else { 0 }
+        first = last
+        nodes -= saved
+        pos += 9
+    }
+    pos.to_u32()
+}
