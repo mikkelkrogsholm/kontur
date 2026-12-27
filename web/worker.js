@@ -4,7 +4,13 @@
 let engine;
 function fitRing(e, ptr, len, buffer, options, image, vertices, plan, ring) {
   const args=[ptr,len,options.tolerance,+options.corners,buffer,7*len+2,...image];
-  const size=plan && plan.weighted!==false ? e.kt_fit_weighted(...args,plan.src,4*plan.w*plan.h) : e.kt_fit(...args);
+  let size;
+  if(plan?.cover){
+    const n=plan.w*plan.h;
+    size=e.kt_fit_relief(...args,plan.src,4*n,plan.cover,n,ring.ink,1.65);
+  }else if(plan && plan.weighted!==false){
+    size=e.kt_fit_weighted(...args,plan.src,4*plan.w*plan.h);
+  }else size=e.kt_fit(...args);
   if (!size) throw Error('En kontur er for kompleks. Prøv færre farver eller mere støjfilter.');
   if(plan && (size>=17 || ring.area<0 || ring.children.length))propose(e,plan,ring,buffer,size);
   const cmd = new Float64Array(e.memory.buffer, buffer, size);
@@ -121,7 +127,7 @@ function readRings(raw,peeled) {
       area+=x*((raw[k+(i+1)%len]>>>16)-y);
     }
     if(!layers.has(ink)) layers.set(ink,{shells:[], holes:[]});
-    const ring={index,len,left,right,top,bottom,area,children:[]};
+    const ring={ink,index,len,left,right,top,bottom,area,children:[]};
     const layer=layers.get(ink);
     // Peeling visits one complete connected patch at a time, beginning
     // with its outer loop, followed by any holes in this patch.
@@ -207,19 +213,25 @@ function trace(input,report=()=>{}) {
       return sheet;
     }
   }
+  let opaque=optimize;
+  const sourceBytes=new Uint8Array(pixels);
+  if(opaque)for(let i=3;i<sourceBytes.length;i+=4){
+    if(sourceBytes[i]!==255){opaque=false;break}
+  }
   if(optimize)e.kt_join(src,4*n,w,map,n,inks,colors+1,skip);
+  if(opaque && options.limit>128 && !options.remove)e.kt_edge_islands(src,4*n,w,map,n,colors,24);
   const size=e.kt_rings(map,n,w,colors,options.noise,skip,output,capacity,owners,shade?n:0)>>>0;
   if(size===4294967295) throw Error('For mange kanter. Vælg færre farver eller et kraftigere støjfilter.');
   if(!size) throw Error('Ingen synlige flader. Behold baggrunden, eller justér tærsklen.');
   const {layers,longest,loops}=readRings(new Uint32Array(e.memory.buffer,output,size),colors>12);
   const buffer=alloc((longest*7+2)*8);
   const image=[src,4*n,map,n,inks,options.limit>12?193:13,options.mode===0?w:0,skip];
-  let opaque=optimize;
-  const sourceBytes=new Uint8Array(pixels);
-  if(opaque)for(let i=3;i<sourceBytes.length;i+=4){
-    if(sourceBytes[i]!==255){opaque=false;break}
+  let cover=0;
+  if(opaque && options.limit>128 && !options.remove){
+    cover=alloc(n);
+    if(!e.kt_cover(map,n,w,cover,n))cover=0;
   }
-  const plan=optimize ? {w,h,src,opaque,boxes:[],tmp:alloc(36*longest),capacity:9*longest} : null;
+  const plan=optimize ? {w,h,src,opaque,cover,boxes:[],tmp:alloc(36*longest),capacity:9*longest} : null;
   function fit(capture) {
     const vertices=capture && input.id ? [] : null;
     let nodes=0, curves=0, shapes=0;
@@ -405,13 +417,13 @@ function sheetOutline(e,alloc,w,h,src,mask,inks,output,capacity,options,capture)
       if(a[i]===b[i])continue;
       const added=Math.abs(b[i]-rgba[i])-Math.abs(a[i]-rgba[i]);
       // Guard the worst local change as well as the total alpha error.
-      if(added>32 || Math.abs(b[i]-a[i])>112)return Infinity;
+      if(added>84 || Math.abs(b[i]-a[i])>128)return Infinity;
       loss+=added;
     }
     return loss;
   }
   let best=base,reference=original,tolerance=options.tolerance;
-  for(const candidate of [.78,.56,.4,.3]){
+  for(const candidate of [.65,.45,.32,.27,.245,.225]){
     if(candidate<=options.tolerance)continue;
     const trial=fit(candidate);
     if(trial.nodes>=best.nodes)continue;
@@ -521,7 +533,8 @@ function blendSurface(e,alloc,w,h,src,inks,options,capture) {
     }
     if(count>32)return;
     const getProfile=ink=>{
-      const len=e.kt_stops(address,4*n,ids,n,w,Math.min(y,hi-1)-lo,ink,stopTolerance,samples,2*w);
+      const args=[address,4*n,ids,n,w,Math.min(y,hi-1)-lo,ink,stopTolerance,samples,2*w];
+      const len=options.limit>128?e.kt_band_stops(...args,.23):e.kt_stops(...args);
       const pairs=new Float64Array(e.memory.buffer,samples,len),profile=[];
       for(let j=0;j<len;j+=2)profile.push([pairs[j],pairs[j+1]]);
       return profile;

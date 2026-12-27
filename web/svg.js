@@ -1,4 +1,30 @@
 'use strict';
+
+// A stop can move only a fraction of each neighbouring interval. The
+// colour budget includes the case where both ends of a segment move
+// towards each other and increase its slope.
+function bandOffset(stops,i,pixels) {
+  const [color,,at]=stops[i];
+  const channelError=.05;
+  let limit=.25/pixels;
+  for(const j of [i-1,i+1]){
+    if(j<0 || j>=stops.length)continue;
+    const [other,,position]=stops[j];
+    const gap=Math.abs(at-position);
+    const contrast=Math.max(Math.abs((color>>>16)-(other>>>16)),
+      Math.abs(((color>>>8)&255)-((other>>>8)&255)),Math.abs((color&255)-(other&255)));
+    limit=Math.min(limit,gap/4);
+    if(contrast)limit=Math.min(limit,channelError*gap/(contrast+2*channelError));
+  }
+  // Fixed end stops and any coincident stops retain their positions.
+  if(i===0 || i===stops.length-1)limit=0;
+  for(let digits=0;digits<=16 && limit>0;digits++){
+    const rounded=Number(at.toFixed(digits));
+    if(Math.abs(rounded-at)<limit)return String(rounded).replace(/^0\./,'.');
+  }
+  return String(at).replace(/^0\./,'.');
+}
+
 function toSVG(result,w,h,mm=0,ow=w,oh=h) {
   const size = mm>0 ? 'width="'+mm+'mm" height="'+Number((oh*mm/ow).toPrecision(9))+'mm"' : 'width="'+ow+'" height="'+oh+'"';
   // Restore the exact input proportions after rounding the analysis resolution.
@@ -16,10 +42,15 @@ function toSVG(result,w,h,mm=0,ow=w,oh=h) {
       if(ramp[7]){
         const radial=ramp[6] && b>0;
         const lo=radial?a/b:0;
+        const bandPixels=Math.abs(a-x)*ow/(units*w);
+        const shortOffsets=result.clip && !radial && y===0 && b===0 && bandPixels>0 && ramp[7].length>2 &&
+          ramp[7].every(([,opacity,at],i,stops)=>opacity===1 && Number.isFinite(at) && at>=0 && at<=1 &&
+            (i===0 || at>=stops[i-1][2]));
         const entries=ramp[7].map(([color,opacity,position],i,stops)=>{
           const at=position??(lo+(1-lo)*i/(stops.length-1));
           const alpha=opacity<1?' stop-opacity="'+Number(opacity.toFixed(5))+'"':'';
-          const offset=result.clip&&at===0?'':' offset="'+Number(at.toFixed(5))+'"';
+          const value=shortOffsets?bandOffset(stops,i,bandPixels):Number(at.toFixed(5));
+          const offset=result.clip&&at===0?'':' offset="'+value+'"';
           return '<stop'+offset+' stop-color="'+hex(color)+'"'+alpha+'/>';
         });
         const tag=radial?'radialGradient':'linearGradient';

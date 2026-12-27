@@ -189,7 +189,7 @@ priv struct ProfileKnot {
 // A source sample contributes only to its two bracketing stops. Solve
 // the resulting tridiagonal least-squares system for all three channels.
 priv fn profile_fit_stops(samples: [ProfileSample], marks: [u8], tolerance: f64,
-                          mut colors: [[f64; 3]]) {
+                          mut colors: [[f64; 3]], fixed_ends: bool) {
     let knots: Vec<ProfileKnot> = []
     for i in 0..marks.len() {
         if marks[i] == 0 { continue }
@@ -213,19 +213,29 @@ priv fn profile_fit_stops(samples: [ProfileSample], marks: [u8], tolerance: f64,
                 knots[i].color[k] += b*samples[j].rgb[k]
             }
         }
-        let factor = knots[i-1].adjacent/knots[i-1].diagonal
-        knots[i].diagonal -= factor*knots[i-1].adjacent
-        for k in 0..3 { knots[i].color[k] -= factor*knots[i-1].color[k] }
+        let connection = knots[i-1].adjacent
+        if fixed_ends && i == 1 {
+            for k in 0..3 { knots[i].color[k] -= connection*colors[lo][k] }
+        } else if fixed_ends && i+1 == knots.len() {
+            for k in 0..3 { knots[i-1].color[k] -= connection*colors[hi][k] }
+            knots[i-1].adjacent = 0.0
+        } else {
+            let factor = connection/knots[i-1].diagonal
+            knots[i].diagonal -= factor*connection
+            for k in 0..3 { knots[i].color[k] -= factor*knots[i-1].color[k] }
+        }
     }
     let i = knots.len()
     while i > 0 {
         i -= 1
+        if fixed_ends && (i == 0 || i+1 == knots.len()) { continue }
         for k in 0..3 {
             let following = if i+1 < knots.len() { knots[i+1].color[k] } else { 0.0 }
             knots[i].color[k] = (knots[i].color[k]-knots[i].adjacent*following)/knots[i].diagonal
         }
     }
     for j in 0..knots.len() {
+        if fixed_ends && (j == 0 || j+1 == knots.len()) { continue }
         let at = knots[j].at
         let x = samples[at].x
         let spacing = if j > 0 { x-samples[knots[j-1].at].x } else { samples[samples.len()-1].x-x }
@@ -254,7 +264,7 @@ priv fn profile_stops_fit(samples: [ProfileSample], tolerance: f64, mut marks: [
     // whose measured residual still exceeds the tolerance after fitting.
     profile_split(samples,0,end,1.55*tolerance,0,colors,mut marks)
     for pass in 0..3 {
-        profile_fit_stops(samples,marks,tolerance,mut colors)
+        profile_fit_stops(samples,marks,tolerance,mut colors,false)
         let lo: u64 = 0
         let added = false
         for hi in 1..samples.len() {
@@ -274,9 +284,105 @@ priv fn profile_stops_fit(samples: [ProfileSample], tolerance: f64, mut marks: [
     }
 }
 
+@derive(Copy)
+priv struct BandLoss {
+    sum: f64 = 0.0
+    luma: f64 = 0.0
+    peak: f64 = 0.0
+}
+
+// The same continuous interpolation and byte colours used in the SVG.
+priv fn band_profile_loss(samples: [ProfileSample], marks: [u8], colors: [[f64; 3]],
+                          previous: [[f64; 3]], mut residuals: [[f64; 3]], cap: f64) -> BandLoss {
+    let loss = BandLoss {}
+    let lo: u64 = 0
+    for hi in 1..samples.len() {
+        if marks[hi] == 0 { continue }
+        let x = samples[lo].x
+        let distance = samples[hi].x-x
+        let start = if lo == 0 { lo } else { lo+1 }
+        for j in start..(hi+1) {
+            let t = (samples[j].x-x)/distance
+            let light = 0.0
+            for k in 0..3 {
+                let c = colors[lo][k]*(1.0-t)+t*colors[hi][k]
+                let e = c-samples[j].rgb[k]
+                let a = std.num.max(e,-e)
+                if residuals.len() > 0 { residuals[j][k] = a }
+                if previous.len() > 0 { loss.peak = std.num.max(loss.peak,a-std.num.max(cap,previous[j][k]+0.25)) }
+                loss.sum += a
+                light += brightness(k)*e
+            }
+            loss.luma += std.num.max(light,-light)
+        }
+        lo = hi
+    }
+    loss
+}
+
+// Backward elimination refits the connected piecewise linear colour
+// curve after trying each removal. Compare to the initial curve on every
+// iteration to avoid accumulating an error budget at each stop.
+priv fn prune_band_stops(samples: [ProfileSample], tolerance: f64, strength: f64,
+                         mut marks: [u8], mut colors: [[f64; 3]]) {
+    let knot_count: u64 = 0
+    for mark in marks { if mark != 0 { knot_count += 1 } }
+    if knot_count < 3 || knot_count > 40 { return }
+    let n = samples.len()
+    let end = n-1
+    let residuals = Vec.filled<[f64; 3]>(n,[0.0,0.0,0.0])
+    let trial = Vec.filled<[f64; 3]>(n,[0.0,0.0,0.0])
+    let best = Vec.filled<[f64; 3]>(n,[0.0,0.0,0.0])
+    for i in 0..n {
+        if marks[i] == 0 { continue }
+        for k in 0..3 { colors[i][k] = std.num.clamp(colors[i][k]+0.5,0.0,255.0).to_u32().to_f64() }
+    }
+    let left = colors[0]
+    let right = colors[end]
+    let cap = tolerance+2.5
+    let baseline = band_profile_loss(samples,marks,colors,[],mut residuals,cap)
+    let budget = std.num.min(34.0,std.num.clamp(strength,0.0,0.35)*n.to_f64())
+    let empty: Vec<[f64; 3]> = []
+    for pass in 0..std.num.min<u64>(5,knot_count-2) {
+        let chosen: u64 = 0
+        let score = 1.0e30
+        for i in 1..end {
+            if marks[i] == 0 { continue }
+            marks[i] = 0
+            trial[0] = left
+            trial[end] = right
+            profile_fit_stops(samples,marks,tolerance,mut trial,true)
+            let loss = band_profile_loss(samples,marks,trial,residuals,mut empty,cap)
+            if loss.peak <= 0.0 && loss.sum <= baseline.sum+3.0*budget && loss.luma <= baseline.luma+budget {
+                let cost = loss.sum+1.6*loss.luma
+                if cost < score {
+                    chosen = i
+                    score = cost
+                    for j in 0..n { if marks[j] != 0 { best[j] = trial[j] } }
+                }
+            }
+            marks[i] = 1
+        }
+        if chosen == 0 { break }
+        marks[chosen] = 0
+        for j in 0..n { if marks[j] != 0 { colors[j] = best[j] } }
+    }
+}
+
 @export("kt_stops")
 pub fn profile_stops(src: [u8], ids: [u8], width: u32, centre: u32, ink: u32,
                      tolerance: f64, mut out: [f64]) -> u32 {
+    profile_stops_with_strength(src,ids,width,centre,ink,tolerance,mut out,0.0)
+}
+
+@export("kt_band_stops")
+pub fn band_stops(src: [u8], ids: [u8], width: u32, centre: u32, ink: u32,
+                  tolerance: f64, mut out: [f64], strength: f64) -> u32 {
+    profile_stops_with_strength(src,ids,width,centre,ink,tolerance,mut out,strength)
+}
+
+priv fn profile_stops_with_strength(src: [u8], ids: [u8], width: u32, centre: u32, ink: u32,
+                                   tolerance: f64, mut out: [f64], strength: f64) -> u32 {
     let w = width.to_u64()
     let row = centre.to_u64()
     if w == 0 || w > 4096 || ids.len()%w != 0 || ids.len()/w > 128 ||
@@ -287,6 +393,7 @@ pub fn profile_stops(src: [u8], ids: [u8], width: u32, centre: u32, ink: u32,
     let marks = Vec.filled<u8>(n,0)
     let colors = Vec.filled<[f64; 3]>(n,[0.0,0.0,0.0])
     profile_stops_fit(samples,tolerance,mut marks,mut colors)
+    if strength > 0.0 && tolerance > 0.0 { prune_band_stops(samples,tolerance,strength,mut marks,mut colors) }
     let pos: u64 = 0
     for i in 0..n {
         if marks[i] == 0 { continue }
@@ -364,4 +471,19 @@ test "fitted endpoints describe a shallow curved profile with two stops" {
         let diff = pixels[4*i].to_f64()-(1.0-t)*start-t*end
         assert std.num.max(diff,-diff) <= 2.8
     }
+}
+
+test "refitted band profile keeps a highlight and removes two redundant stops" {
+    let samples: Vec<ProfileSample> = []
+    let marks = Vec.filled<u8>(21,0)
+    let colors = Vec.filled<[f64; 3]>(21,[0.0,0.0,0.0])
+    for i in 0..21 {
+        let c = (50+2*std.num.min(i,20-i)).to_f64()
+        samples.push(ProfileSample { x: i.to_f64()+0.5, rgb: [c,c,c] })
+        colors[i] = [c,c,c]
+        if i%5 == 0 { marks[i] = 1 }
+    }
+    prune_band_stops(samples,2.5,0.06,mut marks,mut colors)
+    assert marks[0] == 1 && marks[5] == 0 && marks[10] == 1 && marks[15] == 0 && marks[20] == 1
+    assert colors[0][0] == 50.0 && colors[10][0] == 70.0 && colors[20][0] == 50.0
 }

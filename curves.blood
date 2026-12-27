@@ -145,7 +145,49 @@ priv fn soft_edge(code: u32, src: [u8], w: u64) -> bool {
     true
 }
 
-priv fn line_error(p: [Pt], lo: u64, hi: u64) -> f64 {
+// The lowest original label in the two-pixel margin around a grid
+// vertex. A higher label paints over this vertex and its neighbourhood.
+@export("kt_cover")
+pub fn cover(labels: [u8], width: u32, mut out: [u8]) -> u32 {
+    let w = width.to_u64()
+    if w < 4 || labels.len()%w != 0 || out.len() != labels.len() || labels.len()/w < 4 { return 0 }
+    let h = labels.len()/w
+    for y in 0..h {
+        for x in 0..w {
+            let at = y*w+x
+            if x < 2 || y < 2 || x+2 > w || y+2 > h { out[at] = 0; continue }
+            let low: u8 = 255
+            for yy in (y-2)..(y+2) {
+                for xx in (x-2)..(x+2) { low = std.num.min(low,labels[yy*w+xx]) }
+            }
+            out[at] = low
+        }
+    }
+    1
+}
+
+// Only loosen the fit where all sixteen neighbours are painted over.
+priv fn covered_points(points: [u32], covered: [u8], w: u64, ink: u8,
+                       mut marks: [u8]) -> Vec<u8> {
+    let n = points.len()
+    let freedom = Vec.filled<u8>(n,0)
+    for i in 0..n {
+        let x = (points[i] & 65535).to_u64()
+        let y = (points[i] >> 16).to_u64()
+        if x < w && y < covered.len()/w && covered[y*w+x] > ink { freedom[i] = 1 }
+    }
+    for i in 0..n {
+        if freedom[i] != 0 && freedom[(i+n-1)%n] != 0 && freedom[(i+1)%n] != 0 { marks[i] = 0 }
+    }
+    move freedom
+}
+
+priv fn sample_limit(freedom: [u8], i: u64, base: f64, strength: f64) -> f64 {
+    if freedom[i] == 0 { return base }
+    std.num.max(base,strength*strength)
+}
+
+priv fn line_error(p: [Pt], lo: u64, hi: u64, freedom: [u8], limit: f64, strength: f64) -> f64 {
     let v = sub(p[hi],p[lo])
     let denom = std.num.max(0.000001, dot(v,v))
     let error = 0.0
@@ -153,15 +195,16 @@ priv fn line_error(p: [Pt], lo: u64, hi: u64) -> f64 {
         let diff = sub(p[i],p[lo])
         let proj = std.num.clamp(dot(diff,v)/denom,0.0,1.0)
         let gap = sub(diff,scale(v,proj))
-        error = std.num.max(error,dot(gap,gap))
+        let e = dot(gap,gap)
+        error = std.num.max(error,if freedom.len() > 0 { e/sample_limit(freedom,i,limit,strength) } else { e })
     }
     error
 }
 
 // Commands use 3 numbers for a line or 7 for a cubic. Each recursion
 // partitions the sample interval and shares its tangent at the split.
-priv fn fit_span(p: [Pt], length: [f64], soft: [u8], mut ts: [f64], lo: u64, hi: u64,
-                 start: Pt, end: Pt, tol2: f64, depth: u64, mut out: [f64], pos: u64) -> u64 {
+priv fn fit_span(p: [Pt], length: [f64], soft: [u8], freedom: [u8], mut ts: [f64], lo: u64, hi: u64,
+                 start: Pt, end: Pt, tol2: f64, strength: f64, depth: u64, mut out: [f64], pos: u64) -> u64 {
     let arc = length[hi]-length[lo]
     let limit = tol2
     if soft.len() > 0 && hi-lo >= 4 {
@@ -170,7 +213,8 @@ priv fn fit_span(p: [Pt], length: [f64], soft: [u8], mut ts: [f64], lo: u64, hi:
             if soft[i] == 0 { limit = tol2; break }
         }
     }
-    if hi <= lo+1 || arc < 0.00001 || line_error(p,lo,hi) <= limit*0.55 || depth == 32 {
+    let compare = if freedom.len() > 0 { 1.0 } else { limit }
+    if hi <= lo+1 || arc < 0.00001 || line_error(p,lo,hi,freedom,limit,strength) <= compare*0.55 || depth == 32 {
         out[pos] = 1.0
         out[pos+1] = p[hi].x
         out[pos+2] = p[hi].y
@@ -184,13 +228,14 @@ priv fn fit_span(p: [Pt], length: [f64], soft: [u8], mut ts: [f64], lo: u64, hi:
         for i in (lo+1)..hi {
             let t = ts[i]
             let delta = sub(point(q,t),p[i])
-            let err = dot(delta,delta)
+            let distance = dot(delta,delta)
+            let err = if freedom.len() > 0 { distance/sample_limit(freedom,i,limit,strength) } else { distance }
             if err > worst { worst = err; split = i }
             let v = slope(q,t)
             let update = dot(delta,v)/std.num.max(0.000001,dot(v,v))
             ts[i] = std.num.clamp(t-update,ts[i-1],1.0)
         }
-        if worst <= limit {
+        if worst <= compare {
             out[pos] = 2.0
             out[pos+1] = q.b.x
             out[pos+2] = q.b.y
@@ -200,12 +245,12 @@ priv fn fit_span(p: [Pt], length: [f64], soft: [u8], mut ts: [f64], lo: u64, hi:
             out[pos+6] = q.d.y
             return pos+7
         }
-        if attempt == 0 && worst > limit * 180.0 { break }
+        if attempt == 0 && worst > compare*180.0 { break }
     }
     if hi-lo > 10 && (split-lo <= 2 || hi-split <= 2) { split = (lo+hi)/2 }
     let dir = tangent(p,split,std.num.min<u64>(7,std.num.min(split-lo,hi-split)))
-    let next = fit_span(p,length,soft,mut ts,lo,split,start,scale(dir,-1.0),tol2,depth+1,mut out,pos)
-    fit_span(p,length,soft,mut ts,split,hi,dir,end,tol2,depth+1,mut out,next)
+    let next = fit_span(p,length,soft,freedom,mut ts,lo,split,start,scale(dir,-1.0),tol2,strength,depth+1,mut out,pos)
+    fit_span(p,length,soft,freedom,mut ts,split,hi,dir,end,tol2,strength,depth+1,mut out,next)
 }
 
 // An edge pixel represents coverage, not necessarily a solid color.
@@ -257,6 +302,19 @@ pub fn fit(points: [u32], tolerance: f64, preserve: u32, mut out: [f64],
 @export("kt_fit_weighted")
 pub fn fit_weighted(points: [u32], tolerance: f64, preserve: u32, mut out: [f64],
            src: [u8], labels: [u8], inks: [u32], width: u32, hide: u32, original: [u8]) -> u32 {
+    fit_contour(points,tolerance,preserve,mut out,src,labels,inks,width,hide,original,[],0,0.0)
+}
+
+@export("kt_fit_relief")
+pub fn fit_relief(points: [u32], tolerance: f64, preserve: u32, mut out: [f64],
+                  src: [u8], labels: [u8], inks: [u32], width: u32, hide: u32, original: [u8],
+                  covered: [u8], ink: u32, strength: f64) -> u32 {
+    fit_contour(points,tolerance,preserve,mut out,src,labels,inks,width,hide,original,covered,ink,strength)
+}
+
+priv fn fit_contour(points: [u32], tolerance: f64, preserve: u32, mut out: [f64],
+                    src: [u8], labels: [u8], inks: [u32], width: u32, hide: u32, original: [u8],
+                    covered: [u8], ink: u32, strength: f64) -> u32 {
     let n = points.len()
     if n < 4 || n > 1000000 || out.len() < 7*n+2 { return 0 }
     let raw = Vec.with_capacity<Pt>(n)
@@ -266,6 +324,10 @@ pub fn fit_weighted(points: [u32], tolerance: f64, preserve: u32, mut out: [f64]
     let marks = corners(raw, preserve != 0)
     let detail = inks.len() > 13
     let w = width.to_u64()
+    let active = strength > 0.0 && ink > 0 && ink < 193 && n >= 12 && w > 0 && labels.len() >= w &&
+                 covered.len() == labels.len() && original.len() == 4*labels.len()
+    let freedoms = if active { covered_points(points,covered,w,ink.to_u8(),mut marks) }
+                   else { Vec.with_capacity<u8>(0) }
     if w > 0 && labels.len() >= w && src.len() == 4*labels.len() {
         let start = raw[0]
         let prev = shift_edge(raw[n-1],start,src,labels,inks,w,hide.to_u64())
@@ -289,10 +351,12 @@ pub fn fit_weighted(points: [u32], tolerance: f64, preserve: u32, mut out: [f64]
     let ts = Vec.filled<f64>(n+1,0.0)
     let adapt = n >= 100 && w > 0 && original.len() == 4*labels.len() && labels.len() >= 4*w && tol <= 0.4
     let soft = Vec.filled<u8>(if adapt { n+1 } else { 0 },0)
+    let freedom = Vec.filled<u8>(if active { n+1 } else { 0 },0)
     let count: u64 = 0
     for i in 0..(n+1) {
         let k = (start+i)%n
         if adapt && soft_edge(points[k],original,w) { soft[i] = 1; count += 1 }
+        if active { freedom[i] = freedoms[k] }
         p.push(smooth(raw,marks,k,radius))
         if i > 0 { length[i] = length[i-1]+norm(sub(p[i],p[i-1])) }
     }
@@ -308,7 +372,7 @@ pub fn fit_weighted(points: [u32], tolerance: f64, preserve: u32, mut out: [f64]
         let d = std.num.min<u64>(6,std.num.max<u64>(1,(hi-lo)/3))
         let a = if marks[(start+lo)%n] == 1 { unit(sub(p[lo+d],p[lo])) } else { tangent(p,lo,d) }
         let b = if marks[(start+hi)%n] == 1 { unit(sub(p[hi-d],p[hi])) } else { scale(tangent(p,hi,d),-1.0) }
-        pos = fit_span(p,length,soft,mut ts,lo,hi,a,b,tol*tol,0,mut out,pos)
+        pos = fit_span(p,length,soft,freedom,mut ts,lo,hi,a,b,tol*tol,strength,0,mut out,pos)
         lo = hi
     }
     pos.to_u32()
@@ -457,4 +521,22 @@ pub fn chords(cmd: [f64], mut offers: [u32]) -> u32 {
         pos += 9
     }
     pos.to_u32()
+}
+
+test "curve masks require a full two-pixel margin of overpaint" {
+    let w: u64 = 10
+    let n: u64 = w*10
+    let labels = Vec.filled<u8>(n,4)
+    let covered = Vec.filled<u8>(n,0)
+    labels[6*w+5] = 2
+    assert cover(labels,w.to_u32(),mut covered) == 1
+    assert covered[5*w+5] == 2 && covered[3*w+5] == 4
+    assert covered[w+5] == 0
+    let points: Vec<u32> = [(5 << 16) | 5, (3 << 16) | 5, (1 << 16) | 5]
+    let marks = Vec.filled<u8>(3,1)
+    let covered3 = covered_points(points,covered,w,3,mut marks)
+    assert covered3[0] == 0 && covered3[1] == 1 && covered3[2] == 0
+    assert marks[1] == 1
+    let covered4 = covered_points(points,covered,w,4,mut marks)
+    assert covered4[1] == 0
 }

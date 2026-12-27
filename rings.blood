@@ -11,31 +11,7 @@ priv fn clean(mut ids: [u8], w: u64, min_area: u64, mut queue: [u32],
     for start in 0..ids.len() {
         if seen[start] != 0 || (adaptive && (ids[start] == 0 || ids[start].to_u32() == hide)) { continue }
         for j in 0..193 { sides[j] = 0 }
-        let ink = ids[start]
-        seen[start] = 1
-        queue[0] = start.to_u32()
-        let front: u64 = 0
-        let end: u64 = 1
-        while front < end {
-            let at = queue[front].to_u64()
-            front += 1
-            let x = at % w
-            for side in 0..4 {
-                let v = match side {
-                    0 => if x == 0 { continue } else { at-1 }
-                    1 => if x+1 == w { continue } else { at+1 }
-                    2 => if at < w { continue } else { at-w }
-                    _ => if at+w >= ids.len() { continue } else { at+w }
-                }
-                if ids[v] != ink {
-                    sides[ids[v].to_u64()] += 1
-                } else if seen[v] == 0 {
-                    seen[v] = 1
-                    queue[end] = v.to_u32()
-                    end += 1
-                }
-            }
-        }
+        let end = flood_patch(ids,w,start,mut queue,mut seen,mut sides)
         if adaptive && end <= 9 {
             join_patch(mut ids,queue[0..end],sides,src,inks,hide,w)
         } else if end < min_area {
@@ -48,6 +24,36 @@ priv fn clean(mut ids: [u8], w: u64, min_area: u64, mut queue: [u32],
             }
         }
     }
+}
+
+priv fn flood_patch(ids: [u8], w: u64, start: u64, mut queue: [u32],
+                    mut seen: [u8], mut sides: [u32]) -> u64 {
+    let ink = ids[start]
+    seen[start] = 1
+    queue[0] = start.to_u32()
+    let front: u64 = 0
+    let end: u64 = 1
+    while front < end {
+        let at = queue[front].to_u64()
+        front += 1
+        let x = at % w
+        for side in 0..4 {
+            let v = match side {
+                0 => if x == 0 { continue } else { at-1 }
+                1 => if x+1 == w { continue } else { at+1 }
+                2 => if at < w { continue } else { at-w }
+                _ => if at+w >= ids.len() { continue } else { at+w }
+            }
+            if ids[v] != ink {
+                sides[ids[v].to_u64()] += 1
+            } else if seen[v] == 0 {
+                seen[v] = 1
+                queue[end] = v.to_u32()
+                end += 1
+            }
+        }
+    }
+    end
 }
 
 // A change of ten levels is conspicuous in a quiet area but often
@@ -112,6 +118,148 @@ pub fn join(src: [u8], width: u32, mut ids: [u8], inks: [u32], hide: u32) -> u32
     let queue = Vec.filled<u32>(ids.len(),0)
     clean(mut ids,w,0,mut queue,src,inks,hide)
     1
+}
+
+@derive(Copy)
+priv struct IslandAnchor {
+    ink: u8 = 0
+    color: u32 = 0
+}
+
+// A support colour has to continue past the candidate, so nearby single
+// pixels cannot make each other look like parts of an antialiased edge.
+priv fn island_anchor(ids: [u8], src: [u8], w: u64, p: u64, dx: i64, dy: i64) -> IslandAnchor {
+    let x = (p%w).to_i64()
+    let y = (p/w).to_i64()
+    let h = (ids.len()/w).to_i64()
+    let ink = ids[p]
+    for distance in 1..4 {
+        let d = distance.to_i64()
+        let u = x+d*dx
+        let v = y+d*dy
+        let uu = u+dx
+        let vv = v+dy
+        if u<0 || v<0 || u>=w.to_i64() || v>=h || uu<0 || vv<0 || uu>=w.to_i64() || vv>=h { break }
+        let a = v.to_u64()*w+u.to_u64()
+        let b = vv.to_u64()*w+uu.to_u64()
+        if ids[a] == ink { continue }
+        if ids[a] == 0 || ids[b] == 0 { break }
+        let c = rgb(src,4*a)
+        if gap(c,rgb(src,4*b)) > 9400 { break }
+        return IslandAnchor { ink: ids[a], color: c }
+    }
+    IslandAnchor {}
+}
+
+@derive(Copy)
+priv struct IslandChoice {
+    ink: u8 = 0
+    cost: u64 = 255
+}
+
+priv fn island_between(c: u32, a: IslandAnchor, b: IslandAnchor, sides: [u32]) -> IslandChoice {
+    let dot: i64 = 0
+    let norm: i64 = 0
+    let left: i64 = 0
+    let right: i64 = 0
+    let max_gap: i64 = 0
+    for k in 0..3 {
+        let ch = (8*k).to_u32()
+        let d = channel(b.color,ch).to_i64()-channel(a.color,ch).to_i64()
+        let v = channel(c,ch).to_i64()-channel(a.color,ch).to_i64()
+        dot += d*v
+        norm += d*d
+        left += std.num.max(v,-v)
+        right += std.num.max(v-d,d-v)
+        max_gap = std.num.max(max_gap,std.num.max(v,-v))
+    }
+    if a.ink == b.ink {
+        return if sides[a.ink.to_u64()] >= 2 && left <= 15 && right <= 15 && max_gap <= 6 {
+            IslandChoice { ink: a.ink, cost: std.num.max(left,right).to_u64()+1 }
+        } else { IslandChoice {} }
+    }
+    if norm < 7200 || dot*16 < norm || dot*16 > 15*norm { return IslandChoice {} }
+    let residual: i64 = 0
+    for k in 0..3 {
+        let ch = (8*k).to_u32()
+        let d = channel(b.color,ch).to_i64()-channel(a.color,ch).to_i64()
+        let v = channel(c,ch).to_i64()-channel(a.color,ch).to_i64()
+        let diff = v*norm-dot*d
+        residual += std.num.max(diff,-diff)
+    }
+    if residual > 56*norm { return IslandChoice {} }
+    let near = if left <= right { a } else { b }
+    if sides[near.ink.to_u64()] == 0 { return IslandChoice {} }
+    // The later edge fit can recover some mixed coverage. Charge half
+    // of the error of using just the nearer pigment, plus a small floor.
+    let cost = std.num.min(left,right).to_u64()/2+residual.to_u64()/norm.to_u64()+3
+    IslandChoice { ink: near.ink, cost }
+}
+
+@derive(Copy)
+priv struct IslandEdit {
+    points: [u32; 6] = [0; 6]
+    size: u64 = 0
+    ink: u8 = 0
+    cost: u64 = 0
+}
+
+priv fn island_edit(ids: [u8], src: [u8], w: u64, patch: [u32], sides: [u32]) -> IslandEdit {
+    let edit = IslandEdit { size: patch.len() }
+    for j in 0..patch.len() {
+        let p = patch[j].to_u64()
+        let c = rgb(src,4*p)
+        let choice = IslandChoice {}
+        let xs: [i64; 4] = [1,0,1,1]
+        let ys: [i64; 4] = [0,1,1,-1]
+        for dir in 0..4 {
+            let a = island_anchor(ids,src,w,p,xs[dir],ys[dir])
+            let b = island_anchor(ids,src,w,p,-xs[dir],-ys[dir])
+            if a.ink == 0 || b.ink == 0 { continue }
+            let fit = island_between(c,a,b,sides)
+            if fit.cost < choice.cost { choice = fit }
+        }
+        if choice.ink == 0 || (j > 0 && choice.ink != edit.ink) { return IslandEdit {} }
+        edit.points[j] = patch[j]
+        edit.ink = choice.ink
+        edit.cost += choice.cost
+    }
+    edit
+}
+
+@export("kt_edge_islands")
+pub fn edge_islands(src: [u8], width: u32, mut ids: [u8], count: u32, strength: u32) -> u32 {
+    let w = width.to_u64()
+    if w == 0 || ids.len() == 0 || ids.len()%w != 0 || ids.len() > 4194304 ||
+        src.len() != 4*ids.len() || count < 2 || count > 192 || strength == 0 { return 0 }
+    for i in 0..ids.len() { if ids[i].to_u32() > count || src[4*i+3] != 255 { return 0 } }
+    let queue = Vec.filled<u32>(ids.len(),0)
+    let seen = Vec.filled<u8>(ids.len(),0)
+    let sides = Vec.filled<u32>(count.to_u64()+1,0)
+    let edits: Vec<IslandEdit> = []
+    for start in 0..ids.len() {
+        if seen[start] != 0 || ids[start] == 0 { continue }
+        for j in 0..sides.len() { sides[j] = 0 }
+        let end = flood_patch(ids,w,start,mut queue,mut seen,mut sides)
+        if end > 6 { continue }
+        let edit = island_edit(ids,src,w,queue[0..end],sides)
+        if edit.ink != 0 { edits.push(edit) }
+    }
+    // Prefer edits that spend the least estimated RGB error per saved
+    // patch. Delay all writes until neighbour evidence has been collected.
+    let budget = 3*ids.len()*std.num.min(strength,25).to_u64()/100
+    let limit: u64 = 0
+    let removed: u32 = 0
+    for ceiling in [8u64,16,24,40,64,96,144,1530] {
+        for edit in edits {
+            if edit.cost <= limit || edit.cost > ceiling || edit.cost > budget { continue }
+            for i in 0..edit.size { ids[edit.points[i].to_u64()] = edit.ink }
+            budget -= edit.cost
+            removed += 1
+        }
+        limit = ceiling
+    }
+    removed
 }
 
 // Build an underpaint only where a later ink actually touches this one.
@@ -267,4 +415,24 @@ priv fn collect_layers(mut ids: [u8], width: u32, count: u32, min_area: u32,
         }
     }
     at.to_u32()
+}
+
+test "merge a tiny mixed edge patch while keeping an isolated mark" {
+    let w: u64 = 20
+    let n: u64 = w*20
+    let src = Vec.filled<u8>(4*n,255)
+    let ids = Vec.filled<u8>(n,0)
+    let edge: u64 = 8*w+10
+    let mark: u64 = 12*w+4
+    for p in 0..n {
+        let ink = if p == edge { 3u8 } else if p == mark { 4u8 } else if p%w < 10 { 1u8 } else { 2u8 }
+        ids[p] = ink
+        let level = match ink { 1 => 20u8, 2 => 100u8, 3 => 52u8, _ => 99u8 }
+        for k in 0..3 { src[4*p+k] = level }
+    }
+    src[3] = 254
+    assert edge_islands(src,w.to_u32(),mut ids,4,7) == 0 && ids[edge] == 3
+    src[3] = 255
+    assert edge_islands(src,w.to_u32(),mut ids,4,7) == 1
+    assert ids[edge] == 1 && ids[mark] == 4
 }
