@@ -7,7 +7,7 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 process.chdir(path.join(__dirname,'..'));
 const url=file=>pathToFileURL(file).href;
-const ribbon='eksempel/0.5/baand.svg';
+const ribbon='eksempel/0.7/udgivelse/baand.svg';
 const pathData=fs.readFileSync(ribbon,'utf8').match(/<mask id="outline"[^>]+><path fill="#fff" d="([^"]+)"/)[1];
 const icon=fs.readFileSync('web/index.html','utf8').match(/<svg viewBox="0 0 36 36"[\s\S]+?<\/svg>/)[0];
 (async()=>{

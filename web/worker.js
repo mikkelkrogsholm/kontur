@@ -7,7 +7,7 @@ function fitRing(e, ptr, len, buffer, options, image, vertices, plan, ring) {
   let size;
   if(plan?.cover){
     const n=plan.w*plan.h;
-    size=e.kt_fit_relief(...args,plan.src,4*n,plan.cover,n,ring.ink,1);
+    size=e.kt_fit_relief(...args,plan.src,4*n,plan.cover,n,ring.ink,plan.relief);
   }else if(plan && plan.weighted!==false){
     size=e.kt_fit_weighted(...args,plan.src,4*plan.w*plan.h);
   }else size=e.kt_fit(...args);
@@ -218,13 +218,15 @@ function trace(input,report=()=>{}) {
   if(opaque)for(let i=3;i<sourceBytes.length;i+=4){
     if(sourceBytes[i]!==255){opaque=false;break}
   }
-  if(opaque && options.limit>128 && !options.remove)e.kt_regularize(src,4*n,w,map,n,inks,colors+1,480,5);
+  const opaqueDetail=opaque && options.limit>128 && !options.remove;
+  const extraSimplify=options.extraSimplify===true;
+  if(opaqueDetail)e.kt_regularize(src,4*n,w,map,n,inks,colors+1,480,5);
   if(optimize)e.kt_join(src,4*n,w,map,n,inks,colors+1,skip);
   let paintModels;
-  if(opaque && options.limit>128 && !options.remove){
-    e.kt_edge_islands(src,4*n,w,map,n,colors,24);
+  if(opaqueDetail){
+    e.kt_edge_islands(src,4*n,w,map,n,colors,extraSimplify?24:8);
     const capacity=9*Math.floor(n/20),ptr=alloc(8*Math.max(1,capacity));
-    const len=e.kt_merge_paint(src,4*n,w,map,n,colors,8,14,ptr,capacity);
+    const len=e.kt_merge_paint(src,4*n,w,map,n,colors,extraSimplify?8:1,14,ptr,capacity);
     if(len)paintModels={ptr,len};
   }
   const size=e.kt_rings(map,n,w,colors,options.noise,skip,output,capacity,owners,shade?n:0)>>>0;
@@ -234,11 +236,15 @@ function trace(input,report=()=>{}) {
   const buffer=alloc((longest*7+2)*8);
   const image=[src,4*n,map,n,inks,options.limit>12?193:13,options.mode===0?w:0,skip];
   let cover=0;
-  if(opaque && options.limit>128 && !options.remove){
+  if(opaqueDetail){
     cover=alloc(n);
     if(!e.kt_cover(map,n,w,cover,n))cover=0;
   }
-  const plan=optimize ? {w,h,src,opaque,cover,boxes:[],tmp:alloc(36*longest),capacity:9*longest} : null;
+  // In textured regions a low contrast edge may be a brush stroke.
+  // Limit curve displacement as shallow ridges and valleys become common.
+  const texture=cover && !extraSimplify ? e.kt_texture(src,4*n,w) : 0;
+  const relief=Math.max(0,Math.min(1,2-.012*texture));
+  const plan=optimize ? {w,h,src,opaque,cover,extraSimplify,relief,boxes:[],tmp:alloc(36*longest),capacity:9*longest} : null;
   function fit(capture) {
     const vertices=capture && input.id ? [] : null;
     let nodes=0, curves=0, shapes=0;
@@ -270,6 +276,7 @@ function trace(input,report=()=>{}) {
     image[0]=raster(e,alloc,w,h,result.groups);
     e.kt_correct(src,4*n,image[0],4*n);
     result=fit(true);
+    result.extraSimplifyAvailable=opaqueDetail;
     report('Finjusterer nuancer…');
     if(plan)for(const g of result.groups)g.cache=g.paths.map(d=>new Path2D(d));
     result.compact=!!plan;
@@ -748,7 +755,7 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
       draw(candidate,false,true,fixed);
       let accepted=0;
       // Shrink the remaining selection before falling back to the fixed curves.
-      for(const budget of [8,6,4]){
+      for(const budget of plan.extraSimplify?[8,6,4]:[1]){
         const picked=e.kt_select_drops(src,size,normal,size,candidate,size,owners,w*h,w,data,drops,budget,48,20);
         // Sorting candidates can grow the Wasm heap and detach earlier views.
         if(boxes.buffer!==e.memory.buffer)boxes=new Uint32Array(e.memory.buffer,data,count);

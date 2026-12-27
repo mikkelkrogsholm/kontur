@@ -38,6 +38,7 @@ function setProfile(name) {
   $('corners').checked=true;
   $('shades').checked=p.shades;
   $('simplify').checked=true;
+  $('extraSimplify').checked=false;
   paletteChanges.clear();
   visualControls();
 }
@@ -63,6 +64,8 @@ function visualControls() {
   $('alphaRow').hidden=mono || !source?.partial;
   $('shadeRow').hidden=mono||+$('limit').value<=12;
   $('simplifyRow').hidden=$('shadeRow').hidden||!$('shades').checked;
+  $('extraSimplifyRow').hidden=$('simplifyRow').hidden||!$('simplify').checked||
+    +$('limit').value<=128||$('remove').checked||!result?.extraSimplifyAvailable;
   document.querySelector('label[for=limit]').textContent=$('shades').checked&&!$('shadeRow').hidden?'Farvegrupper':'Maks. farver';
 }
 function setBackdrop(value){
@@ -319,6 +322,7 @@ function compute(delay=0,auto=false){
     const options={
       auto:auto && !source.profile,profiles,transparency:$('transparency').checked,
       simplify:$('simplify').checked,shades:$('shades').checked,mode:mono?($('invert').checked?2:1):0,limit:+$('limit').value,
+      extraSimplify:$('extraSimplify').checked,
       tolerance:0.20+0.000325*(+$('smooth').value)**2,noise:+$('noise').value,
       corners:$('corners').checked,threshold:+$('threshold').value,remove:$('remove').checked
     };
@@ -347,6 +351,7 @@ function compute(delay=0,auto=false){
         setBusy(false);
         $('remove').disabled=result.paper===0;
         $('paperRow').title=result.paper?'De pixels, der har kantens mest almindelige farve, bliver gennemsigtige.':'Baggrunden er allerede gennemsigtig.';
+        visualControls();
         swatches();draw();
         art.dataset.view=view;
       };
@@ -357,7 +362,7 @@ function compute(delay=0,auto=false){
     worker.postMessage({id,w:source.w,h:source.h,pixels,options},[pixels]);
   },delay);
 }
-async function loadFile(file,demo='havn') {
+async function loadFile(file,demo='lunde') {
   if(file&&!['image/png','image/jpeg','image/webp'].includes(file.type)){
     notice('Vælg en PNG, JPG eller WebP.');return;
   }
@@ -445,7 +450,8 @@ $('less').onclick=()=>setLimit(+$('limit').value-1);
 $('more').onclick=()=>setLimit(+$('limit').value+1);
 $('limit').onchange=()=>setLimit(+$('limit').value);
 for(const id of ['threshold','smooth','noise']) $(id).oninput=()=>{if(id!=='threshold')$('profile').value='custom';visualControls();compute(170)};
-for(const id of ['remove','invert','transparency']) $(id).onchange=()=>compute();
+for(const id of ['invert','transparency','extraSimplify']) $(id).onchange=()=>compute();
+$('remove').onchange=()=>{visualControls();compute()};
 for(const id of ['corners','shades','simplify']) $(id).onchange=()=>{$('profile').value='custom';visualControls();compute()};
 $('mm').oninput=()=>{updateSize();serialize()};
 $('nodes').onclick=()=>{showNodes=!showNodes;toggleNodes()};
@@ -488,4 +494,4 @@ stage.onkeydown=ev=>{
   }else return;
   ev.preventDefault();
 };
-loadFile(null,location.hash==='#lunde'?'lunde':'havn');
+loadFile(null,location.hash==='#havn'?'havn':'lunde');

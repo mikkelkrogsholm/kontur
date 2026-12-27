@@ -1,5 +1,7 @@
 # Kontur 0.7 · Alle fem billeder i hvert forsøg
 
+> Disse tal gælder udviklingen frem til forsøg 17. I den [udgivne 0.7](udgivelse/README.md) svarer den forenkling til tilvalget **Ekstra forenkling**. Standardprofilen er efterfølgende målt mod 0.5.
+
 [Beslutninger](forloeb.md) · [Testmetode](../../tests/README.md) · [Alle måledata](forloeb.json) · [Før og efter](udsnit.png)
 
 Første række i hver tabel viser den genmålte 0.6. Forsøg 17 er valgt til 0.7-grenen. De øvrige rækker viser enkeltkørsler af den automatiske profil. En lavere fejl og en højere strukturscore er bedre. Tiden varierer med belastningen på maskinen. Den omfatter åbning af PNG-filen i programmet og beregning frem til klar eksport.

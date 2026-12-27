@@ -1,5 +1,7 @@
 # Kontur 0.7 · Uafhængig slutprøve
 
+> Disse tal gælder udviklingen frem til forsøg 17. I den [udgivne 0.7](udgivelse/README.md) svarer den forenkling til tilvalget **Ekstra forenkling**. Standardprofilen er efterfølgende målt mod 0.5.
+
 [Filer og SHA-256](../../tests/slutproeve-0.7.json) · [0.6](slutproeve-0.6.json) · [0.7](slutproeve.json) · [Gentag prøven](../../tests/README.md#uafhængig-slutprøve)
 
 Begge programmer valgte selv profil på fem ekstra billeder, som ikke indgik i udviklingen. Målingerne kommer fra SVG-filer, der blev hentet fra den færdige app og tegnet i Chromium 151.0.7922.34. De oprindelige billeder og afledte illustrationer er udeladt fra dette arkiv.

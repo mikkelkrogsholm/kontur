@@ -1,16 +1,18 @@
 # Sådan bruger du Kontur 0.7
 
-[**Åbn Kontur**](Kontur.html) · [Test på fem billeder](tests/README.md) · [Fast arbejdsmetode](AGENTS.md) · [Sammenligning med andre programmer](tests/sammenligning-0.5.md) · [Havnen i 0.2](eksempel/havn/README.md) · [Lunden](eksempel/README.md) · [Tilbage til forsiden](README.md)
+[**Hent Kontur 0.7**](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip) · [Test på fem billeder](tests/README.md) · [Fast arbejdsmetode](AGENTS.md) · [Sammenligning med andre programmer](tests/sammenligning-0.6.md) · [Havnen i 0.2](eksempel/havn/README.md) · [Lunden](eksempel/README.md) · [Tilbage til forsiden](README.md)
 
-Kontur laver PNG, JPG og WebP om til SVG med lukkede, redigerbare kurver. Dobbeltklik på `Kontur.html` i en nyere browser. Du kan kopiere filen til en anden computer. Begge eksempler og hele programmet ligger i filen, og dine billeder behandles lokalt.
+Kontur laver PNG, JPG og WebP om til SVG med lukkede, redigerbare kurver. Pak ZIP-filen ud, og åbn `Kontur.html` i en nyere browser. Lunden starter automatisk. Vælg **Havnen** i menuen **Eksempel**, eller tilføj `#havn` efter filnavnet i adresselinjen. Du kan kopiere filen til en anden computer. Begge eksempler og hele programmet ligger i filen, og dine billeder behandles lokalt.
 
-![Båndet på sort baggrund med originalen til venstre for skyderen og SVG til højre](eksempel/0.5/Kontur.png)
+![Havnen med originalen til venstre for skyderen og SVG til højre](eksempel/0.7/udgivelse/Kontur.png)
 
 ## Fælles farvefelter i 0.7
 
-På et billede med helt dækkende pixels kan **Flest detaljer** og **Forenkl lokalt** nu samle tilstødende farvefelter, inden konturerne tegnes. Derefter prøver Kontur at fjerne små former uden at ændre de kurver, der allerede er godkendt. Tynde streger, højlys og overlap kontrolleres i den tegnede version. Det tager lidt længere tid på billeder med mange små felter.
+På et billede med helt dækkende pixels kan **Flest detaljer** og **Forenkl lokalt** nu samle tilstødende farvefelter, inden konturerne tegnes. Når billedet indeholder mange små skift i lysstyrke, følger kurverne konturerne tættere. Derefter prøver Kontur at fjerne små former uden at ændre de kurver, der allerede er godkendt. Tynde streger, højlys og overlap kontrolleres i den tegnede version. Det tager lidt længere tid på billeder med mange små felter.
 
-Funktionen er aktiv, når billedet bruger mere end 12 farvegrupper, farvegrænsen er over 128, **Lokale nuancer** er slået til og baggrunden bevares. Logoer, delvist gennemsigtige billeder og særskilt behandlede glatte farveflader går uden om dette trin. Slå **Forenkl lokalt** fra, hvis du vil sammenligne med alle lokale forenklinger deaktiveret. [Se de fem resultater](eksempel/0.7/oversigt.png) og [sammenlign med 0.6](eksempel/0.7/forloeb.md).
+Funktionen er aktiv, når billedet bruger mere end 12 farvegrupper, farvegrænsen er over 128, **Lokale nuancer** er slået til og baggrunden bevares. Logoer, delvist gennemsigtige billeder og særskilt behandlede glatte farveflader går uden om dette trin. Slå **Forenkl lokalt** fra, hvis du vil sammenligne med alle lokale forenklinger deaktiveret. [Se de fem resultater](eksempel/0.7/udgivelse/oversigt.png) og [sammenlign med 0.5](eksempel/0.7/udgivelse/README.md).
+
+**Ekstra forenkling** vises under **Forenkl lokalt**, når den aktuelle tegning kan bruge det. Tilvalget er slået fra ved start. Det samler flere små farvefelter og kan koste fine detaljer. På Havn går antallet af punkter fra 429.394 til 411.843. Kontrollér højlys og kanter med **Sammenlign**. Et nyt profilvalg eller et nyt billede slår tilvalget fra igen.
 
 ## Færre punkter i 0.6
 
@@ -38,7 +40,7 @@ På Bånd kræver metoden i 0.5 175 gradienter med 1.427 farvestop. I 0.4 var ta
 
 ## Prøv det
 
-1. Vælg **Sammenlign**, og træk skyderen hen over masten eller spejlingerne. Skift mellem **Havnen** og **Lunden** i menuen øverst.
+1. Vælg **Havnen** i menuen øverst. Vælg **Sammenlign**, og træk skyderen hen over masten eller spejlingerne.
 2. Zoom med musehjulet eller **+** og **−**. Træk i billedet for at flytte det. Tryk på **0** med fokus i billedfeltet for at vise hele billedet.
 3. Klik på knappen ved siden af **SVG** for at se knudepunkter. Når mange punkter ligger tæt, viser programmet et udvalg. Zoom ind for at se flere. Markeringerne kommer aldrig med i eksporten.
 4. Vælg **Åbn billede**, træk en fil ind, eller indsæt et billede med **Ctrl + V**. Kontur foreslår en profil ud fra farverne og antallet af pixels.
@@ -99,7 +101,7 @@ npm ci
 npx playwright-core install --only-shell chromium
 ```
 
-Hver gang du ændrer traceren, bygger `./build.sh` både WebAssembly og den selvstændige HTML-fil og kører derefter [alle fem billeder](tests/README.md) offline. Se forskellene pr. billede i `build/maalinger/standard/README.md` efter kørsel. Den færdige app kræver fortsat kun én HTML-fil. De tre ekstra testbilleder følger kun med kildekoden.
+Hver gang du ændrer traceren, bygger `./build.sh` både WebAssembly og den selvstændige HTML-fil og kører derefter [alle fem billeder](tests/README.md) offline. Se forskellene pr. billede i `build/maalinger/standard/README.md` efter kørsel. Den færdige app kræver fortsat kun én HTML-fil. Cykel, Bånd og Kaffe følger med kildekoden.
 
 ```sh
 ./build.sh
@@ -107,4 +109,4 @@ Hver gang du ændrer traceren, bygger `./build.sh` både WebAssembly og den selv
 
 Kør `npm test` for også at kontrollere Blood-koden, enhedstestene, otte [kontrolbilleder med kendte farver og gennemsigtighed](tests/fields.cjs), ti [prøver af glatte flader og små detaljer](tests/sheets.cjs), figuren med ringe og streger og den interaktive brugerflade. Kommandoen indeholder den samme bygning og alle fem målinger.
 
-Kør `node tests/suite.cjs kompakt` for at måle alle fem med profilen Kompakt. Kør `node tests/suite.cjs uden` for at måle alle fem med både lokal forenkling og delvis gennemsigtighed slået fra. Se også [den separate sammenligning med VTracer og ImageTracerJS](tests/sammenligning-0.5.md).
+Kør `node tests/suite.cjs kompakt` for at måle alle fem med profilen Kompakt. Kør `node tests/suite.cjs uden` for at måle alle fem med både lokal forenkling og delvis gennemsigtighed slået fra. Se også [den separate sammenligning med VTracer og ImageTracerJS](tests/sammenligning-0.6.md).

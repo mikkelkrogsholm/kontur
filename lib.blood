@@ -292,6 +292,40 @@ priv fn label_light_error(a: u32, b: u32) -> i32 {
     std.num.max(luma,-luma)
 }
 
+priv fn source_light(src: [u8], p: u64) -> i32 {
+    54*src[4*p].to_i32()+183*src[4*p+1].to_i32()+19*src[4*p+2].to_i32()
+}
+
+priv fn weak_extremum(a: i32, b: i32) -> bool {
+    let low = 3*256
+    let high = 14*256
+    (a >= low && a <= high && b >= low && b <= high) ||
+        (a <= -low && a >= -high && b <= -low && b >= -high)
+}
+
+// Count shallow ridges and valleys, which can disappear when neighboring
+// labels agree. A smooth ramp or a strong isolated edge does not count.
+@export("kt_texture")
+pub fn texture(src: [u8], width: u32) -> u32 {
+    let w = width.to_u64()
+    let n = src.len()/4
+    if w < 3 || n < 3*w || n%w != 0 || n > 4194304 || src.len() != 4*n { return 0 }
+    let step = (n/24000) | 1
+    let i = w+1
+    let weak: u32 = 0
+    let sampled: u32 = 0
+    while i < n-w {
+        let p = i
+        i += step
+        if p%w == 0 || p%w == w-1 { continue }
+        let c = source_light(src,p)
+        if weak_extremum(c-source_light(src,p-1),c-source_light(src,p+1)) ||
+           weak_extremum(c-source_light(src,p-w),c-source_light(src,p+w)) { weak += 1 }
+        sampled += 1
+    }
+    if sampled == 0 { 0 } else { weak*1000/sampled }
+}
+
 // Move ambiguous labels towards neighbours with similar source colour.
 // A Potts term rewards continuing the same label across those edges.
 @export("kt_regularize")
@@ -420,4 +454,26 @@ test "palette regularization moves an ambiguous pixel and keeps a thin dark line
     assert regularize(src,w.to_u32(),mut ids,inks,420,5) == 1
     assert ids[ambiguous] == 1 && ids[0] == 2
     for y in 0..20 { assert ids[y*w+12] == 3 }
+}
+
+test "texture separates weak ridges from flat paint, ramps and sharp lines" {
+    let source = [0u8; 100]
+    for i in 0..25 { source[4*i+3] = 255 }
+    assert texture(source,5) == 0
+    assert texture(source,4) == 0
+    for level in [8u8,100] {
+        for y in 0..5 {
+            for x in 0..5 {
+                for k in 0..3 {
+                    source[4*(y*5+x)+k] = if x%2 == 0 { 0 } else { level }
+                }
+            }
+        }
+        let expected: u32 = if level == 8 { 1000 } else { 0 }
+        assert texture(source,5) == expected
+    }
+    for i in 0..25 {
+        for k in 0..3 { source[4*i+k] = (6*(i%5)).to_u8() }
+    }
+    assert texture(source,5) == 0
 }

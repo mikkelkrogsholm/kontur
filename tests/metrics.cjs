@@ -36,8 +36,8 @@ module.exports=async function load(page,input) {
         ssim+=(2*s*d+6.5025)*(2*(sd/n-s*d)+58.5225)/((s*s+d*d+6.5025)*(ss/n+dd/n-s*s-d*d+58.5225));
         tiles++;
       }
-      return {mae:+(error/(3*w*h)).toFixed(3),rmse:+Math.sqrt(mse/(3*w*h)).toFixed(3),
-        ssim8:+(ssim/tiles).toFixed(5),large:+(strong*100/(w*h)).toFixed(3)};
+      return {mae:+(error/(3*w*h)).toFixed(10),rmse:+Math.sqrt(mse/(3*w*h)).toFixed(10),
+        ssim8:+(ssim/tiles).toFixed(10),large:+(strong*100/(w*h)).toFixed(10)};
     }
     // Count abrupt new RGB jumps in slowly changing, nearly opaque regions.
     // Derive the sample set solely from the PNG. The local error and full
@@ -69,7 +69,7 @@ module.exports=async function load(page,input) {
           }
         }
       }
-      return {steps,smoothPairs,smoothPixels,smoothMae:+(error/(3*Math.max(1,smoothPixels))).toFixed(4)};
+      return {steps,smoothPairs,smoothPixels,smoothMae:+(error/(3*Math.max(1,smoothPixels))).toFixed(10)};
     }
     window.analyze=async svg=>{
       const img=new Image();
@@ -88,7 +88,7 @@ module.exports=async function load(page,input) {
         const white=compare(refWhite,onWhite);
         const steps=smoothSteps(refWhite,onWhite);
         const black=transparent?compare(render(im,'#000').data,render(img,'#000').data):white;
-        return {...white,...steps,alpha:+(alpha/(w*h)).toFixed(4),maeBlack:black.mae,
+        return {...white,...steps,alpha:+(alpha/(w*h)).toFixed(10),maeBlack:black.mae,
           ssimBlack:black.ssim8,width:img.naturalWidth,height:img.naturalHeight};
       }finally{URL.revokeObjectURL(url)}
     };

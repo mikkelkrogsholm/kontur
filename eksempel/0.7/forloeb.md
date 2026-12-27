@@ -1,5 +1,7 @@
 # Kontur 0.7 · Saml farvefelter inden konturerne tegnes
 
+> Disse tal gælder udviklingen frem til forsøg 17. I den [udgivne 0.7](udgivelse/README.md) svarer den forenkling til tilvalget **Ekstra forenkling**. Standardprofilen er efterfølgende målt mod 0.5.
+
 [De fem kilder](../../tests/billeder.json) · [Låst 0.6](../0.6/resultat.json) · [Alle målinger](maalinger.md) · [Slutprøve](slutproeve.md)
 
 ## Resultat efter 17 forsøg

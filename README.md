@@ -8,86 +8,54 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/Kontur.zip"><img src="docs/hent.svg" alt="Hent Kontur 0.5 som zip-fil" width="230" height="50"></a>
+  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip"><img src="docs/hent.svg" alt="Hent Kontur 0.7 som zip-fil" width="230" height="50"></a>
 </p>
 
 <p align="center">
   <a href="#prøv-kontur">Kom i gang</a>　·　<a href="#fra-png-til-svg">Før og efter</a>　·　<a href="VEJLEDNING.md">Vejledning</a>　·　<a href="#byg-og-test">Byg selv</a>
 </p>
 
-> [!NOTE]
-> Denne gren indeholder **Kontur 0.7**. [Hent udviklingsudgaven](Kontur.zip) eller [se de 17 forsøg](eksempel/0.7/forloeb.md). Den stabile udgave ligger på [main](https://github.com/mikkelkrogsholm/kontur).
-
-## Færre former at redigere i 0.7
-
-Se på redningskransen, rælingen og genspejlingen i skeen. Kontur undersøger nu, om to nabofelter kan dele en farve eller gradient, før den tegner kanten mellem dem. Når kurverne er på plads, prøver den at undvære små former og sætter dem tilbage, hvis en vigtig detalje tager skade.
-
-| Automatisk profil | Former sparet | Punkter i 0.6 → 0.7 | Færre punkter | SVG i 0.6 → 0.7 | Færre byte |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| [Havn](eksempel/0.7/havn.svg) | 4.410 | 434.344 → **411.843** | 5,18 % | 4,98 → **4,72 MB** | 5,27 % |
-| [Kaffe](eksempel/0.7/kaffe.svg) | 888 | 73.405 → **69.041** | 5,95 % | 777 → **728 kB** | 6,22 % |
-
-![Originalen, 0.6 og 0.7 i samme forstørrelse. Rælingen på båden, skeens højlys og båndets kant.](eksempel/0.7/udsnit.png)
-
-Havn og Kaffe tager længere tid at beregne og har lidt højere farvefejl. Der er færre bratte farvespring på begge billeder. Lunde, Cykel og Bånd giver byte for byte samme SVG som i 0.6. [Sammenlign alle fem](eksempel/0.7/oversigt.png) og [se målingerne](eksempel/0.7/maalinger.md).
-
-## Hvad er blevet lettere i 0.6?
-
-På havnen bruger Kontur færre punkter, hvor en anden farve dækker kurven, eller hvor to nuancer ligger tæt. På båndet beregnes farvestoppene sammen, så der kan fjernes stop uden at flytte enderne. Lunden og cyklen giver identiske SVG-filer i de to udgaver.
-
-| Automatisk profil | Punkter i 0.5 | Punkter i 0.6 | Størrelse i 0.5 | Størrelse i 0.6 |
-| --- | ---: | ---: | ---: | ---: |
-| [Havn](eksempel/0.6/havn.svg) | 483.587 | **434.344** | 5,47 MB | **4,98 MB** |
-| [Kaffe](eksempel/0.6/kaffe.svg) | 81.746 | **73.405** | 849 kB | **777 kB** |
-| [Bånd](eksempel/0.6/baand.svg) | 2.201 | **1.442** | 106 kB | **65 kB** |
-
-![Originalen, 0.5 og 0.6 i samme forstørrelse. Læg mærke til de tynde rælinger ved redningskransen og båndets kant på mørk baggrund.](eksempel/0.6/udsnit.png)
-
-Filernes størrelse er målt uden komprimering. Havn og Kaffe har stadig mange små former. Alle tre motiver har en lidt større gennemsnitlig farvefejl end i 0.5. [Se de præcise målinger](eksempel/0.6/maalinger.md) og [sammenlign med VTracer og ImageTracerJS](tests/sammenligning-0.6.md).
-
 ## Prøv Kontur
 
-Pak [Kontur.zip](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/Kontur.zip) ud, og dobbeltklik på **Kontur.html**. Når filen er hentet, kan du slå nettet fra. Havnen og lunden følger med.
+Pak [Kontur 0.7](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip) ud, og dobbeltklik på **Kontur.html**. Du kan lukke for nettet med det samme. Lunden åbner først, og du kan vælge Havnen i menuen **Eksempel**.
 
-1. **Træk et billede ind.** Kontur foreslår en profil ud fra motivets farver og detaljer.
-2. **Træk skyderen hen over billedet.** Vælg *Sammenlign*, og zoom ind på en fin streg eller et farveskift. Skift mellem hvid, sort og tern for at kontrollere gennemsigtigheden.
-3. **Gem din SVG.** Tilpas farverne og angiv eventuelt en bredde i millimeter. Du kan arbejde videre med kurverne i et tegneprogram.
+1. **Træk et billede ind.** Kontur vælger en profil ud fra farverne og detaljerne.
+2. **Vælg Sammenlign.** Træk skyderen hen over en fin streg. Zoom ind, og prøv en anden profil, hvis stregen er forsvundet.
+3. **Gem SVG.** Tilpas farverne, og angiv eventuelt en bredde i millimeter. Du kan redigere kurverne videre i et tegneprogram.
 
-<p align="center">
-  <img src="eksempel/0.5/Kontur.png" alt="Kontur med originalen til venstre for skyderen og de vektoriserede kurver til højre. Farveprøverne styrer beslægtede nuancer." width="100%">
-</p>
+![Kontur 0.7 med havnens original til venstre for skyderen og de nye kurver til højre.](eksempel/0.7/udgivelse/Kontur.png)
 
 ## Fra PNG til SVG
 
-### Den stabile version 0.5
+Følg rælingen forbi redningskransen. Se så på det lille højlys i skeen og den lilla fold i båndet. I 0.7 prøver Kontur at samle nabofelter, før den tegner kanten mellem dem. Bagefter prøver den at fjerne små former og lægger dem tilbage, når prøvetegningen mister for meget af originalen.
 
-Følg den blå bue fra turkis til violet. I 0.4 blev overgangen delt i synlige farvetrin. I 0.5 arbejder flere gradienter sammen på tværs af en fælles silhuet. Nederst kan du sammenligne den samme fold på sort baggrund.
+![Tre udsnit i samme forstørrelse. Original, Kontur 0.5 og den udgivne 0.7. Båndet vises på mørk baggrund.](eksempel/0.7/udgivelse/udsnit.png)
 
-![Båndet som PNG, SVG fra 0.4 og SVG fra 0.5. Nederst ses et udsnit i original størrelse.](eksempel/0.5/gradienter.png)
+| Automatisk profil | Punkter i 0.5 → 0.7 | Færre punkter | SVG i 0.5 → 0.7 | Færre byte |
+| --- | ---: | ---: | ---: | ---: |
+| [Havn](eksempel/0.7/udgivelse/havn.svg) | 483.587 → **429.394** | 11,2 % | 5,47 → **4,93 MB** | 10,0 % |
+| [Kaffe](eksempel/0.7/udgivelse/kaffe.svg) | 81.746 → **72.332** | 11,5 % | 849 → **764 kB** | 10,0 % |
+| [Bånd](eksempel/0.7/udgivelse/baand.svg) | 2.201 → **1.442** | 34,5 % | 105,6 → **64,7 kB** | 38,7 % |
 
-| Bånd | [Kontur 0.4](eksempel/0.4/baand.svg) | [Kontur 0.5](eksempel/0.5/baand.svg) | [0.5 · Kompakt](eksempel/0.5/baand-kompakt.svg) |
-| --- | ---: | ---: | ---: |
-| Filstørrelse | 338,7 kB | **105,6 kB** | 56,8 kB |
-| Knudepunkter | 30.220 | **2.201** | 1.150 |
-| Gradienter | 272 | **175** | 114 |
-| Farvestop | 550 | 1.427 | 692 |
-| Farvefejl på hvid ↓ | 1,895 | **1,260** | 1,393 |
+[Lunde](eksempel/0.7/udgivelse/lunde.svg) og [Cykel](eksempel/0.7/udgivelse/cykel.svg) giver præcis samme filer som i 0.5. De tre andre motiver har en lille stigning i farvefejl. Alle fem er målt på hvid og sort i Chromium, Firefox og WebKit. Tallene i tabellen er fra Chromium og viser ukomprimeret SVG.
 
-På dette motiv er standardfilen **69 % mindre** og har **93 % færre punkter**. Den bruger flere farvestop og kræver et tegneprogram med understøttelse af SVG-masker. Prøv selv med [den originale PNG](tests/billeder/baand.png).
+[Se resultater, tidsforbrug og grænser](eksempel/0.7/udgivelse/README.md) · [Åbn alle fem før og efter](eksempel/0.7/udgivelse/oversigt.png) · [Find originalerne](tests/billeder.json)
 
 ## Hvilken profil passer til billedet?
 
-| [Lunde](eksempel/0.5/lunde.svg) | [Havn](eksempel/0.5/havn.svg) | [Cykel](eksempel/0.5/cykel.svg) |
+| [Lunde](eksempel/0.7/udgivelse/lunde.svg) | [Havn](eksempel/0.7/udgivelse/havn.svg) | [Cykel](eksempel/0.7/udgivelse/cykel.svg) |
 | :---: | :---: | :---: |
 | <img src="eksempel/lunde.png" width="252" alt="Lunde med rene turkise og mørkeblå flader"> | <img src="eksempel/havn/havn.png" width="252" alt="Fiskekutter og farverige huse i en havn om natten"> | <img src="tests/billeder/cykel.png" width="252" alt="Cykel med håndtegnet skrift og tynde eger"> |
-| Logo · 216 punkter | Flest detaljer · 483.587 punkter | Logo · 3.106 punkter |
+| Logo · 216 punkter | Flest detaljer · 429.394 punkter | Logo · 3.106 punkter |
 
 - **Logo** passer til enkle farveflader, skrift og stregtegninger.
-- **Kompakt** holder filen lille. På havnen sænker den filstørrelsen fra 5,47 til [1,88 MB](eksempel/0.5/havn-kompakt.svg) og fjerner nogle af de fineste detaljer.
+- **Kompakt** er god til små filer med mange farver. På Havnen går filen fra 4,93 til [1,80 MB](eksempel/0.7/udgivelse/havn-kompakt.svg). Nogle af de fineste detaljer forsvinder.
 - **Illustration** er til farverig grafik med mange små konturer.
 - **Flest detaljer** bevarer fine farveforskelle. Prøv den til komplekse tegninger og bløde overgange.
 
-[Se alle fem originaler og eksporter](eksempel/0.5/oversigt.png) · [Læs om farver, konturer og gennemsigtighed](VEJLEDNING.md)
+På detaljerede, dækkende billeder kan du slå **Ekstra forenkling** til. Det giver [Havnen på 4,72 MB](eksempel/0.7/havn.svg). Kig efter tynde linjer og små reflekser, inden du gemmer. Til gennemsigtig grafik skal dit tegneprogram kunne læse SVG-masker. Tjek resultatet i den størrelse, du vil bruge. Der kan komme flere små farvespring ved nedskalering.
+
+Fotos og malerier får tydelige farvefelter, og filerne kan blive store. [Læs mere om farver, konturer og gennemsigtighed](VEJLEDNING.md).
 
 ## Inde i Kontur
 
@@ -98,7 +66,7 @@ På dette motiv er standardfilen **69 % mindre** og har **93 % færre punkter**.
 
 1. [Farveanalysen](lib.blood) vælger en palet og skelner kantudglatning fra selvstændige farvefelter.
 2. [Nabofelterne](paint_merge.blood) vurderes samlet, før [konturerne](rings.blood) følger grænserne omkring hver flade og dens huller.
-3. [Kurvetilpasningen](curves.blood) finder hjørner, tilpasser kurver og foreslår kortere måder at tegne dem på.
+3. [Kurvetilpasningen](curves.blood) finder hjørner og tilpasser kurver. Når mange små skift i lysstyrke ligger tæt, får kurverne mindre plads til at afvige fra kanten.
 4. [Farveprofilerne](profiles.blood) og [gennemsigtigheden](opacity.blood) beskriver bløde skift i farve og lys.
 5. [Den lokale kontrol](simplify.blood) måler forskellen mellem prøvetegningen og originalen, før en forenkling accepteres.
 
@@ -106,7 +74,7 @@ På dette motiv er standardfilen **69 % mindre** og har **93 % færre punkter**.
 
 ## Byg og test
 
-For at bruge Kontur skal du blot [hente programmet](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/Kontur.zip). For at bygge fra kildekoden skal du have Blood 0.0.25, Node.js og en WebAssembly-linker. [Byggevejledningen](VEJLEDNING.md#byg-og-test) beskriver alternativer til standardstierne. Kør fra projektmappen på denne gren.
+For at bruge Kontur skal du blot [hente programmet](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip). For at bygge fra kildekoden skal du have Blood 0.0.25, Node.js og en WebAssembly-linker. [Byggevejledningen](VEJLEDNING.md#byg-og-test) beskriver alternativer til standardstierne. Kør fra projektmappen.
 
 ```sh
 npm ci
@@ -116,4 +84,4 @@ npm test
 
 Hver bygning af traceren kører alle fem faste billeder gennem den færdige app. Testen tegner de gemte SVG-filer på lys og mørk baggrund og sammenligner dem med originalerne. Rapporten ligger i `build/maalinger/standard/README.md`.
 
-[Metode og tal](tests/README.md) · [Forsøg i 0.7](eksempel/0.7/forloeb.md) · [Uafhængig slutprøve](eksempel/0.7/slutproeve.md) · [VTracer og ImageTracerJS](tests/sammenligning-0.6.md) · [Billedkilder](tests/README.md#billedkilder)
+[Udgivelsestest mod 0.5](eksempel/0.7/udgivelse/README.md) · [Testmetode](tests/README.md) · [Forsøg i 0.7](eksempel/0.7/forloeb.md) · [Tidligere slutprøve](eksempel/0.7/slutproeve.md) · [VTracer og ImageTracerJS](tests/sammenligning-0.6.md) · [Billedkilder](tests/README.md#billedkilder)

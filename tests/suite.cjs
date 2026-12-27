@@ -15,16 +15,20 @@ const report=require('./report.cjs');
 process.chdir(path.join(__dirname,'..'));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const trial=process.argv.slice(2);
-const prior=holdout && trial[1]==='0.6';
-const app=prior?'build/07/base/Kontur.html':'Kontur.html', appHash=hash(fs.readFileSync(app));
 const [setting,amount]=trial;
+const releases={'0.5':'build/release07/05/Kontur.html','0.6':'build/07/base/Kontur.html'};
+const prior=(holdout || setting==='reference') && Object.hasOwn(releases,amount);
+const app=prior?releases[amount]:'Kontur.html', appHash=hash(fs.readFileSync(app));
+const extra=setting==='ekstra' && trial.length===1;
+const manual=(setting==='smooth' || setting==='noise') && trial.length===2 &&
+    /^(?:[1-9][0-9]?|100)$/.test(amount);
 const classic=setting==='uden' && trial.length===1;
 const compact=setting==='kompakt' && trial.length===1;
-if(holdout && trial.length!==(prior?2:1))throw Error('Run node tests/suite.cjs slutproeve [0.6]');
-if(trial.length && !classic && !compact && !holdout && (trial.length!==2 || !['smooth','noise'].includes(setting) ||
-    !/^(?:[1-9][0-9]?|100)$/.test(amount))){
-  throw Error('Run node tests/suite.cjs [uden | kompakt | slutproeve [0.6] | smooth|noise <positive increment>]');
+if(holdout && trial.length!==(prior?2:1))throw Error('Run node tests/suite.cjs slutproeve [0.5|0.6]');
+if(trial.length && ![classic,compact,extra,holdout,manual,prior && trial.length===2].some(Boolean)){
+  throw Error('Run node tests/suite.cjs [uden | kompakt | ekstra | reference 0.5|0.6 | slutproeve [0.5|0.6] | smooth|noise <positive increment>]');
 }
+if(prior && amount==='0.5')assert.equal(appHash,require('./reference-0.5.json').appHash,'Expected the locked 0.5 application');
 const label=trial.length?trial.join('-'):'standard';
 const dir=path.join('build','maalinger',label);
 fs.mkdirSync(dir,{recursive:true});
@@ -62,18 +66,22 @@ async function measure(browser,item){
       await page.selectOption('#profile','compact');
       await wait();
     }
+    if(extra && await page.isVisible('#extraSimplify')){
+      await page.check('#extraSimplify');
+      await wait();
+    }
     const profile=await page.inputValue('#profile');
     // The historical tests change exactly one setting relative to 0.2.
-    if(setting && !holdout && !compact && await page.isVisible('#simplify')){
+    if((classic || manual) && await page.isVisible('#simplify')){
       t=performance.now();
       await page.uncheck('#simplify');
       await wait();
     }
-    if(setting && !holdout && !compact && await page.isVisible('#transparency')){
+    if((classic || manual) && await page.isVisible('#transparency')){
       await page.uncheck('#transparency');
       await wait();
     }
-    if(setting && !holdout && !classic && !compact){
+    if(manual){
       t=performance.now();
       await page.evaluate(({setting,amount})=>{
         const el=document.getElementById(setting);
@@ -133,7 +141,7 @@ async function measure(browser,item){
 
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,headless:true});
-  const run={date:new Date().toISOString(),appHash,chromium:browser.version(),label,images:{}};
+  const run={date:new Date().toISOString(),appHash,precise:true,chromium:browser.version(),label,images:{}};
   try{
     for(const item of cases){
       const {id,name,sha256}=item;

@@ -4,8 +4,13 @@ const path=require('node:path');
 const fmt=(x,digits=0)=>x.toLocaleString('da-DK',{minimumFractionDigits:digits,maximumFractionDigits:digits});
 const diff=(a,b,digits=0)=>a===b?'–':(a>b?'+':'')+fmt(a-b,digits);
 const names={detail:'Flest detaljer',balanced:'Illustration',logo:'Logo',compact:'Kompakt'};
-const label=trial=>trial==='kompakt'?'Kompakt':trial==='uden'?'Uden lokal forenkling':trial==='naerfarve'?'Forsøg med nærliggende farver':trial==='standard'?'Automatisk profil':trial.startsWith('smooth-')?
-  'Ekstra udglatning på '+trial.slice(7)+' procentpoint':'Støjgrænsen øget med '+trial.slice(6)+' px²';
+function label(trial){
+  const names={ekstra:'Ekstra forenkling',kompakt:'Kompakt',uden:'Uden lokal forenkling',
+    naerfarve:'Forsøg med nærliggende farver',standard:'Automatisk profil'};
+  if(trial.startsWith('reference-'))return 'Reference '+trial.slice(10);
+  if(trial.startsWith('smooth-'))return 'Ekstra udglatning på '+trial.slice(7)+' procentpoint';
+  return names[trial]||'Støjgrænsen øget med '+trial.slice(6)+' px²';
+}
 
 function verdict(current,base){
   // Quality and editing cost are independent. Never trade away an image
@@ -25,13 +30,20 @@ function comparison(cases,run,reference,title){
   const out=['## '+title,'','| Motiv | Vurdering | Δ fejl på hvid | Δ struktur på hvid | Δ fejl på sort | Δ struktur på sort | Δ alfa | Δ punkter | Δ former | Δ byte |',
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'];
   for(const {id,name} of cases){
-    const v=run.images[id],r=reference.images[id];
+    const v={...run.images[id]},r=reference.images[id];
     if(v.error||!r||r.error||v.sha256!==r.sha256){
       out.push('| '+name+' | Kan ikke sammenlignes |');continue;
     }
+    // Historical runs kept fewer decimals. Round only for matching those
+    // reports. The quality gate always uses the unrounded JSON values.
+    if(!reference.precise){
+      for(const [key,digits] of Object.entries({mae:3,maeBlack:3,rmse:3,large:3,ssim8:5,ssimBlack:5,alpha:4,smoothMae:4})){
+        if(Number.isFinite(v[key]))v[key]=+v[key].toFixed(digits);
+      }
+    }
     const result=verdict(v,r);
     const values=[name,result,diff(v.mae,r.mae,3),diff(v.ssim8,r.ssim8,5),
-      diff(v.maeBlack,r.maeBlack,3),diff(v.ssimBlack,r.ssimBlack,5),diff(v.alpha,r.alpha,4),
+      diff(v.maeBlack,r.maeBlack,3),diff(v.ssimBlack,r.ssimBlack,5),diff(v.alpha,r.alpha,6),
       diff(v.nodes,r.nodes),diff(v.shapes,r.shapes),diff(v.bytes,r.bytes)];
     out.push('| '+values.join(' | ')+' |');
     if(result!=='Uændret')console.log(title,name,result,'ΔMAE',values[2],'Δpunkter',values[7],'Δbyte',values[9]);
@@ -47,7 +59,7 @@ module.exports=function report(dir,cases,run,reference){
   const md=['# Kontur · '+label(run.label),'',
     'Målt '+new Date(run.date).toLocaleString('da-DK',{timeZone:'Europe/Copenhagen'})+
       ' i Chromium '+run.chromium+'. '+passed.length+' af '+cases.length+' billeder blev eksporteret og tegnet igen.','',
-    '[Testmetode](../../../tests/README.md) · [Måledata](resultat.json) · [Fast reference](../../../tests/reference-0.2.json)','',
+    '[Testmetode](../../../tests/README.md) · [Måledata](resultat.json) · [Reference 0.5](../../../tests/reference-0.5.json)','',
     ...(passed.length===cases.length?['![Originaler og eksport. En lys og mørk baggrund viser gennemsigtighed.](oversigt.png)','']:[]),
     '| Motiv | Valgt profil | Farvefejl ↓ | Struktur ↑ | Store fejl ↓ | Knudepunkter | Former | Byte | Tid, ms |',
     '| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'];
@@ -78,7 +90,7 @@ module.exports=function report(dir,cases,run,reference){
   md.push(...comparison(cases,run,v03,'Ændring siden 0.3'));
   const ref04=path.join(__dirname,'reference-0.4.json');
   if(fs.existsSync(ref04))md.push(...comparison(cases,run,JSON.parse(fs.readFileSync(ref04,'utf8')),'Ændring siden 0.4'));
-  const ref05=require('../eksempel/0.5/resultat.json');
+  const ref05=require('./reference-0.5.json');
   md.push(...comparison(cases,run,ref05,'Ændring siden 0.5'));
   const ref06=require('../eksempel/0.6/resultat.json');
   md.push(...comparison(cases,run,ref06,'Ændring siden 0.6'));
