@@ -8,11 +8,11 @@ const path=require('node:path');
 process.chdir(path.join(__dirname,'..'));
 const dir=process.argv[2]||'eksempel/0.5';
 const file=n=>pathToFileURL(n).href;
-const source=[{name:'Original PNG',src:file('tests/billeder/baand.png'),legend:'1.254 × 1.254 px'}];
+const source=[{name:'Original PNG',src:file('tests/billeder/baand.png'),legend:'1,254 × 1,254 px'}];
 for(const [folder,version] of [['eksempel/0.4','Kontur 0.4'],[dir,'Kontur 0.5']]){
   const m=JSON.parse(fs.readFileSync(folder+'/resultat.json')).images.baand;
-  const da=n=>n.toLocaleString('da-DK',{maximumFractionDigits:1});
-  source.push({name:version,src:file(folder+'/baand.svg'),legend:da(m.nodes)+' punkter · '+da(m.bytes/1000)+' kB'});
+  const format=n=>n.toLocaleString('en-US',{maximumFractionDigits:1});
+  source.push({name:version,src:file(folder+'/baand.svg'),legend:format(m.nodes)+' nodes · '+format(m.bytes/1000)+' kB'});
 }
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined});
@@ -20,7 +20,7 @@ for(const [folder,version] of [['eksempel/0.4','Kontur 0.4'],[dir,'Kontur 0.5']]
     const page=await browser.newPage({viewport:{width:1296,height:820}});
     await page.context().setOffline(true);
     await page.goto(file('README.md'));
-    await page.setContent(`<!doctype html><meta charset="utf-8"><style>
+    await page.setContent(`<!doctype html><html lang="en"><meta charset="utf-8"><style>
     body{margin:0;padding:24px 30px;background:#f4f4f9;color:#161729;font:16px/1.35 Inter,system-ui,sans-serif}
     main,section{display:grid;grid-template-columns:repeat(3,400px);gap:18px}
     header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
@@ -32,7 +32,7 @@ for(const [folder,version] of [['eksempel/0.4','Kontur 0.4'],[dir,'Kontur 0.5']]
     section div{height:238px}
     section img{width:1254px;height:1254px;margin:-383px 0 0 -467px;background:#000}
     p{margin:22px 0 12px;color:#434559}
-    </style><main></main><p>Samme udsnit på sort baggrund. Følg farven hen over folden og kanten af det blå bånd.</p><section></section>`);
+    </style><main></main><p>The same crop on black. Follow the color across the fold and along the edge of the blue ribbon.</p><section></section>`);
     await page.evaluate(async rows=>{
       for(const row of rows){
         const art=document.createElement('article');

@@ -19,13 +19,13 @@
   },
   {
     "id": "stjerne",
-    "name": "Stjerne",
+    "name": "Star",
     "input": "/usr/share/plymouth/themes/solar/star.png",
     "sha256": "b59ecf7ab5b9b0d3772021c85b55ef2c9e34104c2f177fd1405dfd66898d83e3"
   },
   {
     "id": "lys",
-    "name": "Lyspære",
+    "name": "Light Bulb",
     "input": "/usr/share/backgrounds/Rainbow_lightbulb_by_Daniel_Micallef.png",
     "sha256": "7b91121d959fa571540117cba08f03a97dc658332bcb0db072ae6fe24e5dc071"
   }

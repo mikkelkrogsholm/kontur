@@ -8,7 +8,7 @@ const {pathToFileURL}=require('node:url');
     const page=await browser.newPage({viewport:{width:1392,height:856}});
     await page.context().setOffline(true);
     await page.goto(pathToFileURL('README.md').href);
-    await page.setContent('<!doctype html><meta charset=utf-8><title>Kontur</title><body>');
+    await page.setContent('<!doctype html><html lang=en><meta charset=utf-8><title>Kontur</title><body>');
     await page.evaluate(async()=>{
       document.body.removeAttribute('style');
       document.body.replaceChildren();
@@ -25,7 +25,7 @@ const {pathToFileURL}=require('node:url');
       `;
       document.head.append(style);
       const files=['havn.png','kontur-01.svg','havn.svg'];
-      for(const [title,subtitle] of [['Original','PNG fra ImageGen'],['Kontur 0.1','12 farver'],['Kontur 0.2','Flest detaljer']]){
+      for(const [title,subtitle] of [['Original','PNG from ImageGen'],['Kontur 0.1','12 colors'],['Kontur 0.2','Most detail']]){
         const heading=document.createElement('header');
         heading.innerHTML='<strong>'+title+'</strong><span>'+subtitle+'</span>';
         document.body.append(heading);

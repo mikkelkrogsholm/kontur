@@ -8,14 +8,17 @@ const {createHash}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright-core');
 const load=require('./metrics.cjs');
-const holdout=process.argv[2]==='slutproeve';
-const cases=require(holdout?'./slutproeve-0.7.json':'./billeder.json');
 const report=require('./report.cjs');
 
 process.chdir(path.join(__dirname,'..'));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const trial=process.argv.slice(2);
-const [setting,amount]=trial;
+const [option,amount]=trial;
+// Both spellings share the existing report directories and run labels.
+const aliases={compact:'kompakt',classic:'uden',extra:'ekstra',holdout:'slutproeve'};
+const setting=Object.hasOwn(aliases,option)?aliases[option]:option;
+const holdout=setting==='slutproeve';
+const cases=require(holdout?'./slutproeve-0.7.json':'./billeder.json');
 const releases={'0.5':'build/release07/05/Kontur.html','0.6':'build/07/base/Kontur.html'};
 const prior=(holdout || setting==='reference') && Object.hasOwn(releases,amount);
 const app=prior?releases[amount]:'Kontur.html', appHash=hash(fs.readFileSync(app));
@@ -24,12 +27,12 @@ const manual=(setting==='smooth' || setting==='noise') && trial.length===2 &&
     /^(?:[1-9][0-9]?|100)$/.test(amount);
 const classic=setting==='uden' && trial.length===1;
 const compact=setting==='kompakt' && trial.length===1;
-if(holdout && trial.length!==(prior?2:1))throw Error('Run node tests/suite.cjs slutproeve [0.5|0.6]');
+if(holdout && trial.length!==(prior?2:1))throw Error('Run node tests/suite.cjs holdout [0.5|0.6]');
 if(trial.length && ![classic,compact,extra,holdout,manual,prior && trial.length===2].some(Boolean)){
-  throw Error('Run node tests/suite.cjs [uden | kompakt | ekstra | reference 0.5|0.6 | slutproeve [0.5|0.6] | smooth|noise <positive increment>]');
+  throw Error('Run node tests/suite.cjs [classic | compact | extra | reference 0.5|0.6 | holdout [0.5|0.6] | smooth|noise <positive increment>]');
 }
 if(prior && amount==='0.5')assert.equal(appHash,require('./reference-0.5.json').appHash,'Expected the locked 0.5 application');
-const label=trial.length?trial.join('-'):'standard';
+const label=trial.length?[setting,...trial.slice(1)].join('-'):'standard';
 const dir=path.join('build','maalinger',label);
 fs.mkdirSync(dir,{recursive:true});
 const reference=holdout ? {images:Object.fromEntries(cases.map(item=>[item.id,item]))}:require('./reference-0.2.json');
@@ -149,7 +152,7 @@ async function measure(browser,item){
       try{
         const result=await measure(browser,item);
         run.images[id]={sha256,...result};
-        console.log(name,result.profile,'MAE',result.mae,'SSIM8',result.ssim8,'alpha',result.alpha,
+        console.log(name,report.profileName(result.profile),'MAE',result.mae,'SSIM8',result.ssim8,'alpha',result.alpha,
           'nodes',result.nodes,'shapes',result.shapes,'bytes',result.bytes,'ms',result.ms);
       }catch(err){
         run.images[id]={sha256,error:err.message};

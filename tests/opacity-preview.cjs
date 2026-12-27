@@ -7,21 +7,21 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const url=file=>'data:image/'+(file.endsWith('.svg')?'svg+xml':'png')+';base64,'+fs.readFileSync(file).toString('base64');
 process.chdir(path.join(__dirname,'..'));
-const cols=[{name:'Original PNG',src:url('tests/billeder/baand.png'),note:'Bånd på sort baggrund'}];
+const cols=[{name:'Original PNG',src:url('tests/billeder/baand.png'),note:'Ribbon on black'}];
 for(const version of ['0.3','0.4']){
   const dir='eksempel/'+version;
   const stats=require('../'+dir+'/resultat.json').images.baand;
   const file=dir+'/baand.svg';
   assert.equal(fs.statSync(file).size,stats.bytes);
-  const da=n=>n.toLocaleString('da-DK',{maximumFractionDigits:4});
-  cols.push({name:'Kontur '+version,src:url(file),note:da(stats.nodes)+' punkter  ·  '+da(stats.bytes)+' byte',alpha:da(stats.alpha)});
+  const format=n=>n.toLocaleString('en-US',{maximumFractionDigits:4});
+  cols.push({name:'Kontur '+version,src:url(file),note:format(stats.nodes)+' nodes  ·  '+format(stats.bytes)+' bytes',alpha:format(stats.alpha)});
 }
 (async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined});
   try{
     const page=await browser.newPage({viewport:{width:1296,height:900}});
     await page.context().setOffline(true);
-    await page.setContent(`<!doctype html><meta charset="utf-8"><style>
+    await page.setContent(`<!doctype html><html lang="en"><meta charset="utf-8"><style>
     body{margin:0;padding:24px 30px;background:#f4f4f9;color:#161729;font:16px/1.35 Inter,system-ui,sans-serif}
     main,section{display:grid;grid-template-columns:repeat(3,400px);gap:18px}
     header{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}
@@ -32,7 +32,7 @@ for(const version of ['0.3','0.4']){
     section{margin-top:24px}
     footer{margin-top:14px;font-size:15px;color:#434559}
     </style><main></main><section></section>
-    <footer>Øverst ses filerne på sort. Nederst viser gråtoner alfakanalen forstærket 8 gange. Sort er helt gennemsigtigt. Hvid er alfa 32 eller højere af 255.</footer>`);
+    <footer>Top row shows the files on black. Bottom row shows alpha in grayscale at 8× strength. Black is fully transparent. White is alpha 32 or higher out of 255.</footer>`);
     await page.evaluate(async cols=>{
       for(const col of cols){
         const cell=(target,title,stat)=>{
@@ -58,7 +58,7 @@ for(const version of ['0.3','0.4']){
           data.data[i+3]=255;
         }
         ctx.putImageData(data,0,0);
-        cell('section',col.alpha?'Alfa · '+col.name:'Alfa · original',col.alpha?'Alfafejl '+col.alpha:'Reference').append(c);
+        cell('section',col.alpha?'Alpha · '+col.name:'Alpha · original',col.alpha?'Alpha error '+col.alpha:'Reference').append(c);
       }
     },cols);
     await page.screenshot({path:'eksempel/0.4/baand-sammenligning.png',fullPage:true});

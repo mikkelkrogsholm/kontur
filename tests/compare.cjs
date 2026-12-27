@@ -18,7 +18,7 @@ const tools=['vt','vt-max','it-default','it-192'];
 const reuse=process.argv.includes('--reuse');
 const previous=reuse && read(path.join(folder,'resultat.json'));
 const rows={};
-for(const {input,id,sha256} of cases) {
+for(const {input,id,name:fixtureName,sha256} of cases) {
   const out=path.join(folder,id);
   fs.mkdirSync(out,{recursive:true});
   assert.equal(sha256,hash(input));
@@ -55,7 +55,7 @@ for(const {input,id,sha256} of cases) {
       assert.equal(fs.statSync(path.join(out,name+'.svg')).size,result.bytes);
     }
   } catch(err) {
-    console.error(id,err.message);
+    console.error(fixtureName,err.message);
     process.exitCode=1;
   }
 }

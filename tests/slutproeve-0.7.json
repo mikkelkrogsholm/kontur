@@ -7,7 +7,7 @@
   },
   {
     "id": "foto",
-    "name": "Fotoeffekter",
+    "name": "Photo Effects",
     "input": "/usr/share/help/C/cheese/figures/effects.png",
     "sha256": "46d30b8dd8744ee84007b4e847a5f4598858a254a286c2592fcad5dcd486cddb"
   },
@@ -19,13 +19,13 @@
   },
   {
     "id": "korder",
-    "name": "Kordediagram",
+    "name": "Chord Diagram",
     "input": "/usr/share/doc/bpfcc-tools/examples/networking/tunnel_monitor/chord.png",
     "sha256": "e27661acc3a7ad610aabeeb89af376d8837f86cb1122c78939630336a6c41a4c"
   },
   {
     "id": "skrift",
-    "name": "Skriftprøve",
+    "name": "Type Specimen",
     "input": "/usr/share/doc/fonts-sil-abyssinica/documentation/assets/images/AbyssinicaTypeSamplev2.png",
     "sha256": "d84932ddb04e7d7c93e00452bcc365316783c6555b955d90dc49f16e510f878c"
   }
