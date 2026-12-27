@@ -1,0 +1,334 @@
+namespace kontur
+
+@derive(Copy)
+priv struct PaintPatch {
+    first: u32 = 0
+    end: u32 = 0
+}
+
+@derive(Copy)
+priv struct PaintEdge {
+    patch: u32 = 0
+    length: u32 = 0
+    contrast: u64 = 0
+    peak: u32 = 0
+}
+
+@derive(Copy)
+priv struct PaintFit {
+    cost: f64 = 1000000000.0
+    ramp: bool = false
+    lo: u32 = 0
+    hi: u32 = 0
+    a: Pt = Pt {}
+    b: Pt = Pt {}
+}
+
+priv fn paint_neighbor(p: u64, w: u64, n: u64, side: u64) -> u64 {
+    match side {
+        0 => if p%w == 0 { n } else { p-1 },
+        1 => if p%w == w-1 { n } else { p+1 },
+        2 => if p < w { n } else { p-w },
+        _ => if p+w >= n { n } else { p+w }
+    }
+}
+
+priv fn paint_area(patch: PaintPatch) -> u32 { patch.end-patch.first }
+
+priv fn paint_position(p: u64, w: u64) -> Pt {
+    Pt { x: (p%w).to_f64()+0.5, y: (p/w).to_f64()+0.5 }
+}
+
+priv fn paint_color(c: [f64; 3]) -> u32 {
+    let packed: u32 = 0
+    for k in 0..3 {
+        packed = (packed << 8) | std.num.clamp(c[k]+0.5,0.0,255.0).to_u32()
+    }
+    packed
+}
+
+// Model the colour an individually refined flat patch could use. Test a
+// shared constant and, on longer edges, a single SVG gradient through
+// both patches. The gradient direction follows the strongest channel's
+// regression. Evaluate rounded stops and endpoints against the source.
+priv fn fit_paint(src: [u8], w: u64, pixels: [u32], a: PaintPatch,
+                 b: PaintPatch, gradient: bool, allowance: f64) -> PaintFit {
+    let patches = [a,b]
+    let centre = Pt {}
+    let means: [[f64; 3]; 2] = [[0.0; 3]; 2]
+    let mean: [f64; 3] = [0.0; 3]
+    let n = (paint_area(a)+paint_area(b)).to_f64()
+    for i in 0..2 {
+        let patch = patches[i]
+        for j in patch.first.to_u64()..patch.end.to_u64() {
+            let p = pixels[j].to_u64()
+            if gradient { centre = plus(centre,paint_position(p,w)) }
+            for k in 0..3 { means[i][k] += src[4*p+k].to_f64() }
+        }
+        for k in 0..3 {
+            mean[k] += means[i][k]/n
+            means[i][k] /= paint_area(patch).to_f64()
+        }
+    }
+    let solid = paint_color(mean)
+    let separate = [paint_color(means[0]),paint_color(means[1])]
+    let flat = PaintFit { lo: solid, hi: solid }
+    flat.cost = paint_cost(src,w,pixels,patches,separate,flat,allowance)
+    if flat.cost < 1000000000.0 || !gradient { return flat }
+
+    centre = scale(centre,1.0/n)
+    let xx = 0.0
+    let yy = 0.0
+    let xy = 0.0
+    let cx: [f64; 3] = [0.0; 3]
+    let cy: [f64; 3] = [0.0; 3]
+    for patch in patches {
+        for j in patch.first.to_u64()..patch.end.to_u64() {
+            let p = pixels[j].to_u64()
+            let offset = sub(paint_position(p,w),centre)
+            xx += offset.x*offset.x
+            yy += offset.y*offset.y
+            xy += offset.x*offset.y
+            for k in 0..3 {
+                let v = src[4*p+k].to_f64()-mean[k]
+                cx[k] += v*offset.x
+                cy[k] += v*offset.y
+            }
+        }
+    }
+    let det = xx*yy-xy*xy
+    if det < 1.0 { return flat }
+    let axis = Pt {}
+    let explained = 0.0
+    for k in 0..3 {
+        let v = Pt { x: (yy*cx[k]-xy*cy[k])/det, y: (xx*cy[k]-xy*cx[k])/det }
+        let gain = cx[k]*v.x+cy[k]*v.y
+        if gain > explained { axis = unit(v); explained = gain }
+    }
+    if explained < 4.0*n { return flat }
+    let spread = axis.x*axis.x*xx+2.0*axis.x*axis.y*xy+axis.y*axis.y*yy
+    if spread < 1.0 { return flat }
+    let low = 0.0
+    let high = 0.0
+    for patch in patches {
+        for j in patch.first.to_u64()..patch.end.to_u64() {
+            let along = dot(sub(paint_position(pixels[j].to_u64(),w),centre),axis)
+            low = std.num.min(along,low)
+            high = std.num.max(along,high)
+        }
+    }
+    let lo: [f64; 3] = [0.0; 3]
+    let hi: [f64; 3] = [0.0; 3]
+    for k in 0..3 {
+        let rate = (axis.x*cx[k]+axis.y*cy[k])/spread
+        lo[k] = mean[k]+rate*low
+        hi[k] = mean[k]+rate*high
+    }
+    let first = plus(centre,scale(axis,low))
+    let last = plus(centre,scale(axis,high))
+    let fit = PaintFit { ramp: true, lo: paint_color(lo), hi: paint_color(hi),
+        a: Pt { x: std.f64.floor(10.0*first.x+0.5)/10.0, y: std.f64.floor(10.0*first.y+0.5)/10.0 },
+        b: Pt { x: std.f64.floor(10.0*last.x+0.5)/10.0, y: std.f64.floor(10.0*last.y+0.5)/10.0 } }
+    fit.cost = paint_cost(src,w,pixels,patches,separate,fit,allowance)
+    fit
+}
+
+priv fn paint_cost(src: [u8], w: u64, pixels: [u32], patches: [PaintPatch],
+                   separate: [u32], fit: PaintFit, allowance: f64) -> f64 {
+    let axis = sub(fit.b,fit.a)
+    let length = dot(axis,axis)
+    let cost = 0.0
+    for i in 0..2 {
+        let patch = patches[i]
+        let extra = 0.0
+        for j in patch.first.to_u64()..patch.end.to_u64() {
+            let p = pixels[j].to_u64()
+            let t = if fit.ramp { std.num.clamp(dot(sub(paint_position(p,w),fit.a),axis)/length,0.0,1.0) } else { 0.0 }
+            for k in 0..3 {
+                let shift = (16-8*k).to_u32()
+                let source = src[4*p+k].to_f64()
+                let lo = channel(fit.lo,shift)
+                let hi = channel(fit.hi,shift)
+                let delta = source-(lo+t*(hi-lo))
+                let prior = source-channel(separate[i],shift)
+                let added = std.num.max(delta,-delta)-std.num.max(prior,-prior)
+                if added > 3.0*allowance+2.0 { return 1000000000.0 }
+                extra += added
+            }
+        }
+        if extra > 3.0*allowance*paint_area(patch).to_f64() { return 1000000000.0 }
+        cost += std.num.max(0.0,extra)
+    }
+    cost
+}
+
+// Use original four-connected components for the model comparison. Only
+// disjoint pairs can merge in this pass. A component may use the lower
+// ink of its pair when doing so won't touch a third patch of that ink.
+@export("kt_merge_paint")
+pub fn merge_paint(src: [u8], width: u32, mut ids: [u8], count: u32,
+                   strength: u32, edge_limit: u32, mut out: [f64]) -> u32 {
+    let w = width.to_u64()
+    let n = ids.len()
+    if w < 3 || n < 3*w || n%w != 0 || n > 4194304 || src.len() != 4*n ||
+        count < 2 || count > 192 || strength == 0 || edge_limit == 0 { return 0 }
+    for p in 0..n {
+        if ids[p] == 0 || ids[p].to_u32() > count || src[4*p+3] != 255 { return 0 }
+    }
+    let regions = Vec.filled<u32>(n,0)
+    let pixels = Vec.filled<u32>(n,0)
+    let patches: Vec<PaintPatch> = [PaintPatch {}]
+    let tail: u64 = 0
+    for p in 0..n {
+        if regions[p] != 0 { continue }
+        let id = patches.len().to_u32()
+        let first = tail
+        let head = tail
+        let ink = ids[p]
+        pixels[tail] = p.to_u32()
+        regions[p] = id
+        tail += 1
+        while head < tail {
+            let u = pixels[head].to_u64()
+            head += 1
+            for side in 0..4 {
+                let v = paint_neighbor(u,w,n,side)
+                if v == n || ids[v] != ink || regions[v] != 0 { continue }
+                regions[v] = id
+                pixels[tail] = v.to_u32()
+                tail += 1
+            }
+        }
+        patches.push(PaintPatch { first: first.to_u32(), end: tail.to_u32() })
+    }
+    let slots = Vec.filled<u32>(patches.len(),0)
+    let consumed = Vec.filled<u8>(patches.len(),0)
+    let edge_max = std.num.min(edge_limit,64)
+    let allowance = (std.num.min(strength,25).to_f64()+10.0)/10.0
+    let budget = 3.0*n.to_f64()*std.num.min(strength,25).to_f64()/100.0
+    let pos: u64 = 0
+    for id in 1..patches.len() {
+        let a = patches[id]
+        let area = paint_area(a)
+        if consumed[id] != 0 || area < 10 || area > 384 { continue }
+        let edges: Vec<PaintEdge> = [PaintEdge {}]
+        for j in a.first.to_u64()..a.end.to_u64() {
+            let p = pixels[j].to_u64()
+            let c = rgb(src,4*p)
+            for side in 0..4 {
+                let v = paint_neighbor(p,w,n,side)
+                if v == n { continue }
+                let other = regions[v].to_u64()
+                if other == id || consumed[other] != 0 { continue }
+                let size = paint_area(patches[other])
+                if size < 10 || area+size > 768 { continue }
+                if slots[other] == 0 {
+                    slots[other] = edges.len().to_u32()
+                    edges.push(PaintEdge { patch: other.to_u32() })
+                }
+                let edge = slots[other].to_u64()
+                let d = gap(c,rgb(src,4*v))
+                edges[edge].length += 1
+                edges[edge].contrast += d.to_u64()
+                edges[edge].peak = std.num.max(edges[edge].peak,d)
+            }
+        }
+        let best = PaintFit {}
+        let score = 1000000000.0
+        let choice: u64 = 0
+        let anchor = pixels[a.first.to_u64()].to_u64()
+        for edge in edges[1..edges.len()] {
+            let other = edge.patch.to_u64()
+            slots[other] = 0
+            let limit = 7*edge_max*edge_max
+            if edge.length < 3 || edge.peak > 4*limit ||
+                edge.contrast > limit.to_u64()*edge.length.to_u64() { continue }
+            let b = patches[other]
+            let ink = ids[pixels[b.first.to_u64()].to_u64()]
+            let move_patch = if ids[anchor] > ink { a } else { b }
+            let target = std.num.min(ids[anchor],ink)
+            if !paint_touch(ids,regions,w,pixels,move_patch,id,other,target) { continue }
+            // A gradient needs a definition and two stops. Expect to save
+            // enough shared edge before even considering one.
+            let gradient = edge.length >= 16 && pos+9 <= out.len()
+            let fit = fit_paint(src,w,pixels,a,b,gradient,allowance)
+            if fit.cost >= 1000000000.0 || fit.cost > budget { continue }
+            let rank = (fit.cost+3.0)/edge.length.to_f64()
+            if rank < score { score = rank; best = fit; choice = other }
+        }
+        if choice == 0 { continue }
+        let b = patches[choice]
+        let ink = ids[pixels[b.first.to_u64()].to_u64()]
+        let move_patch = if ids[anchor] > ink { a } else { b }
+        let target = std.num.min(ids[anchor],ink)
+        for j in move_patch.first.to_u64()..move_patch.end.to_u64() { ids[pixels[j].to_u64()] = target }
+        consumed[id] = 1
+        consumed[choice] = 1
+        budget -= best.cost
+        if best.ramp {
+            out[pos] = anchor.to_f64()
+            out[pos+1] = (area+paint_area(b)).to_f64()
+            out[pos+2] = best.a.x
+            out[pos+3] = best.a.y
+            out[pos+4] = best.b.x
+            out[pos+5] = best.b.y
+            out[pos+6] = best.lo.to_f64()
+            out[pos+7] = best.hi.to_f64()
+            out[pos+8] = 0.0
+            pos += 9
+        }
+    }
+    pos.to_u32()
+}
+
+priv fn paint_touch(ids: [u8], regions: [u32], w: u64, pixels: [u32],
+                    patch: PaintPatch, a: u64, b: u64, ink: u8) -> bool {
+    for j in patch.first.to_u64()..patch.end.to_u64() {
+        let p = pixels[j].to_u64()
+        for side in 0..4 {
+            let v = paint_neighbor(p,w,ids.len(),side)
+            if v == ids.len() || ids[v] != ink { continue }
+            let other = regions[v].to_u64()
+            if other != a && other != b { return false }
+        }
+    }
+    true
+}
+
+test "paint merging combines two flat patches and preserves a sharp stroke" {
+    let w: u64 = 160
+    let n: u64 = w*20
+    let src = Vec.filled<u8>(4*n,255)
+    let ids = Vec.filled<u8>(n,0)
+    let out = Vec.filled<f64>(9,0.0)
+    for p in 0..n {
+        let x = p%w
+        let ink = if x < 6 { 1u8 } else if x < 12 { 2u8 } else if x == 12 { 3u8 } else { 4u8 }
+        let level = match ink { 1 => 40u8, 2 => 42u8, 3 => 10u8, _ => 40u8 }
+        ids[p] = ink
+        for k in 0..3 { src[4*p+k] = level }
+    }
+    src[3] = 254
+    assert merge_paint(src,w.to_u32(),mut ids,4,8,14,mut out) == 0 && ids[6] == 2
+    src[3] = 255
+    assert merge_paint(src,w.to_u32(),mut ids,4,0,14,mut out) == 0 && ids[6] == 2
+    assert merge_paint(src,w.to_u32(),mut ids,4,8,14,mut out) == 0
+    for y in 0..20 { assert ids[y*w+6] == 1 && ids[y*w+12] == 3 && ids[y*w+13] == 4 }
+}
+
+test "paint merging exports the fitted gradient on the merged patch" {
+    let w: u64 = 12
+    let n: u64 = w*20
+    let src = Vec.filled<u8>(4*n,255)
+    let ids = Vec.filled<u8>(n,0)
+    let out = Vec.filled<f64>(9,0.0)
+    for p in 0..n {
+        let x = p%w
+        ids[p] = if x < 6 { 1 } else { 2 }
+        for k in 0..3 { src[4*p+k] = (35+2*x).to_u8() }
+    }
+    assert merge_paint(src,w.to_u32(),mut ids,2,8,14,mut out) == 9
+    assert out[0] == 0.0 && out[1] == n.to_f64() && out[2] == 0.5 && out[4] == 11.5
+    assert out[6] == 2302755.0 && out[7] == 3750201.0 && out[8] == 0.0
+    for ink in ids { assert ink == 1 }
+}

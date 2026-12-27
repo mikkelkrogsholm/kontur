@@ -220,7 +220,13 @@ function trace(input,report=()=>{}) {
   }
   if(opaque && options.limit>128 && !options.remove)e.kt_regularize(src,4*n,w,map,n,inks,colors+1,480,5);
   if(optimize)e.kt_join(src,4*n,w,map,n,inks,colors+1,skip);
-  if(opaque && options.limit>128 && !options.remove)e.kt_edge_islands(src,4*n,w,map,n,colors,24);
+  let paintModels;
+  if(opaque && options.limit>128 && !options.remove){
+    e.kt_edge_islands(src,4*n,w,map,n,colors,24);
+    const capacity=9*Math.floor(n/20),ptr=alloc(8*Math.max(1,capacity));
+    const len=e.kt_merge_paint(src,4*n,w,map,n,colors,8,14,ptr,capacity);
+    if(len)paintModels={ptr,len};
+  }
   const size=e.kt_rings(map,n,w,colors,options.noise,skip,output,capacity,owners,shade?n:0)>>>0;
   if(size===4294967295) throw Error('For mange kanter. Vælg færre farver eller et kraftigere støjfilter.');
   if(!size) throw Error('Ingen synlige flader. Behold baggrunden, eller justér tærsklen.');
@@ -267,7 +273,7 @@ function trace(input,report=()=>{}) {
     report('Finjusterer nuancer…');
     if(plan)for(const g of result.groups)g.cache=g.paths.map(d=>new Path2D(d));
     result.compact=!!plan;
-    result.gradients=refineColors(e,alloc,w,h,src,owners,result.shapes,result.groups,!!plan);
+    result.gradients=refineColors(e,alloc,w,h,src,owners,result.shapes,result.groups,!!plan,paintModels);
     if(plan && result.gradients){
       report('Måler små detaljer…');
       simplify(e,alloc,w,h,src,owners,result,layers,plan);
@@ -633,7 +639,7 @@ function raster(e,alloc,w,h,groups,shades=0,buffer=0) {
   new Uint8Array(e.memory.buffer,rgba,4*n).set(ctx.getImageData(0,0,w,h).data);
   return rgba;
 }
-function refineColors(e,alloc,w,h,src,owners,shapes,groups,repeat) {
+function refineColors(e,alloc,w,h,src,owners,shapes,groups,repeat,paintModels) {
   const n=w*h,rgba=raster(e,alloc,w,h,groups),colors=alloc(4*(shapes+1));
   const table=new Uint32Array(e.memory.buffer,colors,shapes+1);
   for(const g of groups)table.fill(parseInt(g.color.slice(1),16),g.start,g.start+g.paths.length);
@@ -649,6 +655,17 @@ function refineColors(e,alloc,w,h,src,owners,shapes,groups,repeat) {
   const ramps=new Float64Array(e.memory.buffer,buffer,size);
   const gradients=new Map();
   for(let i=0;i<size;i+=8)gradients.set(ramps[i],Array.from(ramps.slice(i+1,i+8)));
+  if(paintModels){
+    // Anchor each pre-trace fit to its final shape. A peel can combine
+    // islands via underpaint. Only use the fit with the tested footprint.
+    const ids=new Uint32Array(e.memory.buffer,owners,n),counts=new Uint32Array(shapes+1);
+    for(const id of ids)counts[id]++;
+    const models=new Float64Array(e.memory.buffer,paintModels.ptr,paintModels.len);
+    for(let i=0;i<models.length;i+=9){
+      const id=ids[models[i]];
+      if(id && counts[id]===models[i+1])gradients.set(id,Array.from(models.slice(i+2,i+9)));
+    }
+  }
   const result=new Uint32Array(e.memory.buffer,colors,shapes+1);
   for(const g of groups)g.shades=g.paths.map((_,i)=>gradients.has(g.start+i)
     ?(g.start+i):'#'+result[g.start+i].toString(16).padStart(6,'0'));
