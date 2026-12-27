@@ -12,6 +12,14 @@ priv struct PaintEdge {
     length: u32 = 0
     contrast: u64 = 0
     peak: u32 = 0
+    light: i32 = 0
+}
+
+@derive(Copy)
+priv struct PaintProposal {
+    first: u32 = 0
+    second: u32 = 0
+    next: u32 = 0
 }
 
 @derive(Copy)
@@ -138,12 +146,15 @@ priv fn paint_cost(src: [u8], w: u64, pixels: [u32], patches: [PaintPatch],
     let axis = sub(fit.b,fit.a)
     let length = dot(axis,axis)
     let cost = 0.0
+    let small = paint_area(patches[0]) < 10 || paint_area(patches[1]) < 10
     for i in 0..2 {
         let patch = patches[i]
         let extra = 0.0
         for j in patch.first.to_u64()..patch.end.to_u64() {
             let p = pixels[j].to_u64()
             let t = if fit.ramp { std.num.clamp(dot(sub(paint_position(p,w),fit.a),axis)/length,0.0,1.0) } else { 0.0 }
+            let light = 0.0
+            let prior_light = 0.0
             for k in 0..3 {
                 let shift = (16-8*k).to_u32()
                 let source = src[4*p+k].to_f64()
@@ -154,6 +165,15 @@ priv fn paint_cost(src: [u8], w: u64, pixels: [u32], patches: [PaintPatch],
                 let added = std.num.max(delta,-delta)-std.num.max(prior,-prior)
                 if added > 3.0*allowance+2.0 { return 1000000000.0 }
                 extra += added
+                if small {
+                    light += delta*brightness(k)
+                    prior_light += prior*brightness(k)
+                }
+            }
+            // A one-pixel highlight can have a tiny total error even if
+            // its entire local contrast disappears.
+            if small && std.num.max(light,-light) > std.num.max(prior_light,-prior_light)+allowance+0.7 {
+                return 1000000000.0
             }
         }
         if extra > 3.0*allowance*paint_area(patch).to_f64() { return 1000000000.0 }
@@ -162,9 +182,8 @@ priv fn paint_cost(src: [u8], w: u64, pixels: [u32], patches: [PaintPatch],
     cost
 }
 
-// Use original four-connected components for the model comparison. Only
-// disjoint pairs can merge in this pass. A component may use the lower
-// ink of its pair when doing so won't touch a third patch of that ink.
+// Compare the original four-connected components, then accept disjoint
+// pairs from lowest to highest estimated error per edge removed.
 @export("kt_merge_paint")
 pub fn merge_paint(src: [u8], width: u32, mut ids: [u8], count: u32,
                    strength: u32, edge_limit: u32, mut out: [f64]) -> u32 {
@@ -202,16 +221,21 @@ pub fn merge_paint(src: [u8], width: u32, mut ids: [u8], count: u32,
         patches.push(PaintPatch { first: first.to_u32(), end: tail.to_u32() })
     }
     let slots = Vec.filled<u32>(patches.len(),0)
-    let consumed = Vec.filled<u8>(patches.len(),0)
     let edge_max = std.num.min(edge_limit,64)
+    let limit = 7*edge_max*edge_max
     let allowance = (std.num.min(strength,25).to_f64()+10.0)/10.0
     let budget = 3.0*n.to_f64()*std.num.min(strength,25).to_f64()/100.0
-    let pos: u64 = 0
+    let heads: [u32; 64] = [0; 64]
+    let tails: [u32; 64] = [0; 64]
+    let sizes: [u32; 64] = [0; 64]
+    let proposals: Vec<PaintProposal> = [PaintProposal {}]
+    let edges: Vec<PaintEdge> = []
     for id in 1..patches.len() {
         let a = patches[id]
         let area = paint_area(a)
-        if consumed[id] != 0 || area < 10 || area > 384 { continue }
-        let edges: Vec<PaintEdge> = [PaintEdge {}]
+        if area > 384 { continue }
+        edges.clear()
+        edges.push(PaintEdge {})
         for j in a.first.to_u64()..a.end.to_u64() {
             let p = pixels[j].to_u64()
             let c = rgb(src,4*p)
@@ -219,18 +243,22 @@ pub fn merge_paint(src: [u8], width: u32, mut ids: [u8], count: u32,
                 let v = paint_neighbor(p,w,n,side)
                 if v == n { continue }
                 let other = regions[v].to_u64()
-                if other == id || consumed[other] != 0 { continue }
+                if other == id { continue }
                 let size = paint_area(patches[other])
-                if size < 10 || area+size > 768 { continue }
+                if area+size > 768 { continue }
                 if slots[other] == 0 {
                     slots[other] = edges.len().to_u32()
                     edges.push(PaintEdge { patch: other.to_u32() })
                 }
                 let edge = slots[other].to_u64()
-                let d = gap(c,rgb(src,4*v))
+                let color = rgb(src,4*v)
+                let d = gap(c,color)
                 edges[edge].length += 1
                 edges[edge].contrast += d.to_u64()
                 edges[edge].peak = std.num.max(edges[edge].peak,d)
+                if area < 10 || size < 10 {
+                    edges[edge].light = std.num.max(edges[edge].light,label_light_error(c,color))
+                }
             }
         }
         let best = PaintFit {}
@@ -240,45 +268,90 @@ pub fn merge_paint(src: [u8], width: u32, mut ids: [u8], count: u32,
         for edge in edges[1..edges.len()] {
             let other = edge.patch.to_u64()
             slots[other] = 0
-            let limit = 7*edge_max*edge_max
-            if edge.length < 3 || edge.peak > 4*limit ||
-                edge.contrast > limit.to_u64()*edge.length.to_u64() { continue }
             let b = patches[other]
+            let small = area < 10 || paint_area(b) < 10
+            if (edge.length < 3 && !small) || edge.peak > 4*limit ||
+                edge.contrast > limit.to_u64()*edge.length.to_u64() { continue }
+            if small && (edge.peak > limit || edge.light > 256*(edge_max/2+1).to_i32()) { continue }
             let ink = ids[pixels[b.first.to_u64()].to_u64()]
-            let move_patch = if ids[anchor] > ink { a } else { b }
-            let target = std.num.min(ids[anchor],ink)
+            let move_a = paint_moves_first(a,b,ids[anchor],ink)
+            let move_patch = if move_a { a } else { b }
+            let target = if move_a { ink } else { ids[anchor] }
             if !paint_touch(ids,regions,w,pixels,move_patch,id,other,target) { continue }
             // A gradient needs a definition and two stops. Expect to save
             // enough shared edge before even considering one.
-            let gradient = edge.length >= 16 && pos+9 <= out.len()
+            let gradient = edge.length >= 16 && out.len() >= 9
             let fit = fit_paint(src,w,pixels,a,b,gradient,allowance)
             if fit.cost >= 1000000000.0 || fit.cost > budget { continue }
-            let rank = (fit.cost+3.0)/edge.length.to_f64()
+            // One closed path disappears along with the common edge.
+            // A paint definition consumes part of that saving.
+            let saved = edge.length.to_f64()+if fit.ramp { -8.0 } else { 2.0 }
+            let rank = (fit.cost+3.0)/saved
             if rank < score { score = rank; best = fit; choice = other }
         }
         if choice == 0 { continue }
-        let b = patches[choice]
-        let ink = ids[pixels[b.first.to_u64()].to_u64()]
-        let move_patch = if ids[anchor] > ink { a } else { b }
-        let target = std.num.min(ids[anchor],ink)
-        for j in move_patch.first.to_u64()..move_patch.end.to_u64() { ids[pixels[j].to_u64()] = target }
-        consumed[id] = 1
-        consumed[choice] = 1
-        budget -= best.cost
-        if best.ramp {
-            out[pos] = anchor.to_f64()
-            out[pos+1] = (area+paint_area(b)).to_f64()
-            out[pos+2] = best.a.x
-            out[pos+3] = best.a.y
-            out[pos+4] = best.b.x
-            out[pos+5] = best.b.y
-            out[pos+6] = best.lo.to_f64()
-            out[pos+7] = best.hi.to_f64()
-            out[pos+8] = 0.0
-            pos += 9
+        let bucket = std.num.min(63,(score*8.0).to_u64())
+        // Bound proposal storage even for multi-megapixel noisy inputs.
+        // Fits are recomputed for the chosen pairs rather than stored.
+        if sizes[bucket] >= 4096 { continue }
+        let encoded = choice.to_u32() | if best.ramp { 2147483648u32 } else { 0u32 }
+        let link = proposals.len().to_u32()
+        proposals.push(PaintProposal { first: id.to_u32(), second: encoded })
+        let last = tails[bucket].to_u64()
+        if last == 0 { heads[bucket] = link } else { proposals[last].next = link }
+        tails[bucket] = link
+        sizes[bucket] += 1
+    }
+
+    // The adjacency slots are now clear. Reuse them as consumed flags.
+    let pos: u64 = 0
+    for head in heads {
+        let next = head
+        while next != 0 {
+            let proposal = proposals[next.to_u64()]
+            next = proposal.next
+            let id = proposal.first.to_u64()
+            let other = (proposal.second&2147483647).to_u64()
+            if slots[id] != 0 || slots[other] != 0 { continue }
+            let a = patches[id]
+            let b = patches[other]
+            let anchor = pixels[a.first.to_u64()].to_u64()
+            let ink = ids[pixels[b.first.to_u64()].to_u64()]
+            let move_a = paint_moves_first(a,b,ids[anchor],ink)
+            let move_patch = if move_a { a } else { b }
+            let target = if move_a { ink } else { ids[anchor] }
+            if !paint_touch(ids,regions,w,pixels,move_patch,id,other,target) { continue }
+            let gradient = proposal.second > 2147483647
+            if gradient && pos+9 > out.len() { continue }
+            let fit = fit_paint(src,w,pixels,a,b,gradient,allowance)
+            if fit.cost > budget { continue }
+            for j in move_patch.first.to_u64()..move_patch.end.to_u64() { ids[pixels[j].to_u64()] = target }
+            slots[id] = 1
+            slots[other] = 1
+            budget -= fit.cost
+            if fit.ramp {
+                out[pos] = anchor.to_f64()
+                out[pos+1] = (paint_area(a)+paint_area(b)).to_f64()
+                out[pos+2] = fit.a.x
+                out[pos+3] = fit.a.y
+                out[pos+4] = fit.b.x
+                out[pos+5] = fit.b.y
+                out[pos+6] = fit.lo.to_f64()
+                out[pos+7] = fit.hi.to_f64()
+                out[pos+8] = 0.0
+                pos += 9
+            }
         }
     }
     pos.to_u32()
+}
+
+priv fn paint_moves_first(a: PaintPatch, b: PaintPatch, ink_a: u8, ink_b: u8) -> bool {
+    let first = paint_area(a)
+    let second = paint_area(b)
+    // Preserve the paint order of the larger field beside small details.
+    if std.num.min(first,second) < 10 && first != second { return first < second }
+    ink_a > ink_b
 }
 
 priv fn paint_touch(ids: [u8], regions: [u32], w: u64, pixels: [u32],
@@ -331,4 +404,27 @@ test "paint merging exports the fitted gradient on the merged patch" {
     assert out[0] == 0.0 && out[1] == n.to_f64() && out[2] == 0.5 && out[4] == 11.5
     assert out[6] == 2302755.0 && out[7] == 3750201.0 && out[8] == 0.0
     for ink in ids { assert ink == 1 }
+}
+
+test "paint merging considers a one-edge pair and keeps a low-contrast thin highlight" {
+    let w: u64 = 120
+    let n: u64 = w*20
+    let src = Vec.filled<u8>(4*n,255)
+    let ids = Vec.filled<u8>(n,1)
+    let first = 5*w+6
+    let second = first+1
+    for p in 0..n {
+        let x = p%w
+        let y = p/w
+        let ink = if p == first { 2u8 } else if p == second { 3u8 }
+            else if y == 8 && x >= 22 && x <= 26 { 5u8 }
+            else if x >= 20 && x < 30 && y >= 5 && y < 15 { 4u8 } else { 1u8 }
+        ids[p] = ink
+        let level = match ink { 2 => 60u8, 3 => 61u8, 4 => 40u8, 5 => 46u8, _ => 130u8 }
+        for k in 0..3 { src[4*p+k] = level }
+    }
+    let out = Vec.filled<f64>(9,0.0)
+    assert merge_paint(src,w.to_u32(),mut ids,5,8,14,mut out) == 0
+    assert ids[first] == 2 && ids[second] == 2
+    for x in 22..27 { assert ids[8*w+x] == 5 }
 }

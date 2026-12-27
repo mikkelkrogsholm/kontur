@@ -21,3 +21,5 @@ Fem [andre PNG-filer](../../tests/slutproeve-0.7.json) blev udvalgt med kontrols
 
 1. **Beholdt** — Prøv en fælles flad farve og dernæst en lineær gradient på par af naboområder på mindst ti pixels. Kræv mindst 16 fælles kanter, før en gradient kan få sin egen definition. Havn sparer 2.889 punkter og 33.497 byte. Der kommer 15 ekstra gradienter og 122 færre farvespring. Kaffe sparer 721 punkter og 8.842 byte med ni ekstra spring. Den største lokale ændring i de undersøgte 32 × 32 felter ses ved blomster og bordplade. Begge motiver bevarer de tydelige streger. Den første enhedsprøve brugte et for lille billede til at rumme sin lokale ændring inden for fejlbudgettet. Kun prøvens bredde blev justeret før billedmålingen.
 
+2. **Beholdt** — Medtag også mindre felter og prioritér par efter den skønnede fejl pr. fjernet kant. En lokal kontrol af lysstyrken beskytter små højlys. Det sparer yderligere 521 og 237 punkter. Kaffe vinder lidt struktur tilbage og får syv færre spring. På Havn stiger farvefejlen fra 6,097 til 6,100 og strukturen falder fra 0,96312 til 0,96300. Rebet forbliver genkendeligt i det værste udsnit.
+
