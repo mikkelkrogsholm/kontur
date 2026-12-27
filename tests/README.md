@@ -1,28 +1,32 @@
 # Fem faste billeder til Kontur
 
-[Programmet](../Kontur.html) · [VTracer og ImageTracerJS på alle fem](sammenligning-0.5.md) · [Alle fem SVG-filer i 0.5](../eksempel/0.5/oversigt.png) · [Reference fra version 0.2](reference-0.2.json) · [Sådan bygger du](../README.md#byg-og-test)
+[Programmet](../Kontur.html) · [VTracer og ImageTracerJS på alle fem](sammenligning-0.6.md) · [Alle fem SVG-filer i 0.7](../eksempel/0.7/oversigt.png) · [Reference fra version 0.2](reference-0.2.json) · [Sådan bygger du](../README.md#byg-og-test)
 
 Ved hver iteration kører `./build.sh` hele prøven. Se altid på resultaterne for hvert billede. En gennemsnitsværdi kan skjule tab af små bogstaver, tynde streger eller gennemsigtighed.
 
-## Udviklingsgrenen 0.6
+## Udviklingsgrenen 0.7
 
-[De fem billeder](../eksempel/0.6/oversigt.png) · [Forstørrede udsnit](../eksempel/0.6/udsnit.png) · [Forsøg og valg](../eksempel/0.6/forloeb.md) · [Målinger](../eksempel/0.6/maalinger.md) · [Sammenligning med andre programmer](sammenligning-0.6.md)
+[De fem billeder](../eksempel/0.7/oversigt.png) · [Forstørrede udsnit](../eksempel/0.7/udsnit.png) · [Forsøg og valg](../eksempel/0.7/forloeb.md) · [Målinger](../eksempel/0.7/maalinger.md)
 
-`npm test` tester først Blood-koden og bygger programmet med `./build.sh`. Derefter sammenligner [kvalitetskontrollen](quality.cjs) hvert motiv med [den låste 0.5](../eksempel/0.5/resultat.json). Den tillader højst 0,1 mere gennemsnitlig farvefejl, højst 0,002 lavere SSIM og ingen forøgelse af alfafejlen. Grænserne gælder både på sort og hvid. Den færdige SVG må ikke indeholde indlejrede billeder. Andre prøver dækker blandt andet huller, tynde streger, bratte farveskift, gradienter, offlinebrug og eksport.
+`npm test` tester først Blood-koden og bygger programmet med `./build.sh`. Derefter sammenligner [kvalitetskontrollen](quality.cjs) hvert motiv med [den låste 0.6](../eksempel/0.6/resultat.json). Den tillader højst 0,1 mere gennemsnitlig farvefejl, højst 0,002 lavere SSIM og ingen forøgelse af alfafejlen. Grænserne gælder både på sort og hvid. Den færdige SVG må ikke indeholde indlejrede billeder. Andre prøver dækker blandt andet huller, tynde streger, bratte farveskift, gradienter, offlinebrug og eksport.
 
 ### Uafhængig slutprøve
 
-[De fem ekstra PNG-filer](slutproeve-0.6.json) blev valgt før udviklingsforsøgene. De ligger på testmaskinen og følger ikke med projektet. Stierne kan ændres lokalt, hvis filer med samme SHA-256 findes andre steder. Billederne blev holdt ude af de faste tests. Ved gentagelse kræves 0.5 fra `main` og 0.6 fra denne gren.
+[De fem ekstra PNG-filer](slutproeve-0.7.json) blev valgt før udviklingsforsøgene. De ligger på testmaskinen og følger ikke med projektet. Stierne kan ændres lokalt, hvis filer med samme SHA-256 findes andre steder. Billederne blev holdt ude af de faste tests. Ved gentagelse kræves 0.6 fra `aa8d471` og 0.7 fra denne gren.
 
 ```sh
-mkdir -p build/06/base
-git show origin/main:Kontur.html > build/06/base/Kontur.html
-node tests/suite.cjs slutproeve 0.5
+mkdir -p build/07/base
+git show aa8d471:Kontur.html > build/07/base/Kontur.html
+node tests/suite.cjs slutproeve 0.6
 node tests/suite.cjs slutproeve
-node tests/quality.cjs build/maalinger/slutproeve-0.5/resultat.json build/maalinger/slutproeve/resultat.json
+node tests/quality.cjs build/maalinger/slutproeve-0.6/resultat.json build/maalinger/slutproeve/resultat.json
 ```
 
-[Se de to målinger](../eksempel/0.6/slutproeve.md). I den ekstra [skalaprøve](scale.cjs) er den længste side 400 pixels. Her undersøges lodrette forskelle på tre nabopixels. Tallet for spring kan sammenlignes på tværs af versionerne ved denne størrelse. Det er en anden prøve end målingen ved fuld opløsning.
+[Se de to målinger](../eksempel/0.7/slutproeve.md). I den ekstra [skalaprøve](scale.cjs) er den længste side 400 pixels. Her undersøges lodrette forskelle på tre nabopixels. Tallet for spring kan sammenlignes på tværs af versionerne ved denne størrelse. Det er en anden prøve end målingen ved fuld opløsning.
+
+## Målinger i 0.6
+
+[Afgørelser](../eksempel/0.6/forloeb.md) · [Målinger](../eksempel/0.6/maalinger.md) · [Slutprøve](../eksempel/0.6/slutproeve.md) · [Sammenligning med andre programmer](sammenligning-0.6.md)
 
 ## Resultat fra 0.5 med glatte farveflader
 

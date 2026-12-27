@@ -1,0 +1,32 @@
+{
+  "lunde": {
+    "pixels": 145271,
+    "steps": 272,
+    "mae": 0.7678,
+    "alpha": 0
+  },
+  "havn": {
+    "pixels": 49745,
+    "steps": 2929,
+    "mae": 3.0455,
+    "alpha": 0
+  },
+  "cykel": {
+    "pixels": 76220,
+    "steps": 922,
+    "mae": 1.2216,
+    "alpha": 0
+  },
+  "baand": {
+    "pixels": 63856,
+    "steps": 42,
+    "mae": 1.2343,
+    "alpha": 0.1618
+  },
+  "kaffe": {
+    "pixels": 46880,
+    "steps": 5060,
+    "mae": 2.5405,
+    "alpha": 0
+  }
+}

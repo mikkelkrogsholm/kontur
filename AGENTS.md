@@ -19,4 +19,4 @@ Hovedagenten leder udviklingen og kvalitetssikrer hver ændring. Brug som udgang
 
 Brug det aftalte loft for hvert forløb. [Forløbet frem til 0.5](eksempel/0.5/forloeb.md) er afsluttet efter 20 iterationer med [0.4](tests/reference-0.4.json) som reference. [Udviklingsforløbet i 0.6](eksempel/0.6/forloeb.md) bruger [den låste 0.5](eksempel/0.5/resultat.json) som reference. Se [alle målingerne](eksempel/0.6/maalinger.md) og [slutprøven](eksempel/0.6/slutproeve.md). De fem særskilte kontrolbilleder er nu kendte. Vælg nye billeder før næste uafhængige slutprøve.
 
-For [0.7](eksempel/0.7/forloeb.md) er [0.6](eksempel/0.6/resultat.json) låst reference. Mål hver ændring på alle fem faste billeder. Hold billederne i `tests/slutproeve-0.7.json` ude af udviklingsforsøgene.
+[0.7](eksempel/0.7/forloeb.md) er afsluttet efter 17 forsøg med [0.6](eksempel/0.6/resultat.json) som låst reference. Se [alle fem billeder for hvert forsøg](eksempel/0.7/maalinger.md) og [den uafhængige slutprøve](eksempel/0.7/slutproeve.md). De ekstra billeder i `tests/slutproeve-0.7.json` er nu kendte. Brug fem andre billeder ved næste uafhængige slutprøve.

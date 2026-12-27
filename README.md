@@ -16,7 +16,20 @@
 </p>
 
 > [!NOTE]
-> Denne gren indeholder arbejdet på **0.6**. [Følg forsøgene](eksempel/0.6/forloeb.md), eller [hent udviklingsudgaven](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/0.6/Kontur.zip). Den stabile udgave ligger på [main](https://github.com/mikkelkrogsholm/kontur).
+> Denne gren indeholder **Kontur 0.7**. [Hent udviklingsudgaven](Kontur.zip) eller [se de 17 forsøg](eksempel/0.7/forloeb.md). Den stabile udgave ligger på [main](https://github.com/mikkelkrogsholm/kontur).
+
+## Færre former at redigere i 0.7
+
+Se på redningskransen, rælingen og genspejlingen i skeen. Kontur undersøger nu, om to nabofelter kan dele en farve eller gradient, før den tegner kanten mellem dem. Når kurverne er på plads, prøver den at undvære små former og sætter dem tilbage, hvis en vigtig detalje tager skade.
+
+| Automatisk profil | Former sparet | Punkter i 0.6 → 0.7 | Færre punkter | SVG i 0.6 → 0.7 | Færre byte |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Havn](eksempel/0.7/havn.svg) | 4.410 | 434.344 → **411.843** | 5,18 % | 4,98 → **4,72 MB** | 5,27 % |
+| [Kaffe](eksempel/0.7/kaffe.svg) | 888 | 73.405 → **69.041** | 5,95 % | 777 → **728 kB** | 6,22 % |
+
+![Originalen, 0.6 og 0.7 i samme forstørrelse. Rælingen på båden, skeens højlys og båndets kant.](eksempel/0.7/udsnit.png)
+
+Havn og Kaffe tager længere tid at beregne og har lidt højere farvefejl. Der er færre bratte farvespring på begge billeder. Lunde, Cykel og Bånd giver byte for byte samme SVG som i 0.6. [Sammenlign alle fem](eksempel/0.7/oversigt.png) og [se målingerne](eksempel/0.7/maalinger.md).
 
 ## Hvad er blevet lettere i 0.6?
 
@@ -84,7 +97,7 @@ På dette motiv er standardfilen **69 % mindre** og har **93 % færre punkter**.
 <summary><strong>Hvordan finder Kontur en god kurve?</strong></summary>
 
 1. [Farveanalysen](lib.blood) vælger en palet og skelner kantudglatning fra selvstændige farvefelter.
-2. [Konturerne](rings.blood) følger grænserne omkring hver flade og dens huller.
+2. [Nabofelterne](paint_merge.blood) vurderes samlet, før [konturerne](rings.blood) følger grænserne omkring hver flade og dens huller.
 3. [Kurvetilpasningen](curves.blood) finder hjørner, tilpasser kurver og foreslår kortere måder at tegne dem på.
 4. [Farveprofilerne](profiles.blood) og [gennemsigtigheden](opacity.blood) beskriver bløde skift i farve og lys.
 5. [Den lokale kontrol](simplify.blood) måler forskellen mellem prøvetegningen og originalen, før en forenkling accepteres.
@@ -93,11 +106,9 @@ På dette motiv er standardfilen **69 % mindre** og har **93 % færre punkter**.
 
 ## Byg og test
 
-For at bruge Kontur skal du blot [hente programmet](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/Kontur.zip). For at bygge fra kildekoden skal du have Blood 0.0.25, Node.js og en WebAssembly-linker. [Byggevejledningen](VEJLEDNING.md#byg-og-test) beskriver alternativer til standardstierne.
+For at bruge Kontur skal du blot [hente programmet](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/Kontur.zip). For at bygge fra kildekoden skal du have Blood 0.0.25, Node.js og en WebAssembly-linker. [Byggevejledningen](VEJLEDNING.md#byg-og-test) beskriver alternativer til standardstierne. Kør fra projektmappen på denne gren.
 
 ```sh
-git clone --branch 0.6 https://github.com/mikkelkrogsholm/kontur.git
-cd kontur
 npm ci
 npx playwright-core install --only-shell chromium
 npm test
@@ -105,4 +116,4 @@ npm test
 
 Hver bygning af traceren kører alle fem faste billeder gennem den færdige app. Testen tegner de gemte SVG-filer på lys og mørk baggrund og sammenligner dem med originalerne. Rapporten ligger i `build/maalinger/standard/README.md`.
 
-[Metode og tal](tests/README.md) · [Forsøg i 0.6](eksempel/0.6/forloeb.md) · [Uafhængig slutprøve](eksempel/0.6/slutproeve.md) · [VTracer og ImageTracerJS](tests/sammenligning-0.6.md) · [Billedkilder](tests/README.md#billedkilder)
+[Metode og tal](tests/README.md) · [Forsøg i 0.7](eksempel/0.7/forloeb.md) · [Uafhængig slutprøve](eksempel/0.7/slutproeve.md) · [VTracer og ImageTracerJS](tests/sammenligning-0.6.md) · [Billedkilder](tests/README.md#billedkilder)

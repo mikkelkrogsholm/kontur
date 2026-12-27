@@ -2,6 +2,24 @@
 
 [De fem kilder](../../tests/billeder.json) · [Låst 0.6](../0.6/resultat.json) · [Alle målinger](maalinger.md) · [Slutprøve](slutproeve.md)
 
+## Resultat efter 17 forsøg
+
+Forsøg **17** når målet på begge billeder. Alle fem faste billeder blev målt ved hver ændring, i alt 85 eksporter. [Originaler og SVG](oversigt.png) · [Forstørrede detaljer](udsnit.png) · [Største lokale fejlstigninger](lokal.png) · [Kontrol med ti decimaler](praecision.json)
+
+| Motiv | Punkter | Færre punkter | Byte | Færre byte | Farvefejl på hvid | SSIM på hvid | Alfafejl | Nye farvespring i glatte områder |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Lunde](lunde.svg) | 216 | 0 % | 8.028 | 0 % | 0,819 | 0,99092 | 0,0000 | 0 |
+| [Havn](havn.svg) | 411.843 | 5,18 % | 4.718.309 | 5,27 % | 6,148 | 0,96266 | 0,0000 | 2.795 |
+| [Cykel](cykel.svg) | 3.106 | 0 % | 82.040 | 0 % | 4,592 | 0,95918 | 0,0000 | 0 |
+| [Bånd](baand.svg) | 1.442 | 0 % | 64.734 | 0 % | 1,352 | 0,98993 | 1,2590 | 0 |
+| [Kaffe](kaffe.svg) | 69.041 | 5,95 % | 728.459 | 6,22 % | 4,041 | 0,92571 | 0,0000 | 1.672 |
+
+Den nye [sammenlægning i Blood](../../paint_merge.blood) gav alene 3.658 færre punkter på Havn og 801 på Kaffe i forsøg 5. [Kontrollen af små former](../../simplify.blood) efter kurvetilpasning sparede derefter yderligere 18.843 og 3.563 punkter. De to trin er målt i den rækkefølge. Der er nu 4.410 og 888 færre former at redigere. Antallet af gradienter er steget fra 128 til 133 på Havn og fra 19 til 22 på Kaffe. Der er henholdsvis 189 og seks færre farvespring.
+
+Lunde, Cykel og Bånd er byte for byte uændrede. Havn og Kaffe har den samme fejl på hvid og sort. Ved genmålingen med ti decimaler stiger farvefejlen med 0,09476 og 0,05608, mens SSIM falder med 0,00065 og 0,00106. Farvefejlen i de glatte områder er også en smule større. På Bånd måles stadig 1,732 i fejl og 0,95377 i SSIM på sort. I [prøven ved 400 px](skala.json) falder antallet af spring fra 2.952 til 2.929 på Havn og fra 5.087 til 5.060 på Kaffe mod [0.6](skala-0.6.json). Bånd har stadig 42.
+
+**Prisen er ekstra tegnetid.** I genmålingen af 0.6 og forsøg 17 gik Havn fra 4,58 til 5,42 sekunder og Kaffe fra 0,67 til 0,84 sekunder. Det er enkeltmålinger. Den afsluttende bygning tog 5,57 og 0,83 sekunder for samme to billeder i browseren.
+
 ## Hvad skal forsøget vise?
 
 Kan en fælles farve eller gradient erstatte adskilte flader, mens skarpe kanter bevares? Inspirationen er [Studi0Trace og Vexel](https://github.com/timothynice/Studi0Trace/blob/d62b1dac81477940ecee9e052bfaca7b009fbb62/backend/vexel-rs/src/merge.rs#L198-L270). Arbejdet tager udgangspunkt i Konturs egen Blood-kode.
@@ -67,5 +85,17 @@ C · Det har givet både færre punkter og mindre fejl at holde kurverne i ro, m
 
 16. **Fravalgt** — Med 0,06 pr. kanal til de små former når Havn begge mål med 5,18 % færre punkter og 5,27 % færre byte. På Kaffe fejler det andet forslag stadig den interne strukturkontrol. Programmet vælger derfor de oprindelige kurver uden ekstra fjernelse af små former. Havn og Kaffe skal nå målet i samme version.
 
-17. **Beholdt** — Tilføj et tredje, mindre udvalg på 0,04 efter de to på 0,08 og 0,06. Det gør det muligt at gemme en mere forsigtig forenkling, når de andre falder for den interne efterkontrol. Havn fastholder resultatet fra forsøg 16, og Kaffe når både punkt- og bytemålet med mindre farvefejl og bedre struktur end i forsøg 14. Den foreløbige udgave fastlåses her til slutprøven.
+17. **Beholdt** — Tilføj et tredje, mindre udvalg på 0,04 efter de to på 0,08 og 0,06. Det gør det muligt at gemme en mere forsigtig forenkling, når de andre falder for den interne efterkontrol. Havn fastholder resultatet fra forsøg 16, og Kaffe når både punkt- og bytemålet med mindre farvefejl og bedre struktur end i forsøg 14. Denne udgave blev låst til slutprøven.
 
+## Slutkontrol og muligheder
+
+- Målet på 5 % er nået i automatisk profil. Forsøgsrækken stopper derfor ved 17 af højst 20. Ambitionen om 10 % er endnu ikke nået. Ingen af resultaterne dokumenterer en placering i forhold til andre tracere.
+- `npm test` bestod. 38 Blood-prøver, ingen lintfund, uændret eksport efter tre tvungne udvidelser af WebAssembly-hukommelsen, 64 ringe, 64 farveprøver, 32 streger, 500 gradientprofiler samt kontrol af masker, huller og offlineappen. De fem SVG-filer blev genskabt byte for byte. `xmllint` læste og `rsvg-convert` tegnede alle ti SVG-filer. Første forsøg på at sende resultatet til en enhedsfil fejlede. Den gentagne prøve skrev til almindelige PNG-filer og bestod.
+- [Alle fem ekstra billeder](slutproeve.md) opfyldte kvalitetskravene. To fik mindre filer. Der var ingen ændring i alfa på nogen af de ti billeder. Ved visuel kontrol af oversigter, ræling, højlys, forstørrede områder og steder med størst lokal fejlstigning fandt jeg ingen væsentlig detalje, der gik tabt i forhold til 0.6. I hvert af de to udsnit i [lokal.png](lokal.png) er midten valgt fra et 32 × 32 felt på et gitter med 16 pixels afstand, vist ved tredobbelt forstørrelse.
+- Næste oplagte besparelse er at genberegne de berørte områder, når få former sættes tilbage. I dag tegnes hele prøven på ny. En anden mulighed er at lade flere end to naboområder dele en gradient. Undersøg, om den faktiske størrelse af gradientens SVG-kode opvejes af færre kanter. I dag bruges længden af den fælles kant som et skøn.
+
+## Forbrug
+
+Hovedagenten integrerede og kontrollerede ændringerne. GPT-6.2 Sol Medium udviklede sammenlægningen og det første valg af små former. Sol High udviklede den særskilte efterkontrol. De 85 billedmålinger tog tilsammen 120,147 sekunder fra åbning af PNG til klar eksport. Det tal udelader bygning, ekstra prøver og gennemgang af resultaterne. Den første enhedsprøve i forsøg 1 blev korrigeret inden billedkørslen. Den særskilte visuelle kontrol krævede indlæsning af billeder fra samme oprindelse i Chromium. Ingen af de 17 billedkørsler manglede målinger.
+
+Ved afslutningen af test og arkivkontrol viste målet 375.944 registrerede tokens og 21 minutter og 40 sekunder. Tallet er en aflæsning før den afsluttende dokumentation og lagring i Git. Der var ingen afbrydelser fra en budgetgrænse.

@@ -1,10 +1,16 @@
-# Sådan bruger du Kontur 0.6
+# Sådan bruger du Kontur 0.7
 
 [**Åbn Kontur**](Kontur.html) · [Test på fem billeder](tests/README.md) · [Fast arbejdsmetode](AGENTS.md) · [Sammenligning med andre programmer](tests/sammenligning-0.5.md) · [Havnen i 0.2](eksempel/havn/README.md) · [Lunden](eksempel/README.md) · [Tilbage til forsiden](README.md)
 
 Kontur laver PNG, JPG og WebP om til SVG med lukkede, redigerbare kurver. Dobbeltklik på `Kontur.html` i en nyere browser. Du kan kopiere filen til en anden computer. Begge eksempler og hele programmet ligger i filen, og dine billeder behandles lokalt.
 
 ![Båndet på sort baggrund med originalen til venstre for skyderen og SVG til højre](eksempel/0.5/Kontur.png)
+
+## Fælles farvefelter i 0.7
+
+På et billede med helt dækkende pixels kan **Flest detaljer** og **Forenkl lokalt** nu samle tilstødende farvefelter, inden konturerne tegnes. Derefter prøver Kontur at fjerne små former uden at ændre de kurver, der allerede er godkendt. Tynde streger, højlys og overlap kontrolleres i den tegnede version. Det tager lidt længere tid på billeder med mange små felter.
+
+Funktionen er aktiv, når billedet bruger mere end 12 farvegrupper, farvegrænsen er over 128, **Lokale nuancer** er slået til og baggrunden bevares. Logoer, delvist gennemsigtige billeder og særskilt behandlede glatte farveflader går uden om dette trin. Slå **Forenkl lokalt** fra, hvis du vil sammenligne med alle lokale forenklinger deaktiveret. [Se de fem resultater](eksempel/0.7/oversigt.png) og [sammenlign med 0.6](eksempel/0.7/forloeb.md).
 
 ## Færre punkter i 0.6
 
@@ -68,6 +74,7 @@ Farvelag kan overlappe for at undgå lyse sprækker. Kontrollér derfor skæreli
 | Del | Ansvar |
 | --- | --- |
 | [lib.blood](lib.blood) | Foreslår profil, vælger paletten og skelner blandingsfarver fra små detaljer. |
+| [paint_merge.blood](paint_merge.blood) | Sammenligner et par nabofelter med én fælles farve eller én lineær gradient. |
 | [rings.blood](rings.blood) | Vurderer små farvefelter ud fra den lokale kontrast, følger konturer og registrerer, hvilken form der er synlig i hver pixel. |
 | [curves.blood](curves.blood) | Finder hjørner, tilpasser kubiske Bézierkurver og foreslår kortere linjer eller kvadratiske kurver. |
 | [simplify.blood](simplify.blood) | Sammenligner prøvetegninger med originalen og afgør, hvilke ændringer af de færdige konturer der kan beholdes. |
