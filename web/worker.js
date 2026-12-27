@@ -725,7 +725,7 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
   // change the visible edge of a different trial in an adjacent patch.
   for(let pass=0;pass<2;pass++){
     draw(trial,true);
-    if(!e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,count,plan.opaque?2:1))return;
+    if(!e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,count,plan.cover?result.shapes+2:plan.opaque?2:1))return;
   }
   let end=0;
   const vertices=result.vertices && new Uint32Array(result.nodes+plan.boxes.length/5);

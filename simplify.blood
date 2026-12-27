@@ -152,7 +152,8 @@ pub fn select_edits(src: [u8], base: [u8], trial: [u8], owners: [u32],
         let bottom = boxes[i+3].to_u64()
         if left >= right || top >= bottom || right > w || bottom > h { continue }
         let c = Change {}
-        let flexible = verify == 2
+        let drop = verify > 2 && id <= (verify-2).to_u64()
+        let flexible = verify >= 2
         for y in top..bottom {
             for x in left..right {
                 let j = y*w+x
@@ -165,9 +166,9 @@ pub fn select_edits(src: [u8], base: [u8], trial: [u8], owners: [u32],
         // Only spend a small part of an existing mismatch. In smooth
         // regions even a one-level step can create a visible band.
         let dense = flexible && c.error > 30*c.count
-        let budget = if dense { 38*saved+c.error/8 } else if flexible { 11*saved+c.error/14 } else { 5*saved+c.error/24 }
-        let limit: i64 = if dense { 24 } else if flexible { 14 } else { 9 }
-        let peak: i32 = if dense { 38 } else { 24 }
+        let budget = if drop && flexible { 76*saved+c.error/5 } else if dense { 38*saved+c.error/8 } else if flexible { 11*saved+c.error/14 } else { 5*saved+c.error/24 }
+        let limit: i64 = if drop && flexible { 55 } else if dense { 24 } else if flexible { 14 } else { 9 }
+        let peak: i32 = if drop && flexible { 48 } else if dense { 38 } else { 24 }
         if c.peak > peak || c.cost > (limit+5)*c.count || c.loss > std.num.min(limit*c.count,budget) { continue }
         boxes[i+4] = saved.to_u32()
         kept += 1

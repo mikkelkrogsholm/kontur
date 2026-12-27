@@ -39,3 +39,5 @@ B · Vurder nu små former efter at Kontur har tegnet dem. På forsøg 1 blev 42
 
 7. **Beholdt** — Genopret visningen af ændringer efter en eventuel udvidelse af WebAssembly-hukommelsen. De manglende forenklinger vender tilbage. Havn får 583 færre former, men 364 ekstra punkter i forhold til forsøg 5. På Kaffe går både punkter og byte ned. Når flader og kurver kontrolleres samtidig, får ændringerne i samme område stor indflydelse på hinanden.
 
+8. **Beholdt** — Skeln mellem allerede rangerede flader og kurver i de sidste to kontroller. Fladerne har nu større spillerum, mens den oprindelige kurvekontrol fortsat gælder. Kaffe sparer 5,45 % i byte og 4,92 % i punkter og er 58 punkter fra målet. SSIM falder 0,00187. Havn sparer 2,71 % i punkter og 2,91 % i byte, med 186 færre spring.
+
