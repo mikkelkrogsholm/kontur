@@ -56,30 +56,57 @@ priv struct ShapeDrop {
     slot: u64 = 0
     saved: u32 = 0
     cost: i64 = 0
+    light: f64 = 0.0
     rank: u64 = 0
 }
 
-priv fn drop_light(src: [u8], rendered: [u8], at: u64) -> f64 {
-    let light = 0.0
-    for k in 0..3 {
-        light += (src[at+k].to_f64()-rendered[at+k].to_f64())*brightness(k)
+priv fn light_at(image: [u8], at: u64) -> f64 {
+    image[at].to_f64()*brightness(0)+image[at+1].to_f64()*brightness(1)+image[at+2].to_f64()*brightness(2)
+}
+
+priv fn drop_weight(src: [u8], w: u64, h: u64, x: u64, y: u64) -> f64 {
+    let right = std.num.min(x+8,w)
+    let bottom = std.num.min(y+8,h)
+    let n = ((right-x)*(bottom-y)).to_f64()
+    let sum = 0.0
+    let squares = 0.0
+    for row in y..bottom {
+        for col in x..right {
+            let l = light_at(src,4*(row*w+col))
+            sum += l
+            squares += l*l
+        }
     }
-    std.num.max(light,-light)
+    let mean = sum/n
+    1.0/(n*(58.5225+2.0*std.num.max(0.0,squares/n-mean*mean)))
+}
+
+priv fn drop_detail(src: [u8], base: [u8], trial: [u8], p: u64, w: u64, h: u64,
+                    before: f64, after: f64, light_limit: u32) -> bool {
+    let x = p%w
+    let y = p/w
+    std.num.max(after,-after)-std.num.max(before,-before) > light_limit.to_f64() ||
+        (x > 0 && x+1 < w && fine_ridge(src,base,trial,p,1)) ||
+        (y > 0 && y+1 < h && fine_ridge(src,base,trial,p,w))
 }
 
 // Spend a single image-wide allowance on the most economical small
-// shape removals. Each owner pixel belongs to only one candidate here.
-// The usual verification passes check the surrounding pixels afterwards.
+// shape removals. Weight the squared light error by local source variance
+// as an estimate of structural loss, then check the actual final render.
 @export("kt_select_drops")
 pub fn select_drops(src: [u8], base: [u8], trial: [u8], owners: [u32],
-                    width: u32, mut boxes: [u32], max_loss: u32,
+                    width: u32, mut boxes: [u32], allowance: u32,
                     peak: u32, light_limit: u32) -> u32 {
     let w = width.to_u64()
     let n = owners.len()
     if w == 0 || boxes.len() < 10 || src.len() != 4*n || src.len() != base.len() ||
        src.len() != trial.len() || n%w != 0 || boxes.len()%5 != 0 { return 0 }
     let h = n/w
-    let budget = 3*n.to_i64()*std.num.min(max_loss,100).to_i64()/100
+    let across = (w+7)/8
+    let tile_count = across*((h+7)/8)
+    let weights = Vec.filled<f64>(tile_count,0.0)
+    let budget = 3*n.to_i64()*std.num.min(allowance,100).to_i64()/100
+    let light_budget = 0.0002*std.num.min(allowance,100).to_f64()*tile_count.to_f64()
     let candidates: Vec<ShapeDrop> = []
     for id in 1..(boxes.len()/5) {
         let i = 5*id
@@ -91,7 +118,7 @@ pub fn select_drops(src: [u8], base: [u8], trial: [u8], owners: [u32],
         let right = boxes[i+2].to_u64()
         let bottom = boxes[i+3].to_u64()
         if left >= right || top >= bottom || right > w || bottom > h { continue }
-        let c = Change {}
+        let cost: i64 = 0
         let owned = false
         let blocked = false
         let light = 0.0
@@ -100,34 +127,181 @@ pub fn select_drops(src: [u8], base: [u8], trial: [u8], owners: [u32],
                 let p = y*w+x
                 if owners[p].to_u64() != id { continue }
                 owned = true
-                let prior_count = c.count
-                difference(src,base,trial,4*p,mut c)
+                let at = 4*p
+                let c = Change {}
+                difference(src,base,trial,at,mut c)
                 if c.peak.to_u32() > std.num.min(peak,254) { blocked = true; break }
-                if c.count == prior_count { continue }
-                let before = drop_light(src,base,4*p)
-                let after = drop_light(src,trial,4*p)
-                if after-before > light_limit.to_f64() ||
-                   (x > 0 && x+1 < w && fine_ridge(src,base,trial,p,1)) ||
-                   (y > 0 && y+1 < h && fine_ridge(src,base,trial,p,w)) { blocked = true; break }
-                // A small change in brightness is more noticeable in an even area.
-                let weight = 120.0/std.num.max(120,allowance(src,p,w)).to_f64()
-                light += weight*std.num.max(0.0,after*after-before*before)
+                if c.count == 0 { continue }
+                let original = light_at(src,at)
+                let before = original-light_at(base,at)
+                let after = original-light_at(trial,at)
+                if drop_detail(src,base,trial,p,w,h,before,after,light_limit) { blocked = true; break }
+                cost += c.cost
+                let tile = y/8*across+x/8
+                if weights[tile] == 0.0 { weights[tile] = drop_weight(src,w,h,x/8*8,y/8*8) }
+                light += std.num.max(0.0,after*after-before*before)*weights[tile]
             }
             if blocked { break }
         }
-        if !owned || blocked || c.cost > budget { continue }
-        let rank = ((c.cost.to_f64()+light)*1024.0/saved.to_f64()).to_u64()
-        candidates.push(ShapeDrop { slot: i+4, saved: saved, cost: c.cost, rank: rank })
+        if !owned || blocked || cost > budget || light > light_budget { continue }
+        let rank = ((cost.to_f64()+6400.0*light)*1024.0/saved.to_f64()).to_u64()
+        candidates.push(ShapeDrop { slot: i+4, saved: saved, cost: cost, light: light, rank: rank })
     }
     candidates.sort_by { a, b => a.rank.cmp(b.rank) }
     let kept: u32 = 0
     for pick in candidates {
-        if pick.cost > budget { continue }
+        if pick.cost > budget || pick.light > light_budget { continue }
         boxes[pick.slot] = pick.saved
         budget -= pick.cost
+        light_budget -= pick.light
         kept += 1
     }
     kept
+}
+
+priv fn drop_veto(src: [u8], base: [u8], trial: [u8], p: u64, w: u64, h: u64,
+                  peak: u32, light_limit: u32) -> bool {
+    let at = 4*p
+    let c = Change {}
+    difference(src,base,trial,at,mut c)
+    if c.peak.to_u32() > std.num.min(peak,254) { return true }
+    if c.count == 0 { return false }
+    let original = light_at(src,at)
+    drop_detail(src,base,trial,p,w,h,original-light_at(base,at),original-light_at(trial,at),light_limit)
+}
+
+// After selection, check the entire neighbourhood of each surviving shape.
+@export("kt_verify_drops")
+pub fn verify_drops(src: [u8], base: [u8], trial: [u8], width: u32, mut boxes: [u32],
+                    peak: u32, light_limit: u32) -> u32 {
+    let w = width.to_u64()
+    if w == 0 || src.len() != base.len() || src.len() != trial.len() ||
+       src.len()%(4*w) != 0 || boxes.len()%5 != 0 { return 0 }
+    let h = src.len()/(4*w)
+    let kept: u32 = 0
+    for id in 1..(boxes.len()/5) {
+        let i = 5*id
+        let saved = boxes[i+4]
+        if saved == 0 { continue }
+        boxes[i+4] = 0
+        let left = boxes[i].to_u64()
+        let top = boxes[i+1].to_u64()
+        let right = boxes[i+2].to_u64()
+        let bottom = boxes[i+3].to_u64()
+        if left >= right || top >= bottom || right > w || bottom > h { continue }
+        let blocked = false
+        for y in top..bottom {
+            for x in left..right {
+                if drop_veto(src,base,trial,y*w+x,w,h,peak,light_limit) { blocked = true; break }
+            }
+            if blocked { break }
+        }
+        if blocked { continue }
+        boxes[i+4] = saved
+        kept += 1
+    }
+    kept
+}
+
+@derive(Copy)
+priv struct DropTile {
+    sum: f64 = 0.0
+    squares: f64 = 0.0
+    cross: f64 = 0.0
+    error: i64 = 0
+}
+
+priv fn drop_pixel(image: [u8], at: u64, alpha: i32, white: bool) -> i32 {
+    let channel = image[at].to_i32()
+    if alpha == 255 { return channel }
+    (channel*alpha+127)/255+(if white { 255-alpha } else { 0 })
+}
+
+priv fn drop_ssim(tile: DropTile, n: f64, mean: f64, variance: f64) -> f64 {
+    let rendered = tile.sum/n
+    let covariance = tile.cross/n-mean*rendered
+    (2.0*mean*rendered+6.5025)*(2.0*covariance+58.5225)/
+        ((mean*mean+rendered*rendered+6.5025)*(variance+tile.squares/n-rendered*rendered+58.5225))
+}
+
+priv fn drop_sample(src: [u8], image: [u8], at: u64, original: f64, white: bool, mut tile: DropTile) {
+    let alpha = image[at+3].to_i32()
+    let light = 0.0
+    for k in 0..3 {
+        let value = drop_pixel(image,at+k,alpha,white)
+        let d = value-src[at+k].to_i32()
+        tile.error += std.num.max(d,-d).to_i64()
+        light += value.to_f64()*brightness(k)
+    }
+    tile.sum += light
+    tile.squares += light*light
+    tile.cross += light*original
+}
+
+// Compare the finished subset against normal simplification on both
+// backgrounds. Unchanged tiles contribute zero to both global differences.
+@export("kt_check_drops")
+pub fn check_drops(src: [u8], base: [u8], trial: [u8], width: u32, peak: u32, light_limit: u32) -> u32 {
+    let w = width.to_u64()
+    if w == 0 || src.len() == 0 || src.len() != base.len() || src.len() != trial.len() || src.len()%(4*w) != 0 { return 0 }
+    let h = src.len()/(4*w)
+    let across = (w+7)/8
+    let down = (h+7)/8
+    let loss: [i64; 2] = [0,0]
+    let structure: [f64; 2] = [0.0,0.0]
+    for row in 0..down {
+        let top = 8*row
+        let bottom = std.num.min(top+8,h)
+        for col in 0..across {
+            let left = 8*col
+            let right = std.num.min(left+8,w)
+            let n = ((right-left)*(bottom-top)).to_f64()
+            let changed = false
+            let transparent = false
+            for y in top..bottom {
+                for x in left..right {
+                    let p = y*w+x
+                    let at = 4*p
+                    if trial[at+3] != base[at+3] { return 0 }
+                    if base[at+3] != 255 { transparent = true }
+                    if trial[at] == base[at] && trial[at+1] == base[at+1] && trial[at+2] == base[at+2] { continue }
+                    changed = true
+                    if drop_veto(src,base,trial,p,w,h,peak,light_limit) { return 0 }
+                }
+            }
+            if !changed { continue }
+            let backgrounds: u64 = if transparent { 2 } else { 1 }
+            for bg in 0..backgrounds {
+                let source = 0.0
+                let squares = 0.0
+                let before = DropTile {}
+                let after = DropTile {}
+                for y in top..bottom {
+                    for x in left..right {
+                        let at = 4*(y*w+x)
+                        let original = light_at(src,at)
+                        source += original
+                        squares += original*original
+                        drop_sample(src,base,at,original,bg == 0,mut before)
+                        drop_sample(src,trial,at,original,bg == 0,mut after)
+                    }
+                }
+                let mean = source/n
+                let variance = squares/n-mean*mean
+                let cost = after.error-before.error
+                let ssim = drop_ssim(before,n,mean,variance)-drop_ssim(after,n,mean,variance)
+                loss[bg] += cost
+                structure[bg] += ssim
+                if !transparent { loss[1] += cost; structure[1] += ssim }
+            }
+        }
+    }
+    let pixels = (w*h).to_i64()
+    let tiles = (across*down).to_f64()
+    for bg in 0..2 {
+        if 1000*loss[bg] > 165*pixels || structure[bg] > 0.0012*tiles { return 0 }
+    }
+    1
 }
 
 // Boxes are packed pixel ranges [left, top, right, bottom) followed by
@@ -154,8 +328,7 @@ pub fn select_edits(src: [u8], base: [u8], trial: [u8], owners: [u32],
         let bottom = boxes[i+3].to_u64()
         if left >= right || top >= bottom || right > w || bottom > h { continue }
         let c = Change {}
-        let drop = verify > 2 && id <= (verify-2).to_u64()
-        let flexible = verify >= 2
+        let flexible = verify == 2
         for y in top..bottom {
             for x in left..right {
                 let j = y*w+x
@@ -168,9 +341,9 @@ pub fn select_edits(src: [u8], base: [u8], trial: [u8], owners: [u32],
         // Only spend a small part of an existing mismatch. In smooth
         // regions even a one-level step can create a visible band.
         let dense = flexible && c.error > 30*c.count
-        let budget = if drop && flexible { 76*saved+c.error/5 } else if dense { 38*saved+c.error/8 } else if flexible { 11*saved+c.error/14 } else { 5*saved+c.error/24 }
-        let limit: i64 = if drop && flexible { 55 } else if dense { 24 } else if flexible { 14 } else { 9 }
-        let peak: i32 = if drop && flexible { 48 } else if dense { 38 } else { 24 }
+        let budget = if dense { 38*saved+c.error/8 } else if flexible { 11*saved+c.error/14 } else { 5*saved+c.error/24 }
+        let limit: i64 = if dense { 24 } else if flexible { 14 } else { 9 }
+        let peak: i32 = if dense { 38 } else { 24 }
         if c.peak > peak || c.cost > (limit+5)*c.count || c.loss > std.num.min(limit*c.count,budget) { continue }
         boxes[i+4] = saved.to_u32()
         kept += 1
@@ -215,4 +388,53 @@ test "shape removals spend the budget on saved points and protect ridges and pea
     boxes[29] = 7
     assert select_drops(src,base,trial,owners,12,mut boxes,100,48,20) == 2
     assert boxes[9] == 2 && boxes[14] == 4 && boxes[19] == 0 && boxes[24] == 0 && boxes[29] == 0
+}
+
+test "the local preview restores shapes with a peak or ridge outside their owner pixels" {
+    let w: u64 = 12
+    let n: u64 = 3*w
+    let base = Vec.filled<u8>(4*n,80)
+    let trial = Vec.filled<u8>(4*n,80)
+    let owners = Vec.filled<u32>(n,0)
+    let boxes: Vec<u32> = [0,0,0,0,0, 0,0,3,3,4, 4,0,7,3,4, 8,0,11,3,4]
+    for p in 0..n {
+        base[4*p+3] = 255
+        trial[4*p+3] = 255
+    }
+    owners[w+1] = 1
+    owners[w+5] = 2
+    owners[w+9] = 3
+    trial[4*(w+2)] = 160
+    base[4*(w+6)] = 140
+    trial[4*(w+6)] = 139
+    trial[4*(w+9)] = 81
+    assert select_drops(base,base,trial,owners,12,mut boxes,100,48,20) == 3
+    assert check_drops(base,base,trial,12,48,20) == 0
+    assert verify_drops(base,base,trial,12,mut boxes,48,20) == 1
+    assert boxes[9] == 0 && boxes[14] == 0 && boxes[19] == 4
+    trial[4*(w+2)] = 80
+    trial[4*(w+6)] = 140
+    assert check_drops(base,base,trial,12,48,20) == 1
+}
+
+test "the finished drawing must meet both global shape removal limits" {
+    let n: u64 = 32*32
+    let base = Vec.filled<u8>(4*n,100)
+    let trial = Vec.filled<u8>(4*n,100)
+    for p in 0..n {
+        base[4*p+3] = 255
+        trial[4*p+3] = 255
+    }
+    trial[0] = 101
+    assert check_drops(base,base,trial,32,48,20) == 1
+    // A flat shift preserves structure but spends too much RGB error.
+    for p in 0..n { trial[4*p] = 101 }
+    assert check_drops(base,base,trial,32,48,20) == 0
+    for p in 0..n { trial[4*p] = 100 }
+    // Two changes fit the RGB budget but disturb the formerly flat tile.
+    for k in 0..3 {
+        trial[k] = 119
+        trial[4+k] = 119
+    }
+    assert check_drops(base,base,trial,32,48,20) == 0
 }

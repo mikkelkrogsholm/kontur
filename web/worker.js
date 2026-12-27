@@ -705,28 +705,68 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
       paths.push([id,s,g.cache[i],paint(ctx,g.shades[i],result.gradients.get(id))]);
     }
   }
-  function draw(target,shorten) {
+  function draw(target,shorten,remove,shapes=paths) {
     ctx.clearRect(0,0,w*10,h*10);
-    for(const [id,s,path,fill] of paths){
-      if(target===trial && boxes[5*id+4])continue;
+    for(const [id,s,path,fill] of shapes){
+      if(remove && boxes[5*id+4])continue;
       ctx.fillStyle=fill;
       const d=shorten && s.offer ? edited(s,boxes,drops) : null;
       ctx.fill(d?new Path2D(d.d):path,'evenodd');
     }
     new Uint8Array(e.memory.buffer,target,size).set(ctx.getImageData(0,0,w,h).data);
   }
-  draw(base,false);
-  draw(trial,false);
-  if(plan.opaque && plan.cover)e.kt_select_drops(src,size,base,size,trial,size,owners,w*h,w,data,drops,7,48,20);
-  else e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,drops,0);
-  // Sorting candidates can grow the Wasm heap and detach earlier views.
-  if(boxes.buffer!==e.memory.buffer)boxes=new Uint32Array(e.memory.buffer,data,count);
+  draw(base,false,false);
+  draw(trial,false,true);
+  e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,drops,0);
   // Recheck the surviving subset. Restoring one foreground detail can
   // change the visible edge of a different trial in an adjacent patch.
+  let kept=0,stable=false;
   for(let pass=0;pass<2;pass++){
-    draw(trial,true);
-    if(!e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,count,plan.cover?result.shapes+2:plan.opaque?2:1))return;
+    draw(trial,true,true);
+    const next=e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,count,plan.opaque?2:1);
+    stable=next===kept && next!==0;
+    kept=next;
+    if(!kept)break;
   }
+  if(plan.opaque && plan.cover){
+    const fixed=[],extra=[],removed=[];
+    for(const [id,s,path,fill] of paths){
+      const slot=5*id+4;
+      if(boxes[slot]){
+        removed.push(slot);
+        boxes[slot]=0;
+        continue;
+      }
+      const d=s.offer && edited(s,boxes,drops);
+      fixed.push([id,s,d?new Path2D(d.d):path,fill]);
+      if(boxes[slot-2])extra.push([slot,d?d.nodes:s.nodes]);
+    }
+    if(extra.length){
+      const normal=stable?trial:base, candidate=stable?base:trial;
+      if(!stable)draw(normal,false,false,fixed);
+      for(const [slot,nodes] of extra)boxes[slot]=nodes;
+      draw(candidate,false,true,fixed);
+      let accepted=0;
+      for(const budget of [5,3]){
+        const picked=e.kt_select_drops(src,size,normal,size,candidate,size,owners,w*h,w,data,drops,budget,48,20);
+        // Sorting candidates can grow the Wasm heap and detach earlier views.
+        if(boxes.buffer!==e.memory.buffer)boxes=new Uint32Array(e.memory.buffer,data,count);
+        if(!picked)break;
+        draw(candidate,false,true,fixed);
+        const checked=e.kt_verify_drops(src,size,normal,size,candidate,size,w,data,drops,48,20);
+        if(!checked)break;
+        if(checked!==picked)draw(candidate,false,true,fixed);
+        if(e.kt_check_drops(src,size,normal,size,candidate,size,w,48,20)){
+          accepted=checked;
+          break;
+        }
+      }
+      if(!accepted)for(const [slot] of extra)boxes[slot]=0;
+      kept+=accepted;
+    }
+    for(const slot of removed)boxes[slot]=1;
+  }
+  if(!kept)return;
   let end=0;
   const vertices=result.vertices && new Uint32Array(result.nodes+plan.boxes.length/5);
   for(const g of result.groups) {

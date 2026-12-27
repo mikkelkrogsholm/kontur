@@ -51,3 +51,7 @@ B · Rangeringen når tærsklen for væsentlig fremgang på Kaffe. Der er kun 0,
 
 C · Lad først kurverne blive færdige. Sammenlign dernæst alternative udgaver, hvor nogle små former udelades. Brug forskellen mellem de faktiske gengivelser til at begrænse fejlen i den færdige tegning, også uden for de pixels der var mærket som formens egne.
 
+11. **Fravalgt** — Gør først kurverne færdige. Beregn derefter, hvilke af de resterende små former der kan undværes. En ekstra gengivelse sammenlignes nu både lokalt og for hele tegningen med samme kurver. På Havn foreslog programmet at spare 10.322 punkter. Den samlede fejl steg kun 0,04994, men en lysforskel på 85,22 overskred den lokale grænse på 20. Begge forslag blev forkastet af programmet. På Kaffe godkendte det andet forslag 1.988 færre punkter sammenlignet med forsøg 5. Resultatet er tungere end i forsøg 10.
+
+12. **Beholdt** — Begræns første udvalg til formens egne pixels. Gendan de få former, der bryder en grænse i naboområdet, og kontrollér den endelige gengivelse igen. Det giver både bedre struktur og mindre filer end i forsøg 10. Kaffe sparer 6,05 % i punkter og 6,34 % i byte. På Havn accepteres andet forsøg med 12.697 ekstra sparede punkter mod forsøg 5. Det første blev stadig afvist på en lokal lysforskel på 30,34, efter at nabofelterne blev gendannet. Tiden på Havn steg til 5.436 ms.
+
