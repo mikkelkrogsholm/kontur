@@ -299,7 +299,8 @@ pub fn check_drops(src: [u8], base: [u8], trial: [u8], width: u32, peak: u32, li
     let pixels = (w*h).to_i64()
     let tiles = (across*down).to_f64()
     for bg in 0..2 {
-        if 1000*loss[bg] > 165*pixels || structure[bg] > 0.0012*tiles { return 0 }
+        // Reserve 0.04 of the overall 0.10 MAE allowance for upstream changes.
+        if 100*loss[bg] > 18*pixels || structure[bg] > 0.0012*tiles { return 0 }
     }
     1
 }

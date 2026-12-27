@@ -747,7 +747,8 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
       for(const [slot,nodes] of extra)boxes[slot]=nodes;
       draw(candidate,false,true,fixed);
       let accepted=0;
-      for(const budget of [7,5]){
+      // Shrink the remaining selection before falling back to the fixed curves.
+      for(const budget of [8,6,4]){
         const picked=e.kt_select_drops(src,size,normal,size,candidate,size,owners,w*h,w,data,drops,budget,48,20);
         // Sorting candidates can grow the Wasm heap and detach earlier views.
         if(boxes.buffer!==e.memory.buffer)boxes=new Uint32Array(e.memory.buffer,data,count);

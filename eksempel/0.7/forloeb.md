@@ -59,3 +59,13 @@ C · Lad først kurverne blive færdige. Sammenlign dernæst alternative udgaver
 
 14. **Beholdt** — Prøv en større mængde af de billigste ændringer ad gangen, først med 0,07 og så eventuelt 0,05 i beregnet afvigelse på egne pixels. Det samlede loft på 0,055 for den efterfølgende faktiske ændring gælder stadig. På Havn mangler der nu 997 punkter og 8.996 byte. Kaffe har passeret 6,5 % på begge mål.
 
+15. **Fravalgt** — Øg det anslåede budget for udvælgelsen til 0,08 og 0,06. Ingen af forslagene kommer igennem den ekstra kontrol. For de to mindre udvalg stiger farvefejlen med 0,05830 og 0,05979 i forhold til gengivelsen med færdige kurver, altså mere end det interne loft på 0,055. Kontur vender derfor tilbage til resultatet fra forsøg 5.
+
+### Strategi efter femten forsøg
+
+C · Det har givet både færre punkter og mindre fejl at holde kurverne i ro, mens de mindste flader vurderes. Fra forsøg 10 til 14 går farvefejlen på Kaffe fra 4,058 til 4,051, og der forsvinder 741 punkter. På Havn går antallet ned med 7.310, mens fejlen går fra 6,133 til 6,138. Flere forslag ender dog i en fuld afvisning. Næste forsøg afsætter 0,06 af den samlede tilladte fejlstigning på 0,1 til efterkontrollen. Grænserne mod den låste 0.6 er uændrede for samtlige billeder.
+
+16. **Fravalgt** — Med 0,06 pr. kanal til de små former når Havn begge mål med 5,18 % færre punkter og 5,27 % færre byte. På Kaffe fejler det andet forslag stadig den interne strukturkontrol. Programmet vælger derfor de oprindelige kurver uden ekstra fjernelse af små former. Havn og Kaffe skal nå målet i samme version.
+
+17. **Beholdt** — Tilføj et tredje, mindre udvalg på 0,04 efter de to på 0,08 og 0,06. Det gør det muligt at gemme en mere forsigtig forenkling, når de andre falder for den interne efterkontrol. Havn fastholder resultatet fra forsøg 16, og Kaffe når både punkt- og bytemålet med mindre farvefejl og bedre struktur end i forsøg 14. Den foreløbige udgave fastlåses her til slutprøven.
+
