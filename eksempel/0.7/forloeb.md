@@ -57,3 +57,5 @@ C · Lad først kurverne blive færdige. Sammenlign dernæst alternative udgaver
 
 13. **Beholdt** — Genkontrollér nabopixels efter hver gendannelse, højst tre gange. Det hjælper Havn, hvor de overlappende former påvirker hinanden. Der spares yderligere 2.353 punkter og 28.316 byte. De andre fire tegninger er uændrede fra forsøg 12.
 
+14. **Beholdt** — Prøv en større mængde af de billigste ændringer ad gangen, først med 0,07 og så eventuelt 0,05 i beregnet afvigelse på egne pixels. Det samlede loft på 0,055 for den efterfølgende faktiske ændring gælder stadig. På Havn mangler der nu 997 punkter og 8.996 byte. Kaffe har passeret 6,5 % på begge mål.
+
