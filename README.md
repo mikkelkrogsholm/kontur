@@ -1,4 +1,4 @@
-# Kontur 0.7
+# Kontur 0.7.1
 
 <p align="center">
   <img src="docs/kontur.png" alt="Kontur. From pixels to curves. PNG, JPG and WebP to SVG." width="100%">
@@ -13,7 +13,7 @@ Kontur is an SVG image tracer that converts PNG, JPG and WebP raster images into
 </p>
 
 <p align="center">
-  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.7 offline ZIP" width="274" height="50"></a>
+  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.1/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.7.1 offline ZIP" width="274" height="50"></a>
 </p>
 
 ## From painting to SVG
@@ -31,15 +31,13 @@ Bertha Wegmann, *Sommer* (*Summer*), c. 1906. The input is a 1061 × 1280 JPG. [
 
 ## Try Kontur
 
-Open the app in your browser or download and unzip the offline ZIP, then double-click **Kontur.html**. It starts with **Lunden** (Puffin). Pick **Havnen** (Harbor) from **Eksempel** (Example) to try a more detailed image.
+Open the app in your browser, or unzip the offline download and double-click **Kontur.html**. Kontur starts with **Puffin**. Choose **Harbor** from **Example** to try a more detailed image.
 
-The interface is in Danish. These are the controls to look for.
+1. Choose **Open image** or drag a PNG, JPG or WebP into the app. Kontur picks a profile based on the image.
+2. Select **Compare** and drag the divider to compare the original and the SVG. Zoom with the mouse wheel or the **+** and **−** buttons. Try another **Profile** if a line you want to keep disappears.
+3. Choose **Save SVG**. You can edit the color swatches first. Set **Width** in millimeters, or leave it blank to keep the original dimensions.
 
-1. **Åbn billede** means **Open image**. Pick a file or drag it into the app. Kontur chooses a profile based on the image.
-2. **Sammenlign** means **Compare**. Drag the divider to compare the original and the SVG. Use the mouse wheel or the **+** and **−** buttons to zoom. Try another **Profil** (Profile) if a line you want to keep disappears.
-3. **Gem SVG** means **Save SVG**. Edit the color swatches first if you like. Set **Bredde** (Width) to give the SVG a width in millimeters, or leave it blank to keep the original dimensions.
-
-![Kontur showing the harbor in Compare mode, with the original on the left and the traced curves on the right.](eksempel/0.7/udgivelse/Kontur.png)
+![Kontur showing Harbor in Compare mode, with the original on the left and the SVG on the right.](docs/kontur-app.png)
 
 ## What changed in 0.7
 
@@ -55,25 +53,25 @@ Follow the railing past the life ring, then look at the small highlight in the s
 | [Puffin](eksempel/0.7/udgivelse/lunde.svg) | 216 → **216** | 0% | 8.03 → **8.03 kB** | 0% |
 | [Bicycle](eksempel/0.7/udgivelse/cykel.svg) | 3,106 → **3,106** | 0% | 82.04 → **82.04 kB** | 0% |
 
-Puffin and Bicycle are byte-for-byte identical to their 0.5 exports. The other three have slightly higher color error and all five passed the release thresholds on white and black backgrounds in Chromium, Firefox and WebKit. The table uses Chromium results and uncompressed SVG sizes.
+In 0.7, the Puffin and Bicycle exports were byte-for-byte identical to their 0.5 exports. The other three had slightly higher color error and all five passed the release thresholds on white and black backgrounds in Chromium, Firefox and WebKit. The table uses Chromium results and uncompressed SVG sizes.
 
 [Release measurements and timings](eksempel/0.7/udgivelse/README.md) · [All five originals and traces side by side](eksempel/0.7/udgivelse/oversigt.png) · [Source images](tests/billeder.json)
 
 ## Choose a profile
 
-| [Puffin](eksempel/0.7/udgivelse/lunde.svg) | [Harbor](eksempel/0.7/udgivelse/havn.svg) | [Bicycle](eksempel/0.7/udgivelse/cykel.svg) |
+| [Puffin](docs/examples/puffin.svg) | [Harbor](docs/examples/harbor.svg) | [Bicycle](docs/examples/bicycle.svg) |
 | :---: | :---: | :---: |
 | <img src="eksempel/lunde.png" width="252" alt="Puffin made from flat turquoise and navy shapes"> | <img src="eksempel/havn/havn.png" width="252" alt="Fishing boat and colorful waterfront buildings at night"> | <img src="tests/billeder/cykel.png" width="252" alt="Bicycle drawing with fine spokes and hand lettering"> |
 | Logo · 216 nodes | Most detail · 429,394 nodes | Logo · 3,106 nodes |
 
 - **Logo** suits flat colors, lettering and line art.
-- **Kompakt** (Compact) keeps files smaller by dropping some fine detail. Harbor goes from 4.93 to 1.80 MB. [Compact Harbor SVG](eksempel/0.7/udgivelse/havn-kompakt.svg)
+- **Compact** keeps files smaller by dropping some fine detail. Harbor goes from 4.93 to 1.80 MB. [Compact Harbor SVG](eksempel/0.7/udgivelse/havn-kompakt.svg)
 - **Illustration** suits colorful graphics with many small outlines.
-- **Flest detaljer** (Most detail) keeps more of the subtle color differences in complex drawings and soft transitions.
+- **Most detail** keeps more of the subtle color differences in complex drawings and soft transitions.
 
-On detailed opaque images, **Ekstra forenkling** (Extra simplification) can cut file size further. Check thin lines and highlights before saving. [Harbor with extra simplification, 4.72 MB](eksempel/0.7/havn.svg)
+On detailed opaque images, **Extra simplification** can cut file size further. Check thin lines and highlights before saving. [Harbor with extra simplification, 4.72 MB](eksempel/0.7/havn.svg)
 
-Photos and paintings can turn into thousands of little shapes and produce large SVGs. For transparent artwork, check that your editor supports SVG masks. Preview the export at the size you plan to use, as downscaling can make small color steps visible. [Detailed guide in Danish](VEJLEDNING.md)
+Photos and paintings can turn into thousands of little shapes and produce large SVGs. For transparent artwork, check that your editor supports SVG masks. Preview the export at the size you plan to use, as downscaling can make small color steps visible. [User guide](GUIDE.md)
 
 ## How Kontur traces an image
 
@@ -94,7 +92,7 @@ The tracer is written in the [Blood programming language](https://blood-lang.org
 
 ## Build and test
 
-To build from source, you need Blood 0.0.25, Node.js and a WebAssembly linker. Run these commands from the repository root. See the [build guide in Danish](VEJLEDNING.md#byg-og-test) for linker and browser overrides.
+To build from source, you need Blood 0.0.25, Node.js and a WebAssembly linker. Run these commands from the repository root. See the [build guide](GUIDE.md#build-and-test) for linker and browser overrides.
 
 ```sh
 npm ci
