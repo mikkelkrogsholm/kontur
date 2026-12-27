@@ -18,6 +18,20 @@
 > [!NOTE]
 > Denne gren indeholder arbejdet på **0.6**. [Følg forsøgene](eksempel/0.6/forloeb.md), eller [hent udviklingsudgaven](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/0.6/Kontur.zip). Den stabile udgave ligger på [main](https://github.com/mikkelkrogsholm/kontur).
 
+## Hvad er blevet lettere i 0.6?
+
+På havnen bruger Kontur færre punkter, hvor en anden farve dækker kurven, eller hvor to nuancer ligger tæt. På båndet beregnes farvestoppene sammen, så der kan fjernes stop uden at flytte enderne. Lunden og cyklen giver identiske SVG-filer i de to udgaver.
+
+| Automatisk profil | Punkter i 0.5 | Punkter i 0.6 | Størrelse i 0.5 | Størrelse i 0.6 |
+| --- | ---: | ---: | ---: | ---: |
+| [Havn](eksempel/0.6/havn.svg) | 483.587 | **434.344** | 5,47 MB | **4,98 MB** |
+| [Kaffe](eksempel/0.6/kaffe.svg) | 81.746 | **73.405** | 849 kB | **777 kB** |
+| [Bånd](eksempel/0.6/baand.svg) | 2.201 | **1.442** | 106 kB | **65 kB** |
+
+![Originalen, 0.5 og 0.6 i samme forstørrelse. Læg mærke til de tynde rælinger ved redningskransen og båndets kant på mørk baggrund.](eksempel/0.6/udsnit.png)
+
+Filernes størrelse er målt uden komprimering. Havn og Kaffe har stadig mange små former. Alle tre motiver har en lidt større gennemsnitlig farvefejl end i 0.5. [Se de præcise målinger](eksempel/0.6/maalinger.md) og [sammenlign med VTracer og ImageTracerJS](tests/sammenligning-0.6.md).
+
 ## Prøv Kontur
 
 Pak [Kontur.zip](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/Kontur.zip) ud, og dobbeltklik på **Kontur.html**. Når filen er hentet, kan du slå nettet fra. Havnen og lunden følger med.
@@ -31,6 +45,8 @@ Pak [Kontur.zip](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/K
 </p>
 
 ## Fra PNG til SVG
+
+### Den stabile version 0.5
 
 Følg den blå bue fra turkis til violet. I 0.4 blev overgangen delt i synlige farvetrin. I 0.5 arbejder flere gradienter sammen på tværs af en fælles silhuet. Nederst kan du sammenligne den samme fold på sort baggrund.
 
@@ -89,4 +105,4 @@ npm test
 
 Hver bygning af traceren kører alle fem faste billeder gennem den færdige app. Testen tegner de gemte SVG-filer på lys og mørk baggrund og sammenligner dem med originalerne. Rapporten ligger i `build/maalinger/standard/README.md`.
 
-[Metode og tal](tests/README.md) · [Alle 20 forsøg i 0.5](eksempel/0.5/forloeb.md) · [VTracer og ImageTracerJS](tests/sammenligning-0.5.md) · [Billedkilder](tests/README.md#billedkilder)
+[Metode og tal](tests/README.md) · [Forsøg i 0.6](eksempel/0.6/forloeb.md) · [Uafhængig slutprøve](eksempel/0.6/slutproeve.md) · [VTracer og ImageTracerJS](tests/sammenligning-0.6.md) · [Billedkilder](tests/README.md#billedkilder)

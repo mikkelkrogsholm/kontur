@@ -166,25 +166,53 @@ pub fn cover(labels: [u8], width: u32, mut out: [u8]) -> u32 {
     1
 }
 
-// Only loosen the fit where all sixteen neighbours are painted over.
-priv fn covered_points(points: [u32], covered: [u8], w: u64, ink: u8,
-                       mut marks: [u8]) -> Vec<u8> {
+priv fn colour_edge(a: u32, b: u32, src: [u8], ids: [u8], inks: [u32], w: u64) -> u8 {
+    let ax = (a & 65535).to_u64()
+    let ay = (a >> 16).to_u64()
+    let bx = (b & 65535).to_u64()
+    let by = (b >> 16).to_u64()
+    let x = std.num.min(ax,bx)
+    let y = std.num.min(ay,by)
+    if x == 0 || y == 0 || x >= w || y >= ids.len()/w { return 0 }
+    let i = y*w+x
+    let j = if ay == by { i-w } else { i-1 }
+    let l = ids[i].to_u64()
+    let r = ids[j].to_u64()
+    if l == 0 || r == 0 || l >= inks.len() || r >= inks.len() { return 0 }
+    let contrast: i64 = 0
+    for k in 0..3 {
+        let d = src[4*i+k].to_i64()-src[4*j+k].to_i64()
+        let shift = (16-8*k).to_u32()
+        let e = channel(inks[l],shift).to_i64()-channel(inks[r],shift).to_i64()
+        contrast = std.num.max(contrast,std.num.max(std.num.max(d,-d),std.num.max(e,-e)))
+    }
+    if contrast <= 14 { 2 } else if contrast <= 24 { 1 } else { 0 }
+}
+
+priv fn contour_relief(points: [u32], src: [u8], ids: [u8], inks: [u32], w: u64,
+                       covered: [u8], ink: u8, mut marks: [u8], raw: [Pt]) -> Vec<u8> {
     let n = points.len()
     let freedom = Vec.filled<u8>(n,0)
+    let prev = colour_edge(points[n-1],points[0],src,ids,inks,w)
     for i in 0..n {
+        let next = colour_edge(points[i],points[(i+1)%n],src,ids,inks,w)
         let x = (points[i] & 65535).to_u64()
         let y = (points[i] >> 16).to_u64()
-        if x < w && y < covered.len()/w && covered[y*w+x] > ink { freedom[i] = 1 }
+        freedom[i] = if x < w && y < ids.len()/w && covered[y*w+x] > ink { 3 } else { std.num.min(prev,next) }
+        prev = next
     }
     for i in 0..n {
-        if freedom[i] != 0 && freedom[(i+n-1)%n] != 0 && freedom[(i+1)%n] != 0 { marks[i] = 0 }
+        if marks[i] == 0 { continue }
+        let safe = std.num.min(freedom[i],std.num.min(freedom[(i+n-1)%n],freedom[(i+1)%n]))
+        if safe == 3 || (safe == 2 && n >= 16 && cosine(raw,i,4) > 0.2) { marks[i] = 0 }
     }
     move freedom
 }
 
 priv fn sample_limit(freedom: [u8], i: u64, base: f64, strength: f64) -> f64 {
-    if freedom[i] == 0 { return base }
-    std.num.max(base,strength*strength)
+    if freedom.len() == 0 || freedom[i] == 0 { return base }
+    let tolerance = match freedom[i] { 1 => 0.32, 2 => 0.48, _ => 1.65 }
+    std.num.max(base,tolerance*tolerance*strength*strength)
 }
 
 priv fn line_error(p: [Pt], lo: u64, hi: u64, freedom: [u8], limit: f64, strength: f64) -> f64 {
@@ -326,7 +354,7 @@ priv fn fit_contour(points: [u32], tolerance: f64, preserve: u32, mut out: [f64]
     let w = width.to_u64()
     let active = strength > 0.0 && ink > 0 && ink < 193 && n >= 12 && w > 0 && labels.len() >= w &&
                  covered.len() == labels.len() && original.len() == 4*labels.len()
-    let freedoms = if active { covered_points(points,covered,w,ink.to_u8(),mut marks) }
+    let freedoms = if active { contour_relief(points,original,labels,inks,w,covered,ink.to_u8(),mut marks,raw) }
                    else { Vec.with_capacity<u8>(0) }
     if w > 0 && labels.len() >= w && src.len() == 4*labels.len() {
         let start = raw[0]
@@ -523,7 +551,7 @@ pub fn chords(cmd: [f64], mut offers: [u32]) -> u32 {
     pos.to_u32()
 }
 
-test "curve masks require a full two-pixel margin of overpaint" {
+test "curve masks distinguish hidden margins and visible contrast" {
     let w: u64 = 10
     let n: u64 = w*10
     let labels = Vec.filled<u8>(n,4)
@@ -532,11 +560,13 @@ test "curve masks require a full two-pixel margin of overpaint" {
     assert cover(labels,w.to_u32(),mut covered) == 1
     assert covered[5*w+5] == 2 && covered[3*w+5] == 4
     assert covered[w+5] == 0
-    let points: Vec<u32> = [(5 << 16) | 5, (3 << 16) | 5, (1 << 16) | 5]
-    let marks = Vec.filled<u8>(3,1)
-    let covered3 = covered_points(points,covered,w,3,mut marks)
-    assert covered3[0] == 0 && covered3[1] == 1 && covered3[2] == 0
-    assert marks[1] == 1
-    let covered4 = covered_points(points,covered,w,4,mut marks)
-    assert covered4[1] == 0
+    let px = Vec.filled<u8>(4*n,255)
+    let inks: Vec<u32> = [0,0,13158600,0,16777215]
+    let a: u32 = (6 << 16) | 5
+    let b: u32 = (6 << 16) | 6
+    assert colour_edge(a,b,px,labels,inks,w) == 0
+    labels[6*w+5] = 4
+    assert colour_edge(a,b,px,labels,inks,w) == 2
+    px[4*(6*w+5)] = 235
+    assert colour_edge(a,b,px,labels,inks,w) == 1
 }

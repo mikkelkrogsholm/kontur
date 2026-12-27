@@ -14,6 +14,24 @@ En valgt udgave må højst øge farvefejlen med 0,1 og sænke SSIM med 0,002 på
 
 Strategien vurderes hver femte iteration og arkitekturen hver tyvende. Efter tre forsøg uden fremgang ændres tilgang. Et væsentligt fremskridt er som udgangspunkt mindst 5 % færre punkter eller byte på et af de tre hovedmotiver uden væsentlig modgående udgift, eller et tilsvarende kvalitetsløft, der frigør plads til mere forenkling. Det afgøres for en hel strategi under ét. Mindre forbedringer kan beholdes. Stop ved opfyldte ambitionsmål, 100 iterationer eller tre fundamentalt forskellige metoder i træk uden væsentlig fremgang. Efter fastfrysning af versionen måles fem uafhængige originaler med både 0.5 og den valgte version.
 
+## Resultat efter 45 forsøg
+
+Forsøg **43** er valgt. Hver af de 225 eksporter er målt med samme metode. Den sidste kørsel af `npm test` genskabte alle fem SVG-filer byte for byte.
+
+[Målingerne for hvert forsøg](maalinger.md) · [Forstørrede detaljer](udsnit.png) · [Slutprøve på fem nye billeder](slutproeve.md) · [VTracer og ImageTracerJS](../../tests/sammenligning-0.6.md)
+
+| Motiv | Punkter | Færre punkter | Byte | Færre byte | Fejl hvid | SSIM hvid | Fejl sort | SSIM sort | Alfafejl |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Lunde](lunde.svg) | 216 | 0,0 % | 8.028 | 0,0 % | 0,819 | 0,99092 | 0,819 | 0,99092 | 0,0000 |
+| [Havn](havn.svg) | 434.344 | 10,2 % | 4.980.614 | 9,0 % | 6,054 | 0,96331 | 6,054 | 0,96331 | 0,0000 |
+| [Cykel](cykel.svg) | 3.106 | 0,0 % | 82.040 | 0,0 % | 4,592 | 0,95918 | 4,592 | 0,95918 | 0,0000 |
+| [Bånd](baand.svg) | 1.442 | 34,5 % | 64.734 | 38,7 % | 1,352 | 0,98993 | 1,732 | 0,95377 | 1,2590 |
+| [Kaffe](kaffe.svg) | 73.405 | 10,2 % | 776.791 | 8,5 % | 3,985 | 0,92677 | 3,985 | 0,92677 | 0,0000 |
+
+**Bånd** når begge grundmål med 1.442 punkter og 64.734 byte. Antallet af gradienter faldt fra 175 til 124 og antallet af farvestop fra 1.427 til 805. I original størrelse er der ingen nye målte farvespring i nogen af versionerne. Ved 400 px registrerer [den separate prøve](skala.json) 42 spring mod 23 i [0.5](skala-0.5.json). Det er en ulempe ved den nye udgave.
+
+**Havn og Kaffe** når ingen af deres grundmål. 19.712 af havnens 54.574 former og 4.947 af kaffebilledets 8.723 former er højst 3 × 3 pixels. Den lavere filstørrelse koster på begge billeder lidt farvenøjagtighed og struktur i forhold til 0.5. Ingen af de tre motiver når ambitionsmålene. **Lunde og Cykel** giver nøjagtig de samme SVG-filer som i 0.5.
+
 ## Beslutninger
 
 1. **Fravalgt** — Sammenlæg op til 12 delstreger ved projektion langs en korde, og afprøv også kubiske kurver. Havn fik 5.608 ekstra punkter. Begge store filer voksede.
@@ -122,3 +140,71 @@ De 36 slettede stop svarer til 2,4 % færre byte i forhold til 28. Større tilla
 ## H · Hvor præcise skal koordinaterne være i en stor tegning?
 
 3.446.340 tegn i Havn beskriver de enkelte konturer. Et grovere koordinatnet kan spare omkring 298.000 tegn. For at undgå at afrundingsfejl ophobes, skal hvert punkt beregnes i absolutte koordinater inden det gemmes i forhold til det foregående. Test særligt skarpe kanter.
+
+34. **Fravalgt** — Bevar 0,1 px på kurver ved farveforskelle over 42 i en kanal, og prøv 0,2 px på resten. Prisen for de mange skift mellem koordinatnet var større end gevinsten. Alle fem filer er uændrede, og beregningen tager længere tid.
+
+35. **Fravalgt** — Brug de eksisterende farvegrupper og tillad grovere placeringer ved fuld kontrast. Havn sparer 256.000 byte og Kaffe 34.791, men farvefejl og SSIM går over begge grænser på begge motiver.
+
+### Strategi efter 35 forsøg
+
+De mange små konturer indeholder ofte et skarpt punkt. Forsøg med blandet præcision skal vælge placering for hele grupper og holde den gamle præcision ved væsentlige kontraster. Hvis gevinsten stadig er lille, skal vi tilbage til at reducere antallet af nødvendige segmenter.
+
+36. **Fravalgt** — Beskyt former ved kontrast over 58 og beregn den billigste kombination af koordinatnet for hver farvegruppe. Der er ingen nettogevinst på nogen af de fem filer. De tre forsøg gav ingen brugbar ændring, så koordinaterne bevarer deres hidtidige præcision.
+
+## I · Vælg forenklinger samlet langs en kontur
+
+I stedet for at prøve den første tilgængelige sammenlægning af korte segmenter kan flere forslag vurderes samtidig. Den særlige udfordring er at vælge forenelige forslag og bevare kontrollen på den tegnede version.
+
+37. **Fravalgt** — Vælg en optimal kombination af korte korder mellem allerede godkendte ændringer. Kræv identiske pixels i en ekstra prøvetegning. Kaffe sparer ét punkt og tre byte. Det er for lidt til en ekstra gennemtegning af hele billedet.
+
+38. **Fravalgt** — Tillad en forskel på højst fire niveauer pr. kanal med identisk alfa. Det sparer 453 punkter og 2.259 byte på Kaffe, men giver ingen gevinst på Havn. De ekstra gennemtegninger og over 200 linjer kode for en gevinst under 1 % taler imod at beholde forsøget.
+
+39. **Fravalgt** — Afprøv op til seks gennemtegninger og en maksimal forskel på syv pr. farvekanal. Havn sparer 1.998 punkter. Kaffe mister 0,00223 i SSIM mod 0.5. Det overskrider grænsen. Valg mellem flere mulige kurver gav heller ikke et væsentligt fremskridt.
+
+## J · Sammenhæng i paletten før konturerne dannes
+
+Undersøg, om pixels, der passer næsten lige godt til to farver, kan tildeles efter naboerne. En tildeling, der reducerer antallet af skift mellem farverne, kan fjerne små konturer, før der skal tilpasses kurver.
+
+40. **Fravalgt** — Lad otte naboer påvirke et tvetydigt farvevalg efter afstanden til deres originale pixelværdier. Med vægt 420 og et budget på 0,05 pr. kanal falder antallet af nye spring på Havn fra 3.397 til 2.915. På Kaffe mister vi 0,00228 SSIM mod 0.5.
+
+### Strategi og arkitektur efter 40 forsøg
+
+- Bevar adskillelsen mellem farvetildeling, kurvetilpasning, prøvetegning og eksport. En ekstra gennemgang af kurverne efter prøvetegning krævede op til seks nye gengivelser og gav for lidt. Færre farveskift inden kurverne dannes kan stadig være en fordel. Test en forsigtig variant og vægt originalens lysforskel.
+- På Havn står koordinaterne for 3.446.340 af 5.011.873 byte. Farveangivelserne fylder omkring 826.000 byte. Grov afrunding af alle koordinaterne gav for stor synlig forskel. De mange særskilte farveflader er fortsat flaskehalsen. På Kaffe er mere end halvdelen af formerne højst 3 × 3 pixels.
+- Bånd har 805 farvestop. De optager 32.165 byte i SVG-filen. At nærme sig 35.000 byte for hele filen vil kræve en anden beskrivelse af de glatte felter, med færre uafhængige farverækker. Den ekstra kontrol ved 400 px skal stadig indgå.
+
+41. **Fravalgt** — Med vægt 300 og et budget på 0,03 overholder alle fem billeder grænserne, og der er færre spring. På Havn stiger farvefejlen til 6,066. Filen får 1.156 punkter og 24.737 byte mere. På Kaffe er besparelsen kun 303 byte.
+
+42. **Beholdt** — Begræns stigningen i lysfejl ved valg af nabofarve til to niveauer. På Kaffe går tabet i SSIM fra 0,00183 til 0,00026. På Havn går det fra 0,00094 til 0,00062. Farvefejlen falder på begge, og Havn får 338 færre spring. Prisen er 9.528 og 8.808 byte. Ved 400 px går Kaffe tilbage med 52 ekstra spring. Den genvundne margin i original størrelse åbner for at genprøve forenkling på de svage kontraster.
+
+43. **Beholdt** — Genprøv tolerancerne fra forsøg 25 på den lysbeskyttede farvetildeling. Nu består alle fem. Begge store filer kommer for første gang under 90 % af det oprindelige antal punkter i samme godkendte udgave. Havn passerer desuden 5 MB og får 2.984 spring mod 3.442 i 0.5.
+
+44. **Fravalgt** — Ved at rykke kontrastgrænserne fra 14 og 24 til 17 og 27 sparer vi yderligere 2.113 og 906 punkter. På Kaffe er SSIM-tabet 0,00199914 uden afrunding. Valget ligger så tæt på grænsen, at den lille besparelse ikke opvejer risikoen på andre billeder.
+
+45. **Fravalgt** — Tillad en lidt blødere kurve for forskelle i farvetone, når lysstyrkerne ligger tæt. Havn sparer 296 punkter, mens Kaffe vokser med 30. De få ekstra besparelser opvejer ikke den ekstra logik og tabet af præcision.
+
+### Strategi efter 45 forsøg og stopregel
+
+Forsøg 43 vælges til slutprøven. De tre seneste metoder har ikke omsat deres forbedringer i en væsentligt lettere tegning.
+
+| Metode | Bedste gevinst i den valgte udgave | Afgørelse |
+| --- | --- | --- |
+| H · Koordinatnet ved eksport | Ingen | Den store besparelse overskred kvalitetsgrænserne. |
+| I · Dynamisk valg mellem overlappende kurver | Ingen | 0,61 % på Kaffe ville kræve en ekstra tegning af hele billedet. |
+| J · Nabovægtet farvevalg og efterfølgende kurvetilpasning | 1,63 % færre punkter og 1,00 % færre byte på Kaffe | Beholdt. På Havn svarer gevinsten til 0,89 % og 0,62 %. |
+
+Der kom et kvalitetsløft i forsøg 42. Det kunne omsættes i 2,65 % færre punkter på Kaffe fra 42 til 43. Selv tæt på strukturgrænsen i 44 var besparelsen fra 42 kun 3,85 %. Færre spring på Havn er nyttige, men den samlede gevinst i præcision og redigerbarhed frigjorde ikke en forenkling i størrelsesordenen 5 %. Derfor stopper udviklingsforsøgene her, før loftet på 100.
+
+## Hvad kan give større forbedringer?
+
+- Prøv en fælles kurve for skellet mellem to farver. I dag kan den samme kant optræde i flere overlappende konturer. Mål sømme ved flere zoomniveauer, før de enkelte lag afkortes.
+- På grafiske illustrationer kan gentagne vinduer, planker og bogstavdele måske genbruges som redigerbare SVG-symboler. Optæl både unikke punkter og punkter efter udfoldning, så reelle gevinster kan adskilles fra en ændret optælling.
+- På bløde flader kan en model tilpasset foldens retning erstatte nogle af de vandrette forløb. En ny prøve bør vægte samlinger ved flere opløsninger og beholde kontrollen på både sort og hvid.
+- Sammenlign flere programmer ved ens filstørrelser på et større sæt nye billeder. De fem faste viser ændringer mellem versionerne, men er ikke nok til at fastslå en international placering.
+
+## Slutkontrol
+
+- `npm test` bestod. 32 Blood-prøver, ingen lintfund, 500 tilfældigt sammensatte farveforløb med fast startværdi samt et dobbelt farvestop. De særlige prøver af tynde streger, masker, kurver og den komplette offlinebrugerflade bestod også.
+- [De fem faste billeder](resultat.json) og [de fem nye billeder](slutproeve.md) bestod grænserne på begge baggrunde, også ved kontrol med ti decimaler. SVG-filerne kunne desuden læses med `xmllint` og tegnes med `rsvg-convert`. Skæret på Stjerne viser, at en uændret alfafejl kan være høj.
+- [Kompakt](kompakt.json) betyder en anden afvejning. Havn fylder 1.802.073 byte med 153.419 punkter og en farvefejl på 9,266. Det er for stor en fejl til målet for den automatiske profil. [Kontrollen uden lokal forenkling og delvis gennemsigtighed](uden.json) viser virkningen af at slå begge funktioner fra.
+- I den [afgrænsede sammenligning](../../tests/sammenligning-0.6.md) gav Kontur den mindste fil på fire af de fem billeder. På Kaffe fyldte VTracer med standardindstillinger 757.625 byte og havde en farvefejl på 10,508 mod 3,985 i Kontur.

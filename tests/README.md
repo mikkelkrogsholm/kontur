@@ -4,6 +4,26 @@
 
 Ved hver iteration kører `./build.sh` hele prøven. Se altid på resultaterne for hvert billede. En gennemsnitsværdi kan skjule tab af små bogstaver, tynde streger eller gennemsigtighed.
 
+## Udviklingsgrenen 0.6
+
+[De fem billeder](../eksempel/0.6/oversigt.png) · [Forstørrede udsnit](../eksempel/0.6/udsnit.png) · [Forsøg og valg](../eksempel/0.6/forloeb.md) · [Målinger](../eksempel/0.6/maalinger.md) · [Sammenligning med andre programmer](sammenligning-0.6.md)
+
+`npm test` tester først Blood-koden og bygger programmet med `./build.sh`. Derefter sammenligner [kvalitetskontrollen](quality.cjs) hvert motiv med [den låste 0.5](../eksempel/0.5/resultat.json). Den tillader højst 0,1 mere gennemsnitlig farvefejl, højst 0,002 lavere SSIM og ingen forøgelse af alfafejlen. Grænserne gælder både på sort og hvid. Den færdige SVG må ikke indeholde indlejrede billeder. Andre prøver dækker blandt andet huller, tynde streger, bratte farveskift, gradienter, offlinebrug og eksport.
+
+### Uafhængig slutprøve
+
+[De fem ekstra PNG-filer](slutproeve-0.6.json) blev valgt før udviklingsforsøgene. De ligger på testmaskinen og følger ikke med projektet. Stierne kan ændres lokalt, hvis filer med samme SHA-256 findes andre steder. Billederne blev holdt ude af de faste tests. Ved gentagelse kræves 0.5 fra `main` og 0.6 fra denne gren.
+
+```sh
+mkdir -p build/06/base
+git show origin/main:Kontur.html > build/06/base/Kontur.html
+node tests/suite.cjs slutproeve 0.5
+node tests/suite.cjs slutproeve
+node tests/quality.cjs build/maalinger/slutproeve-0.5/resultat.json build/maalinger/slutproeve/resultat.json
+```
+
+[Se de to målinger](../eksempel/0.6/slutproeve.md). I den ekstra [skalaprøve](scale.cjs) er den længste side 400 pixels. Her undersøges lodrette forskelle på tre nabopixels. Tallet for spring kan sammenlignes på tværs af versionerne ved denne størrelse. Det er en anden prøve end målingen ved fuld opløsning.
+
 ## Resultat fra 0.5 med glatte farveflader
 
 [Måledata fra 0.5](../eksempel/0.5/resultat.json) · [Alle 100 målinger](../eksempel/0.5/maalinger.md) · [Beslutninger i de 20 forsøg](../eksempel/0.5/forloeb.md) · [0.4 som reference](reference-0.4.json) · [Programmet med Bånd åbent](../eksempel/0.5/Kontur.png)

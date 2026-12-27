@@ -273,6 +273,107 @@ pub fn segment(src: [u8], width: u32, mut labels: [u8], mut inks: [u32],
     k.to_u32()
 }
 
+priv fn rgb_distance(a: u32, b: u32) -> u32 {
+    let distance: u32 = 0
+    for k in 0..3 {
+        let shift = (8*k).to_u32()
+        let x = ((a >> shift)&255).to_i32()
+        let y = ((b >> shift)&255).to_i32()
+        distance += std.num.max(x-y,y-x).to_u32()
+    }
+    distance
+}
+
+priv fn label_light_error(a: u32, b: u32) -> i32 {
+    let r = (a >> 16).to_i32() - (b >> 16).to_i32()
+    let g = ((a >> 8)&255).to_i32() - ((b >> 8)&255).to_i32()
+    let d = (a&255).to_i32() - (b&255).to_i32()
+    let luma = 54*r+183*g+19*d
+    std.num.max(luma,-luma)
+}
+
+// Move ambiguous labels towards neighbours with similar source colour.
+// A Potts term rewards continuing the same label across those edges.
+@export("kt_regularize")
+pub fn regularize(src: [u8], width: u32, mut ids: [u8], inks: [u32],
+                  strength: u32, allowance: u32) -> u32 {
+    let w = width.to_u64()
+    let n = ids.len()
+    if w < 3 || n < 3*w || n%w != 0 || n > 4194304 || src.len() != 4*n ||
+        inks.len() < 3 || inks.len() > 193 || strength == 0 || allowance == 0 { return 0 }
+    let counts = Vec.filled<u32>(inks.len(),0)
+    for i in 0..n {
+        let label = ids[i].to_u64()
+        if label == 0 || label >= inks.len() || src[4*i+3] != 255 { return 0 }
+        counts[label] += 1
+    }
+    let weight = std.num.min(strength,1500).to_i32()
+    let budget = 3*n*std.num.min(allowance,25).to_u64()/100
+    let changed: u32 = 0
+    for pass in 0..2 {
+        for t in w..(n-w) {
+            let i = if pass == 0 { t } else { n-1-t }
+            if i%w == 0 || i%w == w-1 { continue }
+            let own = ids[i].to_u64()
+            if counts[own] <= 1 { continue }
+            let around = [i-1,i-w-1,i-w,i-w+1,i+1,i+w+1,i+w,i+w-1]
+            let sides: [u64; 8] = [ids[around[0]].to_u64(),ids[around[1]].to_u64(),
+                ids[around[2]].to_u64(),ids[around[3]].to_u64(),ids[around[4]].to_u64(),
+                ids[around[5]].to_u64(),ids[around[6]].to_u64(),ids[around[7]].to_u64()]
+            if sides[0] == own && sides[2] == own && sides[4] == own && sides[6] == own { continue }
+            let links: u32 = 0
+            let cardinal: u32 = 0
+            for j in 0..8 {
+                if sides[j] != own { continue }
+                if j%2 == 0 { cardinal += 1 }
+                if sides[(j+7)%8] != own { links += 1 }
+            }
+            // Avoid cutting thin connections where the existing local
+            // label has support on opposite sides of this pixel.
+            if cardinal >= 2 && links > 1 { continue }
+            let c = rgb(src,4*i)
+            let votes: [i32; 8] = [0; 8]
+            let own_votes = 0
+            for j in 0..8 {
+                let contrast = gap(c,rgb(src,4*around[j])).to_i32()
+                let edge = std.num.max(0,1400-contrast)
+                votes[j] = edge*weight/(if j%2 == 0 { 1400 } else { 2100 })
+                if sides[j] == own { own_votes += votes[j] }
+            }
+            let unary = gap(c,inks[own]).to_i32()
+            let best = unary-own_votes
+            let pick = own
+            for j in [0u64,2,4,6] {
+                let label = sides[j]
+                if label == own || votes[j] == 0 { continue }
+                let cost = gap(c,inks[label]).to_i32()
+                if cost > unary+weight || cost > unary+850 { continue }
+                if label_light_error(c,inks[label]) > label_light_error(c,inks[own])+512 { continue }
+                let support = 0
+                let matches: u32 = 0
+                for k in 0..8 {
+                    if sides[k] != label || votes[k] == 0 { continue }
+                    support += votes[k]
+                    matches += 1
+                }
+                if matches < 2 { continue }
+                let score = cost-support
+                if score < best { best = score; pick = label }
+            }
+            if pick == own { continue }
+            let extra = rgb_distance(c,inks[pick]).to_i32()-rgb_distance(c,inks[own]).to_i32()
+            let charge = std.num.max(0,extra).to_u64()+rgb_distance(inks[own],inks[pick]).to_u64()/8+1
+            if charge > budget { continue }
+            budget -= charge
+            ids[i] = pick.to_u8()
+            counts[own] -= 1
+            counts[pick] += 1
+            changed += 1
+        }
+    }
+    changed
+}
+
 // Suggest a profile from the distribution of coarse colours. A few
 // blended edge pixels should not turn a flat logo into a rich drawing.
 @export("kt_profile")
@@ -297,4 +398,26 @@ pub fn suggest(src: [u8]) -> u32 {
     if covered*100 >= n*90 { return 0 }
     if n > 2200000 || covered*100 < n*9 { return 2 }
     3
+}
+
+test "palette regularization moves an ambiguous pixel and keeps a thin dark line" {
+    let w: u64 = 20
+    let n: u64 = w*20
+    let src = Vec.filled<u8>(4*n,255)
+    let ids = Vec.filled<u8>(n,1)
+    let inks: Vec<u32> = [0,3289650,4605510,0]
+    let ambiguous = 5*w+5
+    ids[0] = 2
+    ids[ambiguous] = 2
+    for p in 0..n {
+        if p%w == 12 { ids[p] = 3 }
+        let level = if p == ambiguous { 61u8 } else if ids[p] == 3 { 0u8 } else { 50u8 }
+        for k in 0..3 { src[4*p+k] = level }
+    }
+    src[3] = 254
+    assert regularize(src,w.to_u32(),mut ids,inks,420,5) == 0
+    src[3] = 255
+    assert regularize(src,w.to_u32(),mut ids,inks,420,5) == 1
+    assert ids[ambiguous] == 1 && ids[0] == 2
+    for y in 0..20 { assert ids[y*w+12] == 3 }
 }

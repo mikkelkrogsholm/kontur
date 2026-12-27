@@ -7,7 +7,7 @@ function fitRing(e, ptr, len, buffer, options, image, vertices, plan, ring) {
   let size;
   if(plan?.cover){
     const n=plan.w*plan.h;
-    size=e.kt_fit_relief(...args,plan.src,4*n,plan.cover,n,ring.ink,1.65);
+    size=e.kt_fit_relief(...args,plan.src,4*n,plan.cover,n,ring.ink,1);
   }else if(plan && plan.weighted!==false){
     size=e.kt_fit_weighted(...args,plan.src,4*plan.w*plan.h);
   }else size=e.kt_fit(...args);
@@ -218,6 +218,7 @@ function trace(input,report=()=>{}) {
   if(opaque)for(let i=3;i<sourceBytes.length;i+=4){
     if(sourceBytes[i]!==255){opaque=false;break}
   }
+  if(opaque && options.limit>128 && !options.remove)e.kt_regularize(src,4*n,w,map,n,inks,colors+1,480,5);
   if(optimize)e.kt_join(src,4*n,w,map,n,inks,colors+1,skip);
   if(opaque && options.limit>128 && !options.remove)e.kt_edge_islands(src,4*n,w,map,n,colors,24);
   const size=e.kt_rings(map,n,w,colors,options.noise,skip,output,capacity,owners,shade?n:0)>>>0;

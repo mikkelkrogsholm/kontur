@@ -1,4 +1,4 @@
-# Sådan bruger du Kontur 0.5
+# Sådan bruger du Kontur 0.6
 
 [**Åbn Kontur**](Kontur.html) · [Test på fem billeder](tests/README.md) · [Fast arbejdsmetode](AGENTS.md) · [Sammenligning med andre programmer](tests/sammenligning-0.5.md) · [Havnen i 0.2](eksempel/havn/README.md) · [Lunden](eksempel/README.md) · [Tilbage til forsiden](README.md)
 
@@ -6,13 +6,19 @@ Kontur laver PNG, JPG og WebP om til SVG med lukkede, redigerbare kurver. Dobbel
 
 ![Båndet på sort baggrund med originalen til venstre for skyderen og SVG til højre](eksempel/0.5/Kontur.png)
 
+## Færre punkter i 0.6
+
+Når du vælger **Flest detaljer** og **Forenkl lokalt**, kan Kontur nu samle små blandingsfarver langs kanterne og forenkle skjulte konturer. Det er især nyttigt på farverige illustrationer. Ved bløde overgange bliver farverne i hvert forløb tilpasset samlet. [Se forstørrelser](eksempel/0.6/udsnit.png) og [hele sammenligningen](eksempel/0.6/forloeb.md).
+
+Til grafik med gennemsigtige kanter er det en god idé at kontrollere baggrunden på både sort og hvid og ved den størrelse, grafikken skal bruges i. Nogle små farvespring viser sig først ved nedskalering. Tegneprogrammet skal kunne læse SVG-masker.
+
 ## Bløde farveovergange i 0.5
 
 På [Bånd](eksempel/0.5/baand.svg) er de brede farvetrin væk fra den blå bue og det orange højlys. SVG-filen er gået fra 338.663 til **105.637 byte** og fra 30.220 til **2.201 punkter**. [Sammenlign originalen med 0.4 og 0.5](eksempel/0.5/gradienter.png), eller hent [en mindre version med Kompakt](eksempel/0.5/baand-kompakt.svg). Standardeksporterne af Lunde, Havn, Cykel og Kaffe er identiske med 0.4.
 
 Når farven ændrer sig blødt i to retninger, kombinerer Kontur vandrette farveovergange med en lodret udtoning. En fælles maske styrer silhuet og huller. På en enkel flade kan fire hjørnefarver være nok. Ved skarpe folder deles fladen op. Tynde streger kan få Kontur til at vælge almindelige konturer for hele billedet.
 
-På Bånd kræver den nye metode 175 gradienter med 1.427 farvestop. I 0.4 var tallene 272 og 550. De mange stop og brugen af masker er værd at kende, hvis du vil arbejde videre med filen i et tegneprogram. Importen skal understøtte SVG-masker. Brug **Kompakt** for færre stop, eller slå **Forenkl lokalt** fra for at bruge den traditionelle opdeling i farvefelter.
+På Bånd kræver metoden i 0.5 175 gradienter med 1.427 farvestop. I 0.4 var tallene 272 og 550. De mange stop og brugen af masker er værd at kende, hvis du vil arbejde videre med filen i et tegneprogram. Importen skal understøtte SVG-masker. Brug **Kompakt** for færre stop, eller slå **Forenkl lokalt** fra for at bruge den traditionelle opdeling i farvefelter.
 
 [Se alle fem billeder](eksempel/0.5/oversigt.png) · [Læs beslutningerne i de 20 forsøg](eksempel/0.5/forloeb.md) · [Se hvert billedes målinger](eksempel/0.5/maalinger.md)
 
