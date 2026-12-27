@@ -15,6 +15,9 @@
   <a href="#prøv-kontur">Kom i gang</a>　·　<a href="#fra-png-til-svg">Før og efter</a>　·　<a href="VEJLEDNING.md">Vejledning</a>　·　<a href="#byg-og-test">Byg selv</a>
 </p>
 
+> [!NOTE]
+> Denne gren indeholder arbejdet på **0.6**. [Følg forsøgene](eksempel/0.6/forloeb.md), eller [hent udviklingsudgaven](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/0.6/Kontur.zip). Den stabile udgave ligger på [main](https://github.com/mikkelkrogsholm/kontur).
+
 ## Prøv Kontur
 
 Pak [Kontur.zip](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/Kontur.zip) ud, og dobbeltklik på **Kontur.html**. Når filen er hentet, kan du slå nettet fra. Havnen og lunden følger med.
@@ -77,7 +80,7 @@ På dette motiv er standardfilen **69 % mindre** og har **93 % færre punkter**.
 For at bruge Kontur skal du blot [hente programmet](https://github.com/mikkelkrogsholm/kontur/raw/refs/heads/main/Kontur.zip). For at bygge fra kildekoden skal du have Blood 0.0.25, Node.js og en WebAssembly-linker. [Byggevejledningen](VEJLEDNING.md#byg-og-test) beskriver alternativer til standardstierne.
 
 ```sh
-git clone https://github.com/mikkelkrogsholm/kontur.git
+git clone --branch 0.6 https://github.com/mikkelkrogsholm/kontur.git
 cd kontur
 npm ci
 npx playwright-core install --only-shell chromium

@@ -78,6 +78,8 @@ module.exports=function report(dir,cases,run,reference){
   md.push(...comparison(cases,run,v03,'Ændring siden 0.3'));
   const ref04=path.join(__dirname,'reference-0.4.json');
   if(fs.existsSync(ref04))md.push(...comparison(cases,run,JSON.parse(fs.readFileSync(ref04,'utf8')),'Ændring siden 0.4'));
+  const ref05=require('../eksempel/0.5/resultat.json');
+  md.push(...comparison(cases,run,ref05,'Ændring siden 0.5'));
   md.push('## Farveovergange','','| Motiv | Gradienter | Stop | Farvetrin ↓ | Undersøgte nabopar | Lokal farvefejl ↓ |','| --- | ---: | ---: | ---: | ---: | ---: |');
   for(const {id,name} of passed){
     const v=run.images[id];

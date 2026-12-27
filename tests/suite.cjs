@@ -8,24 +8,27 @@ const {createHash}=require('node:crypto');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright-core');
 const load=require('./metrics.cjs');
-const cases=require('./billeder.json');
+const holdout=process.argv[2]==='slutproeve';
+const cases=require(holdout?'./slutproeve-0.6.json':'./billeder.json');
 const report=require('./report.cjs');
 
 process.chdir(path.join(__dirname,'..'));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-const app='Kontur.html', appHash=hash(fs.readFileSync(app));
 const trial=process.argv.slice(2);
+const prior=holdout && trial[1]==='0.5';
+const app=prior?'build/06/base/Kontur.html':'Kontur.html', appHash=hash(fs.readFileSync(app));
 const [setting,amount]=trial;
 const classic=setting==='uden' && trial.length===1;
 const compact=setting==='kompakt' && trial.length===1;
-if(trial.length && !classic && !compact && (trial.length!==2 || !['smooth','noise'].includes(setting) ||
+if(holdout && trial.length!==(prior?2:1))throw Error('Run node tests/suite.cjs slutproeve [0.5]');
+if(trial.length && !classic && !compact && !holdout && (trial.length!==2 || !['smooth','noise'].includes(setting) ||
     !/^(?:[1-9][0-9]?|100)$/.test(amount))){
-  throw Error('Run node tests/suite.cjs [uden | kompakt | smooth|noise <positive increment>]');
+  throw Error('Run node tests/suite.cjs [uden | kompakt | slutproeve [0.5] | smooth|noise <positive increment>]');
 }
 const label=trial.length?trial.join('-'):'standard';
 const dir=path.join('build','maalinger',label);
 fs.mkdirSync(dir,{recursive:true});
-const reference=require('./reference-0.2.json');
+const reference=holdout ? {images:Object.fromEntries(cases.map(item=>[item.id,item]))}:require('./reference-0.2.json');
 assert.deepEqual(cases.map(item=>item.id).sort(),Object.keys(reference.images).sort(),'Reference and fixture lists differ');
 assert.equal(new Set(cases.map(item=>item.id)).size,5,'Expected five distinct cases');
 assert.equal(new Set(cases.map(item=>item.sha256)).size,5,'Expected five distinct originals');
@@ -61,16 +64,16 @@ async function measure(browser,item){
     }
     const profile=await page.inputValue('#profile');
     // The historical tests change exactly one setting relative to 0.2.
-    if(setting && !compact && await page.isVisible('#simplify')){
+    if(setting && !holdout && !compact && await page.isVisible('#simplify')){
       t=performance.now();
       await page.uncheck('#simplify');
       await wait();
     }
-    if(setting && !compact && await page.isVisible('#transparency')){
+    if(setting && !holdout && !compact && await page.isVisible('#transparency')){
       await page.uncheck('#transparency');
       await wait();
     }
-    if(setting && !classic && !compact){
+    if(setting && !holdout && !classic && !compact){
       t=performance.now();
       await page.evaluate(({setting,amount})=>{
         const el=document.getElementById(setting);
@@ -150,5 +153,7 @@ async function measure(browser,item){
     }
   }finally{await browser.close()}
   assert.equal(hash(fs.readFileSync(app)),appHash,'Kontur.html changed during the run, please repeat');
-  report(dir,cases,run,reference);
+  if(holdout){
+    fs.writeFileSync(path.join(dir,'resultat.json'),JSON.stringify(run,null,2)+'\n');
+  }else report(dir,cases,run,reference);
 })().catch(err=>{console.error(err);process.exitCode=1});

@@ -4,7 +4,7 @@
 let engine;
 function fitRing(e, ptr, len, buffer, options, image, vertices, plan, ring) {
   const args=[ptr,len,options.tolerance,+options.corners,buffer,7*len+2,...image];
-  const size=plan ? e.kt_fit_weighted(...args,plan.src,4*plan.w*plan.h) : e.kt_fit(...args);
+  const size=plan && plan.weighted!==false ? e.kt_fit_weighted(...args,plan.src,4*plan.w*plan.h) : e.kt_fit(...args);
   if (!size) throw Error('En kontur er for kompleks. Prøv færre farver eller mere støjfilter.');
   if(plan && (size>=17 || ring.area<0 || ring.children.length))propose(e,plan,ring,buffer,size);
   const cmd = new Float64Array(e.memory.buffer, buffer, size);
@@ -214,7 +214,12 @@ function trace(input,report=()=>{}) {
   const {layers,longest,loops}=readRings(new Uint32Array(e.memory.buffer,output,size),colors>12);
   const buffer=alloc((longest*7+2)*8);
   const image=[src,4*n,map,n,inks,options.limit>12?193:13,options.mode===0?w:0,skip];
-  const plan=optimize ? {w,h,src,boxes:[],tmp:alloc(36*longest),capacity:9*longest} : null;
+  let opaque=optimize;
+  const sourceBytes=new Uint8Array(pixels);
+  if(opaque)for(let i=3;i<sourceBytes.length;i+=4){
+    if(sourceBytes[i]!==255){opaque=false;break}
+  }
+  const plan=optimize ? {w,h,src,opaque,boxes:[],tmp:alloc(36*longest),capacity:9*longest} : null;
   function fit(capture) {
     const vertices=capture && input.id ? [] : null;
     let nodes=0, curves=0, shapes=0;
@@ -357,11 +362,92 @@ function joinBandProfiles(intervals,profiles) {
   return store;
 }
 
+// Measure the alpha mask by itself, using the same tenths-of-a-pixel
+// path and even-odd fill as the exported SVG.
+function sheetOutline(e,alloc,w,h,src,mask,inks,output,capacity,options,capture) {
+  const pixels=w*h;
+  const size=e.kt_rings(mask,pixels,w,13,1,0,output,capacity,0,0)>>>0;
+  if(!size || size===4294967295)return;
+  const {layers,longest}=readRings(new Uint32Array(e.memory.buffer,output,size),true);
+  const shells=layers.get(1)?.shells;
+  if(!shells?.length)return;
+  const rings=shells.flatMap(s=>[s,...s.children]);
+  const buffer=alloc(8*(7*longest+2)),source=[src,4*pixels,mask,pixels,inks,193,w,0];
+  function collect(make) {
+    const vertices=capture?[]:null;
+    let d='',nodes=0,curves=0;
+    for(const ring of rings){
+      const part=make(ring,vertices);
+      d+=part.d;nodes+=part.nodes;curves+=part.curves;
+    }
+    return {d,nodes,curves,vertices,loops:rings.length};
+  }
+  function fit(tolerance,plan=null) {
+    const settings={...options,compact:true,tolerance};
+    return collect((ring,vertices)=>fitRing(e,output+4*ring.index,ring.len,buffer,settings,source,vertices,plan,ring));
+  }
+  const base=fit(options.tolerance);
+  if(options.limit<=128 || base.nodes<16 || base.nodes>20000)return base;
+  const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+  if(!ctx)return base;
+  ctx.scale(.1,.1);
+  function render(d){
+    ctx.clearRect(0,0,10*w,10*h);
+    ctx.fill(new Path2D(d),'evenodd');
+    return ctx.getImageData(0,0,w,h).data;
+  }
+  const original=render(base.d);
+  function compare(a,b,left=0,top=0,right=w,bottom=h){
+    const rgba=new Uint8Array(e.memory.buffer,src,4*pixels);
+    let loss=0;
+    for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+      const i=4*(y*w+x)+3;
+      if(a[i]===b[i])continue;
+      const added=Math.abs(b[i]-rgba[i])-Math.abs(a[i]-rgba[i]);
+      // Guard the worst local change as well as the total alpha error.
+      if(added>32 || Math.abs(b[i]-a[i])>112)return Infinity;
+      loss+=added;
+    }
+    return loss;
+  }
+  let best=base,reference=original,tolerance=options.tolerance;
+  for(const candidate of [.78,.56,.4,.3]){
+    if(candidate<=options.tolerance)continue;
+    const trial=fit(candidate);
+    if(trial.nodes>=best.nodes)continue;
+    const alpha=render(trial.d);
+    if(compare(original,alpha)>0)continue;
+    best=trial;reference=alpha;tolerance=candidate;
+  }
+  const plan={w,h,src,weighted:false,boxes:[],tmp:alloc(36*longest),capacity:9*longest};
+  const fitted=fit(tolerance,plan);
+  if(!plan.boxes.length)return best;
+  const boxes=Uint32Array.from(plan.boxes);
+  function shorten() {
+    return collect((ring,vertices)=>ring.edit
+      ? encodeRing(ring.edit.cmd,vertices,ring.edit.cuts,boxes,0)
+      : fitRing(e,output+4*ring.index,ring.len,buffer,{...options,compact:true,tolerance},source,vertices));
+  }
+  // A corner that fits better can pay for a small loss elsewhere.
+  // Local peak and full-mask checks remain independent.
+  for(const allowance of [18,6,0]){
+    const alpha=render(shorten().d);
+    for(let i=0;i<boxes.length;i+=5){
+      if(boxes[i+4] && compare(reference,alpha,boxes[i],boxes[i+1],boxes[i+2],boxes[i+3])>allowance*boxes[i+4]){
+        boxes[i+4]=0;
+      }
+    }
+    const trial=shorten();
+    if(trial.nodes<fitted.nodes && compare(original,render(trial.d))<=0)return trial;
+  }
+  return best;
+}
+
 // Horizontal gradients overlap by one sampling interval. A shared
 // opacity mask interpolates vertically. Internal colour boundaries use
 // their own paths, while the silhouette and its holes are traced once.
 function blendSurface(e,alloc,w,h,src,inks,options,capture) {
-  const [step,stopTolerance]=options.limit<=32?[32,4]:options.limit<=128?[26,3.2]:[20,2.5];
+  const [step,stopTolerance]=options.limit<=32?[32,4]:options.limit<=128?[26,3.2]:[28,3.45];
   const guard=4, pixels=w*h, stripes=2*step*w;
   const mask=alloc(pixels),ids=alloc(stripes);
   const capacity=Math.max(8192,Math.min(pixels*6,1600000));
@@ -371,7 +457,7 @@ function blendSurface(e,alloc,w,h,src,inks,options,capture) {
   for(let i=0;i<pixels;i++)silhouette[i]=+(image[4*i+3]>=128);
   const vertices=capture?[]:null,gradients=new Map();
   let nodes=0,loops=0,curves=0,buf=0,allocated=0,stops=0;
-  function geometry(ptr,n,count,y,outline,absorbed) {
+  function geometry(ptr,n,count,y,absorbed) {
     const size=e.kt_rings(ptr,n,w,Math.max(13,count),1,0,output,capacity,0,0)>>>0;
     if(!size||size===4294967295)return;
     const raw=new Uint32Array(e.memory.buffer,output,size);
@@ -380,10 +466,10 @@ function blendSurface(e,alloc,w,h,src,inks,options,capture) {
     const paths=new Map();
     // Coalesce collinear endpoints and choose the shortest implicit close
     // on these rings too, without changing their fitting tolerance.
-    const fit={...options,compact:true,tolerance:outline?options.tolerance:Math.max(.5,options.tolerance)};
-    const source=outline?[src,4*pixels,mask,pixels,inks,193,w,0]:[ptr,0,ptr,0,inks,0,0,0];
+    const fit={...options,compact:true,tolerance:Math.max(.95,options.tolerance)};
+    const source=[ptr,0,ptr,0,inks,0,0,0];
     for(const [ink,{shells}] of layers){
-      if(!outline&&(ink===1||absorbed?.has(ink)))continue;
+      if(ink===1||absorbed?.has(ink))continue;
       let d='';
       for(const shell of shells)for(const ring of [shell,...shell.children]){
         const address=output+4*ring.index;
@@ -398,8 +484,11 @@ function blendSurface(e,alloc,w,h,src,inks,options,capture) {
     }
     return paths;
   }
-  const clip=geometry(mask,pixels,1,0,true)?.get(1);
-  if(!clip||nodes>20000)return;
+  const outline=sheetOutline(e,alloc,w,h,src,mask,inks,output,capacity,options,capture);
+  if(!outline || outline.nodes>20000)return;
+  const clip=outline.d;
+  nodes=outline.nodes;curves=outline.curves;loops=outline.loops;
+  if(vertices)for(const v of outline.vertices)vertices.push(v);
   const group={ink:1,color:null,paths:[],shades:[],rows:[]};
   const paint=(path,fill)=>{group.paths.push(path);group.shades.push(fill)};
   // The normalized unit square is the reusable mask path.
@@ -460,7 +549,7 @@ function blendSurface(e,alloc,w,h,src,inks,options,capture) {
         else absorbs.clear();
       }
     }
-    const paths=count>1+absorbs.size?geometry(ids,n,count,lo,false,absorbs):new Map();
+    const paths=count>1+absorbs.size?geometry(ids,n,count,lo,absorbs):new Map();
     if(!paths||nodes>30000)return;
     group.rows.push([group.paths.length,y>0]);
     group.color??='#'+base[0][1].toString(16).padStart(6,'0');
@@ -602,7 +691,7 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
   // change the visible edge of a different trial in an adjacent patch.
   for(let pass=0;pass<2;pass++){
     draw(trial,true);
-    if(!e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,count,1))return;
+    if(!e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,count,plan.opaque?2:1))return;
   }
   let end=0;
   const vertices=result.vertices && new Uint32Array(result.nodes+plan.boxes.length/5);

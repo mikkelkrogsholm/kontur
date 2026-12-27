@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sympy",
+    "name": "SymPy",
+    "input": "/usr/share/pixmaps/sympylogo_big.png",
+    "sha256": "ab6f54d9e27fdd1bace13da4e81aff805f9db89bb5f0a3e725d0e51cc00d0cdc"
+  },
+  {
+    "id": "fuji",
+    "name": "Fuji",
+    "input": "/usr/share/backgrounds/Fuji_san_by_amaral.png",
+    "sha256": "24240b4e8a78b2ca17b9fd257f8fc012da79ad0078dda8fc1ca1144edd261d1c"
+  },
+  {
+    "id": "plot",
+    "name": "Diagram",
+    "input": "/usr/share/doc/nodejs/contributing/doc_img/compare-boxplot.png",
+    "sha256": "6dd01cba664f63b193b36bea975596f2814f54bbc051afbadf2582843a7bd4ee"
+  },
+  {
+    "id": "stjerne",
+    "name": "Stjerne",
+    "input": "/usr/share/plymouth/themes/solar/star.png",
+    "sha256": "b59ecf7ab5b9b0d3772021c85b55ef2c9e34104c2f177fd1405dfd66898d83e3"
+  },
+  {
+    "id": "lys",
+    "name": "Lyspære",
+    "input": "/usr/share/backgrounds/Rainbow_lightbulb_by_Daniel_Micallef.png",
+    "sha256": "7b91121d959fa571540117cba08f03a97dc658332bcb0db072ae6fe24e5dc071"
+  }
+]

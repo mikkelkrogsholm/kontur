@@ -34,6 +34,23 @@ priv fn difference(src: [u8], base: [u8], trial: [u8], at: u64, mut c: Change) {
     c.cost += std.num.max(0,increase).to_i64()
 }
 
+// Preserve a one-pixel ridge even if replacing it is cheap on average.
+// Test opposite neighbours in the original, in both directions.
+priv fn fine_ridge(src: [u8], base: [u8], trial: [u8], p: u64, step: u64) -> bool {
+    for k in 0..3 {
+        let c = src[4*p+k].to_i32()
+        let a = c-src[4*(p-step)+k].to_i32()
+        let b = c-src[4*(p+step)+k].to_i32()
+        if std.num.max(a-b,b-a) <= 24 && ((a >= 48 && b >= 48) || (a <= -48 && b <= -48)) {
+            let at = 4*p+k
+            let before = c-base[at].to_i32()
+            let after = c-trial[at].to_i32()
+            if std.num.max(after,-after) > std.num.max(before,-before) { return true }
+        }
+    }
+    false
+}
+
 // Boxes are packed pixel ranges [left, top, right, bottom) followed by
 // the saving in nodes (one unit for a shorter curve command). A zero
 // saving means the edit is disabled.
@@ -58,17 +75,23 @@ pub fn select_edits(src: [u8], base: [u8], trial: [u8], owners: [u32],
         let bottom = boxes[i+3].to_u64()
         if left >= right || top >= bottom || right > w || bottom > h { continue }
         let c = Change {}
+        let flexible = verify == 2
         for y in top..bottom {
             for x in left..right {
                 let j = y*w+x
                 if verify == 0 && owners[j].to_u64() != id { continue }
+                if flexible && ((x > 0 && x+1 < w && fine_ridge(src,base,trial,j,1)) ||
+                   (y > 0 && y+1 < h && fine_ridge(src,base,trial,j,w))) { flexible = false }
                 difference(src,base,trial,4*j,mut c)
             }
         }
         // Only spend a small part of an existing mismatch. In smooth
         // regions even a one-level step can create a visible band.
-        let budget = 5*saved+c.error/24
-        if c.peak > 24 || c.cost > 14*c.count || c.loss > std.num.min(9*c.count,budget) { continue }
+        let dense = flexible && c.error > 30*c.count
+        let budget = if dense { 38*saved+c.error/8 } else if flexible { 11*saved+c.error/14 } else { 5*saved+c.error/24 }
+        let limit: i64 = if dense { 24 } else if flexible { 14 } else { 9 }
+        let peak: i32 = if dense { 38 } else { 24 }
+        if c.peak > peak || c.cost > (limit+5)*c.count || c.loss > std.num.min(limit*c.count,budget) { continue }
         boxes[i+4] = saved.to_u32()
         kept += 1
     }
