@@ -98,4 +98,4 @@ C · Det har givet både færre punkter og mindre fejl at holde kurverne i ro, m
 
 Hovedagenten integrerede og kontrollerede ændringerne. GPT-6.2 Sol Medium udviklede sammenlægningen og det første valg af små former. Sol High udviklede den særskilte efterkontrol. De 85 billedmålinger tog tilsammen 120,147 sekunder fra åbning af PNG til klar eksport. Det tal udelader bygning, ekstra prøver og gennemgang af resultaterne. Den første enhedsprøve i forsøg 1 blev korrigeret inden billedkørslen. Den særskilte visuelle kontrol krævede indlæsning af billeder fra samme oprindelse i Chromium. Ingen af de 17 billedkørsler manglede målinger.
 
-Ved afslutningen af test og arkivkontrol viste målet 375.944 registrerede tokens og 21 minutter og 40 sekunder. Tallet er en aflæsning før den afsluttende dokumentation og lagring i Git. Der var ingen afbrydelser fra en budgetgrænse.
+Målets endelige registrering var 379.989 tokens og 22 minutter og 9 sekunder. Der var ingen afbrydelser fra en budgetgrænse.
