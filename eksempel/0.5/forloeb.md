@@ -1,58 +1,58 @@
-# Kontur 0.5 · Færre farvetrin
+# Kontur 0.5 · Fewer color steps
 
-[Fast arbejdsmetode](../../AGENTS.md) · [Reference fra 0.4](../0.4/resultat.json)
+[Standard workflow](../../AGENTS.md) · [0.4 baseline](../0.4/resultat.json)
 
-Den 27. december 2026 blev alle 20 forsøg gennemført med GPT-6.2 Sol Medium som primær udvikler. Hovedagenten styrede forsøgsrækken, gennemgik koden, integrerede ændringer, kørte billedmålingerne og traf beslutningerne. Alle 100 standardeksporter blev kontrolleret. Gentagne kontroller og ekstra prøver af profiler tæller særskilt.
+All 20 trials were completed on December 27, 2026, with GPT-6.2 Sol Medium as the primary developer. The lead agent directed the trials, reviewed the code, integrated changes, ran image measurements and made the decisions. All 100 standard exports were checked. Repeat checks and additional profile tests are counted separately.
 
-**Forsøg 20 blev valgt.** Bånd fik 2.201 punkter, 175 gradienter og en fil på 105.637 byte. De andre fire standardfiler er uændrede gennem hele forløbet. Den nye metode bruger flere farvestop og forudsætter støtte til masker. På en kontrol ved 400 px er enkelte små spring stadig målbare.
+**Trial 20 was selected.** Ribbon had 2,201 nodes, 175 gradients and a file size of 105,637 bytes. The other four standard files stayed the same throughout. The new method uses more color stops and requires mask support. A test at 400 px still measures a few small color jumps.
 
-[Se før og efter](gradienter.png) · [Målinger for alle forsøg](maalinger.md) · [Rå tal og kontrolsummer](forloeb.json) · [Testmetode og begrænsninger](../../tests/README.md) · [Sammenligning med andre programmer](../../tests/sammenligning-0.5.md)
+[Before and after](gradienter.png) · [Measurements for all trials](maalinger.md) · [Raw figures and checksums](forloeb.json) · [Test method and limitations](../../tests/README.md) · [Comparison with other programs](../../tests/sammenligning-0.5.md)
 
-## Kontrol af den valgte version
+## Checking the selected version
 
-- `npm test` bestod med 28 Blood-tests, de fem faste billeder, kontroltegningen med 64 ringe og 32 streger, otte farve- og alfaprøver, ti ekstra flader og offlineprøven af brugerfladen.
-- Alle fem billeder blev også målt med Kompakt. Med lokal forenkling og delvis gennemsigtighed slået fra blev de fem SVG-filer identiske med 0.2.
-- XML-kontrollen bestod for de fem standardfiler, de to gemte Kompakt-filer og de ti ekstra flader. De syv eksporter fra de faste billeder blev desuden åbnet og tegnet med librsvg. Den numeriske sammenligning bruger Chromium.
-- [Resultatet](resultat.json) indeholder kontrolsummen for den selvstændige HTML-fil. Der er en kildekopi og måledata for hver iteration i `build/05/` på udviklingsmaskinen.
+- `npm test` passed with 28 Blood tests, the five fixed images, the control drawing with 64 rings and 32 lines, eight color and alpha tests, ten additional surface tests, and the offline interface test.
+- All five images were also measured with Compact. With Local simplification and Partial transparency turned off, the five SVG files were identical to the 0.2 exports.
+- The XML check passed for the five standard files, the two saved Compact files and the ten additional surfaces. The seven exports from the fixed images were also opened and rendered with librsvg. The numerical comparison uses Chromium.
+- The [results](resultat.json) include the checksum of the standalone HTML file. The development machine has a source snapshot and measurement data for each iteration in `build/05/`.
 
-## Beslutninger
+## Decisions
 
-1. **Fravalgt** — Sammenlæg to nabofelter, hvis de følger samme lineære gradient og har en glat fælles kant. Den stramme prøve ændrede ingen af de fem eksporter.
+1. **Rejected** — Merge two adjacent regions if they follow the same linear gradient and share a smooth edge. The strict test left all five exports unchanged.
 
-2. **Fravalgt** — Mere spillerum ved farvegrænser gav Bånd 217 gradienter og 22.504 spring. Den lokale farvefejl steg fra 2,4660 til 2,5545. De øvrige fire var uændrede.
+2. **Rejected** — More room at color boundaries gave Ribbon 217 gradients and 22,504 color jumps. Local color error rose from 2.4660 to 2.5545. The other four were unchanged.
 
-3. **Fravalgt** — Med en strammere kontrol gav Bånd 251 gradienter, men farvefejl og alfafejl steg stadig. Efter tre forsøg uden en samlet gevinst skifter vi til farveovergange, der varierer i to retninger.
+3. **Rejected** — A stricter check gave Ribbon 251 gradients, with higher color error and alpha error. After three trials without an overall gain, the next strategy addressed color transitions that vary in two directions.
 
-4. **Fravalgt** — Ny strategi med krydsblænding af gradienter i to retninger. Antallet af stop ramte sikkerhedsgrænsen under beregningen. Kontur vendte tilbage til den gamle metode.
+4. **Rejected** — The new strategy blended gradients across two directions. The number of stops reached the safety limit during processing, so Kontur fell back to the old method.
 
-5. **Beholdt** — Udglatning af farveprøver før placering af stop fjernede de store spring på Bånd ved original størrelse. 183 gradienter, 2.538 punkter og 162.041 byte. De andre fire eksporter har samme mål som 0.4. Ved nedskalering ses svage vandrette linjer.
+5. **Kept** — Smoothing the color samples before placing stops removed the large jumps in Ribbon at original size. The export had 183 gradients, 2,538 nodes and 162,041 bytes. The other four exports measured the same as 0.4. Faint horizontal lines appeared when scaled down.
 
-6. **Beholdt** — Lad basisfladen række lidt længere ved hver overgang. Ved 400 px falder den lokale alfafejl fra 0,3113 til 0,1618, og de vandrette linjer forsvinder. Ved fuld størrelse steg alfafejlen en smule i forhold til forsøg 5.
+6. **Kept** — Extend the base surface a little farther at each transition. At 400 px, local alpha error fell from 0.3113 to 0.1618 and the horizontal lines disappeared. At full size, alpha error increased slightly compared with trial 5.
 
-7. **Beholdt** — En fælles maske for hele silhuetten fjerner gentagen kantudglatning. Strukturscoren på hvid når 0,99038, og alfafejlen falder til 1,2590.
+7. **Kept** — A shared mask for the whole silhouette removed repeated antialiasing. SSIM on white reached 0.99038 and alpha error fell to 1.2590.
 
-8. **Fravalgt** — Øget afstand mellem gradienterne fra 20 til 26 px sparede 43 gradienter og 28.570 byte på Bånd. Den lokale farvefejl steg fra 1,1307 til 1,2403. Derfor gemmes idéen til en lettere profil.
+8. **Rejected** — Increasing the spacing between gradients from 20 to 26 px saved 43 gradients and 28,570 bytes on Ribbon. Local color error rose from 1.1307 to 1.2403. The idea was saved for a lighter profile.
 
-9. **Beholdt** — Robuste farveprøver fra indersiden af hver fold sparede 772 stop og 34.660 byte. Farvefejlen på hele billedet faldt, men der kom seks nye store spring, og den lokale fejl steg 0,0187.
+9. **Kept** — Robust color samples from inside each fold saved 772 stops and 34,660 bytes. Whole-image color error fell. Six new large jumps appeared and local error rose by 0.0187.
 
-10. **Beholdt** — Tættere stop gav lavere farvefejl både lokalt og på hele Bånd. Til gengæld fylder filen 20.529 byte mere end i forsøg 9. Seks registrerede spring er tilbage.
+10. **Kept** — More closely spaced stops reduced both local and whole-image color error on Ribbon. The file grew by 20,529 bytes compared with trial 9. Six measured jumps remained.
 
-11. **Beholdt** — På to ekstra motiver forsvandt en streg og et lille mærke mellem prøverne. En kontrol for korte, tydelige kontrastskift beskytter dem. En sidste række på én pixel håndteres nu korrekt. Samme mål på alle fem som i forsøg 10.
+11. **Kept** — In two additional images, a line and a small mark disappeared between samples. A check for short, distinct contrast changes protects those details. A final row one pixel high is now handled correctly. All five images measured the same as in trial 10.
 
-12. **Beholdt** — Tilpasning af stopfarver med mindste kvadraters metode gav 1.579 stop og 120.715 byte på Bånd. Den lokale fejl er lidt højere end i forsøg 11. De seks spring kan lokaliseres til en enkelt fold.
+12. **Kept** — Fitting stop colors with least squares gave Ribbon 1,579 stops and 120,715 bytes. Local error was slightly higher than in trial 11. All six jumps could be traced to a single fold.
 
-13. **Beholdt** — Flyt målelinjen ind i feltet, når en fold kun findes i udkanten af striben. Det fjernede de sidste seks registrerede spring og 172 stop. Farvefejlen på hvid steg 0,001 fra forsøg 12.
+13. **Kept** — Move the sampling line inside the region when a fold appears only at the edge of a strip. This removed the last six measured jumps and saved 172 stops. Color error on white rose by 0.001 from trial 12.
 
-14. **Beholdt** — En flade der kan gengives ud fra fire hjørnefarver får to farvegradienter og en maske. Kontrolfladen faldt fra 14 til 3 gradienter og fra 60 til 16 punkter. Bånd er uændret visuelt og syv byte større.
+14. **Kept** — A surface that can be reproduced from four corner colors uses two color gradients and a mask. The control surface went from 14 to 3 gradients and from 60 to 16 nodes. Ribbon looked the same and grew by seven bytes.
 
-15. **Beholdt** — Kortere gradientdefinitioner sparer 5.289 byte uden at ændre farver, former eller stop. Stopoptællingen blev kontrolleret igen på alle fem, så et stop med standardfarven sort også tælles.
+15. **Kept** — Shorter gradient definitions saved 5,289 bytes with the same colors, shapes and stops. Stops were recounted on all five images to include any stop using black as its default color.
 
-16. **Beholdt** — Adskilte dele af samme vandrette farveprofil deler gradient, når de kan samles uden at overlappe. Bånd sparer otte gradienter og 85 punkter. De 20 ekstra farvestop opvejes af færre former og en lidt lavere farvefejl.
+16. **Kept** — Separate sections with the same horizontal color profile share a gradient when they can be combined without overlap. Ribbon saved eight gradients and 85 nodes. Fewer shapes and a small drop in color error offset the 20 extra color stops.
 
-17. **Beholdt** — Kompakt og Illustration bruger nu større afstand mellem profilerne og færre stop. På alle fem er standardresultatet uændret. En ekstra kørsel i Kompakt gav Bånd 114 gradienter, 1.333 punkter og 57.827 byte med farvefejl 1,393 på hvid. Farvevalg, tilbagestilling og eksport er testet offline.
+17. **Kept** — Compact and Illustration now use wider spacing between profiles and fewer stops. The standard results for all five images were unchanged. In a separate Compact run, Ribbon had 114 gradients, 1,333 nodes and 57,827 bytes, with a color error of 1.393 on white. Color selection, reset and export were tested offline.
 
-18. **Fravalgt** — En ekstra kontrol efter tilpasningen prøvede at fjerne stop under et fast loft for kanalfejl og middelkvadratfejl. Den sparede ingen stop på de fem standardeksporter. Den ekstra kode blev derfor taget ud igen.
+18. **Rejected** — An extra check after fitting tried to remove stops under fixed limits for channel error and mean squared error. It saved no stops on the five standard exports, and the extra code was removed.
 
-19. **Beholdt** — Fjern overflødige punkter på lige linjer og lad SVG-lukningen tegne en længere side, når det sparer plads. Bånd sparer 252 punkter og 1.413 byte. Farvefejl, spring og gennemsigtighed er uændrede i begge målestørrelser.
+19. **Kept** — Remove redundant nodes on straight lines and let the SVG close-path command draw a longer side when this saves space. Ribbon saved 252 nodes and 1,413 bytes. Color error, jumps and transparency stayed the same at both test sizes.
 
-20. **Valgt som 0.5** — På et ekstra kontrolbillede manglede alle 180 pixels i en tynd blå streg. Nu genkendes også mindre farveskift, når de hænger sammen langs en streg. Alle 180 pixels er igen synlige. De fem ordinære SVG-filer er identiske med forsøg 19. Hele den udvidede test bestod.
+20. **Selected for 0.5** — All 180 pixels of a thin blue line were missing in an extra control image. The tracer now recognizes smaller color changes when they are connected along a line. All 180 pixels are visible again. The five standard SVG files match trial 19. The full extended test passed.

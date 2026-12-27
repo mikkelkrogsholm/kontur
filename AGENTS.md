@@ -1,24 +1,24 @@
 This is a Blood package (`package.blood` + `.blood` files).
-Run `blood guide` for syntax/laws, `blood guide std` for typed stdlib signatures, and `blood guide list` for all topics.
-Run `blood check` and `blood test` after edits (both auto-sync disk).
+Run `blood guide` for syntax and laws, `blood guide std` for typed standard library signatures, and `blood guide list` for all topics.
+Run `blood check` and `blood test` after edits. Both automatically sync with the files on disk.
 
 ## Kontur
 
-Kør `./build.sh` ved hver iteration på traceren. Det bygger programmet og måler alle fem faste billeder i `tests/billeder.json`. Læs resultaterne for hvert motiv i `build/maalinger/standard/README.md`, også når du primært arbejder på ét billede. Sammenlign både billedkvalitet og omkostningen ved at redigere SVG'en. Rapportér eventuelle tilbagegange eller afvejninger. Brug de samme testbilleder og den faste reference ved efterfølgende målinger. Specialtests kan supplere den samlede måling.
+Run `./build.sh` for every tracer iteration. It builds the app and measures all five fixed images in `tests/billeder.json`. Read the results for each image in `build/maalinger/standard/README.md`, even when you are mainly working on one image. Compare both image quality and the cost of editing the SVG. Report any regressions or trade-offs. Use the same test images and the fixed baseline for subsequent measurements. Targeted tests can supplement the full measurement run.
 
-## Fast arbejdsmetode for Kontur
+## Standard Kontur workflow
 
-Hovedagenten leder udviklingen og kvalitetssikrer hver ændring. Brug som udgangspunkt én udvikler ad gangen med GPT-6.2 Sol på Medium. Brug Sol på High til en vanskelig alternativ algoritme, når der er en konkret grund. Giv udvikleren en afgrænset opgave, et isoleret arbejdsområde og den seneste godkendte version. Hovedagenten ejer integration, test, vurdering og næste opgave.
+The lead agent directs development and checks the quality of each change. Use one developer at a time by default with GPT-6.2 Sol on Medium. Use Sol on High for a difficult alternative algorithm when there is a specific reason. Give the developer a scoped task, an isolated workspace and the latest approved version. The lead agent owns integration, testing, evaluation and the next task.
 
-1. Fastlæg formålet, den uændrede reference og loftet for forløbet. Gem en kopi af den bedste løsning, så den kan genskabes.
-2. Afprøv én begrundet ændring ad gangen. En iteration er en ændret tracer målt på alle fem billeder. En gentaget kontrol af uændret kode tæller ikke som en ny iteration.
-3. Kør Blood-kontrollerne og `./build.sh`. Læs og sammenlign alle fem resultater med både referencen og den hidtil bedste version. Undersøg original og eksporteret SVG visuelt, også ved forstørrelse og på mørk og lys baggrund, hvor det er relevant.
-4. Registrér farvefejl, struktur, gennemsigtighed, synlige farvetrin, filstørrelse, knudepunkter, former, gradienter og tid pr. billede. Sammenhold målene med hvor let SVG-filen er at redigere. Beskyt konturer og detaljer. Brug ingen særregler for bestemte testbilleder.
-5. Hovedagenten gennemgår koden, vælger at beholde eller forkaste ændringen og skriver en kort begrundelse i forsøgsloggen. Gem en ny bedste version ved forbedring. Efter tre forsøg uden fremgang skiftes strategi.
-6. Start selv næste iteration inden for det aktive mål. Giv korte statusopdateringer uden at afvente svar. Stop ved opfyldt mål, aftalt loft, reel blokering eller brugerens afbrydelse. Kør den samlede test af den valgte version, og opsummér resultater, afvejninger og begrænsninger. Ved genoptagelse læses forsøgsloggen først.
+1. Establish the goal, the fixed baseline and the limit for the run. Save a copy of the best solution so it can be restored.
+2. Try one change at a time and give a reason for each change. An iteration consists of measuring a changed tracer on all five images. Rerunning checks on unchanged code does not count as a new iteration.
+3. Run the Blood checks and `./build.sh`. Read all five results and compare them with both the baseline and the best version so far. Visually inspect the original and the exported SVG. Zoom in and inspect against dark and light backgrounds where relevant.
+4. Record color error, structure, transparency, visible color steps, file size, nodes, shapes, gradients and time per image. Compare the measurements with how easy the SVG is to edit. Protect outlines and details. Use no special rules for individual test images.
+5. The lead agent reviews the code, decides whether to keep or reject the change, and records the reason briefly in the trial log. Save a new best version when results improve. Change strategy after three trials without progress.
+6. Start the next iteration yourself within the active goal. Give brief status updates without waiting for a reply. Stop when the goal or agreed limit is reached, a genuine blocker arises or the user interrupts the run. Run the full test on the selected version and summarize the results, trade-offs and limitations. Read the trial log first when resuming.
 
-Brug det aftalte loft for hvert forløb. [Forløbet frem til 0.5](eksempel/0.5/forloeb.md) er afsluttet efter 20 iterationer med [0.4](tests/reference-0.4.json) som reference. [Udviklingsforløbet i 0.6](eksempel/0.6/forloeb.md) bruger [den låste 0.5](eksempel/0.5/resultat.json) som reference. Se [alle målingerne](eksempel/0.6/maalinger.md) og [slutprøven](eksempel/0.6/slutproeve.md). De fem særskilte kontrolbilleder er nu kendte. Vælg nye billeder før næste uafhængige slutprøve.
+Use the agreed limit for each run. [Development through 0.5](eksempel/0.5/forloeb.md) ended after 20 iterations with [0.4](tests/reference-0.4.json) as the baseline. [The 0.6 development run](eksempel/0.6/forloeb.md) uses [the locked 0.5 version](eksempel/0.5/resultat.json) as the baseline. See [all measurements](eksempel/0.6/maalinger.md) and [the final test](eksempel/0.6/slutproeve.md). The five separate holdout images are now known. Choose new images before the next independent final test.
 
-[0.7](eksempel/0.7/forloeb.md) er afsluttet efter 17 forsøg med [0.6](eksempel/0.6/resultat.json) som låst reference. Se [alle fem billeder for hvert forsøg](eksempel/0.7/maalinger.md) og [den uafhængige slutprøve](eksempel/0.7/slutproeve.md). De ekstra billeder i `tests/slutproeve-0.7.json` er nu kendte. Brug fem andre billeder ved næste uafhængige slutprøve.
+[0.7](eksempel/0.7/forloeb.md) ended after 17 trials with [0.6](eksempel/0.6/resultat.json) as the locked baseline. See [all five images for each trial](eksempel/0.7/maalinger.md) and [the independent final test](eksempel/0.7/slutproeve.md). The extra images in `tests/slutproeve-0.7.json` are now known. Use five different images for the next independent final test.
 
-[Udgivelsen 0.7](eksempel/0.7/udgivelse/README.md) følger efter de 17 udviklingsforsøg. Brug [den låste 0.5](tests/reference-0.5.json) i kvalitetstesten, så ændringer på tværs af versioner måles samlet. [De fem faste standardeksporter](eksempel/0.7/udgivelse/resultat.json) er også gemt. Ekstra forenkling er et særskilt tilvalg.
+[The 0.7 release](eksempel/0.7/udgivelse/README.md) follows the 17 development trials. Use [the locked 0.5 version](tests/reference-0.5.json) in the quality test to measure the cumulative changes across versions. [The five fixed standard exports](eksempel/0.7/udgivelse/resultat.json) have also been saved. Extra simplification is a separate opt-in setting.

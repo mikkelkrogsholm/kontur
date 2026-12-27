@@ -1,210 +1,210 @@
-# Kontur 0.6 · Forsøg og beslutninger
+# Kontur 0.6 · Trials and decisions
 
-[Arbejdsmetode](../../AGENTS.md) · [Fast reference](../0.5/resultat.json) · [Fem faste PNG-filer](../../tests/billeder.json) · [Fem særskilte kontrolfiler](../../tests/slutproeve-0.6.json)
+[Workflow](../../AGENTS.md) · [Fixed baseline](../0.5/resultat.json) · [Five fixed PNGs](../../tests/billeder.json) · [Five separate holdout files](../../tests/slutproeve-0.6.json)
 
-Hvert forsøg omfatter `./build.sh` på alle fem faste billeder. Resultater fra den automatiske profil sammenlignes med 0.5 og den bedste godkendte udgave. Alle tal gælder redigerbare SVG-filer uden indlejret rastergrafik.
+Each trial runs `./build.sh` on all five fixed images. Results from the automatically selected profile are compared with 0.5 and the best approved version. All figures refer to editable SVG files without embedded raster graphics.
 
-| Motiv | Punkter i 0.5 | Mål | Ambition | Byte i 0.5 | Mål | Ambition |
+| Image | Nodes in 0.5 | Target | Stretch target | Bytes in 0.5 | Target | Stretch target |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Havn | 483.587 | 250.000 | 100.000 | 5.474.106 | 3.000.000 | 1.500.000 |
-| Kaffe | 81.746 | 40.000 | 20.000 | 849.367 | 450.000 | 250.000 |
-| Bånd | 2.201 | 1.500 | 500 | 105.637 | 75.000 | 35.000 |
+| Harbor | 483,587 | 250,000 | 100,000 | 5,474,106 | 3,000,000 | 1,500,000 |
+| Coffee | 81,746 | 40,000 | 20,000 | 849,367 | 450,000 | 250,000 |
+| Ribbon | 2,201 | 1,500 | 500 | 105,637 | 75,000 | 35,000 |
 
-En valgt udgave må højst øge farvefejlen med 0,1 og sænke SSIM med 0,002 på hvert billede på både sort og hvid. Alfafejlen må ikke stige. Tynde streger, bogstaver og markante konturer indgår i den visuelle vurdering. Tal for filstørrelse og punkter vurderes sammen.
+For each image on both black and white backgrounds, the selected version may increase color error by at most 0.1 and lower SSIM by at most 0.002. Alpha error may not rise. The visual check includes thin lines, letters and distinct outlines. File sizes and node counts are considered together.
 
-Strategien vurderes hver femte iteration og arkitekturen hver tyvende. Efter tre forsøg uden fremgang ændres tilgang. Et væsentligt fremskridt er som udgangspunkt mindst 5 % færre punkter eller byte på et af de tre hovedmotiver uden væsentlig modgående udgift, eller et tilsvarende kvalitetsløft, der frigør plads til mere forenkling. Det afgøres for en hel strategi under ét. Mindre forbedringer kan beholdes. Stop ved opfyldte ambitionsmål, 100 iterationer eller tre fundamentalt forskellige metoder i træk uden væsentlig fremgang. Efter fastfrysning af versionen måles fem uafhængige originaler med både 0.5 og den valgte version.
+Review the strategy every fifth iteration and the architecture every twentieth. Change the approach after three trials without progress. Substantial progress generally means at least 5% fewer nodes or bytes on one of the three main images without a substantial offsetting cost, or a comparable quality improvement that makes room for more simplification. Assess this for the strategy as a whole. Smaller improvements can be kept. Stop when the stretch targets are met, after 100 iterations or after three fundamentally different approaches in a row without substantial progress. Once the version is locked, measure five independent originals with both 0.5 and the selected version.
 
-## Resultat efter 45 forsøg
+## Results after 45 trials
 
-Forsøg **43** er valgt. Hver af de 225 eksporter er målt med samme metode. Den sidste kørsel af `npm test` genskabte alle fem SVG-filer byte for byte.
+Trial **43** was selected. All 225 exports were measured using the same method. The final `npm test` run reproduced all five SVG files byte for byte.
 
-[Målingerne for hvert forsøg](maalinger.md) · [Forstørrede detaljer](udsnit.png) · [Slutprøve på fem nye billeder](slutproeve.md) · [VTracer og ImageTracerJS](../../tests/sammenligning-0.6.md)
+[Measurements for each trial](maalinger.md) · [Magnified details](udsnit.png) · [Holdout test on five new images](slutproeve.md) · [VTracer and ImageTracerJS](../../tests/sammenligning-0.6.md)
 
-| Motiv | Punkter | Færre punkter | Byte | Færre byte | Fejl hvid | SSIM hvid | Fejl sort | SSIM sort | Alfafejl |
+| Image | Nodes | Fewer nodes | Bytes | Fewer bytes | Error on white | SSIM on white | Error on black | SSIM on black | Alpha error |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Lunde](lunde.svg) | 216 | 0,0 % | 8.028 | 0,0 % | 0,819 | 0,99092 | 0,819 | 0,99092 | 0,0000 |
-| [Havn](havn.svg) | 434.344 | 10,2 % | 4.980.614 | 9,0 % | 6,054 | 0,96331 | 6,054 | 0,96331 | 0,0000 |
-| [Cykel](cykel.svg) | 3.106 | 0,0 % | 82.040 | 0,0 % | 4,592 | 0,95918 | 4,592 | 0,95918 | 0,0000 |
-| [Bånd](baand.svg) | 1.442 | 34,5 % | 64.734 | 38,7 % | 1,352 | 0,98993 | 1,732 | 0,95377 | 1,2590 |
-| [Kaffe](kaffe.svg) | 73.405 | 10,2 % | 776.791 | 8,5 % | 3,985 | 0,92677 | 3,985 | 0,92677 | 0,0000 |
+| [Puffin](lunde.svg) | 216 | 0.0% | 8,028 | 0.0% | 0.819 | 0.99092 | 0.819 | 0.99092 | 0.0000 |
+| [Harbor](havn.svg) | 434,344 | 10.2% | 4,980,614 | 9.0% | 6.054 | 0.96331 | 6.054 | 0.96331 | 0.0000 |
+| [Bicycle](cykel.svg) | 3,106 | 0.0% | 82,040 | 0.0% | 4.592 | 0.95918 | 4.592 | 0.95918 | 0.0000 |
+| [Ribbon](baand.svg) | 1,442 | 34.5% | 64,734 | 38.7% | 1.352 | 0.98993 | 1.732 | 0.95377 | 1.2590 |
+| [Coffee](kaffe.svg) | 73,405 | 10.2% | 776,791 | 8.5% | 3.985 | 0.92677 | 3.985 | 0.92677 | 0.0000 |
 
-**Bånd** når begge grundmål med 1.442 punkter og 64.734 byte. Antallet af gradienter faldt fra 175 til 124 og antallet af farvestop fra 1.427 til 805. I original størrelse er der ingen nye målte farvespring i nogen af versionerne. Ved 400 px registrerer [den separate prøve](skala.json) 42 spring mod 23 i [0.5](skala-0.5.json). Det er en ulempe ved den nye udgave.
+**Ribbon** met both basic targets with 1,442 nodes and 64,734 bytes. Gradient counts fell from 175 to 124 and color stops from 1,427 to 805. At original size, neither version shows new measured color jumps. At 400 px the [separate test](skala.json) recorded 42 jumps compared with 23 in [0.5](skala-0.5.json). This is a drawback of the new version.
 
-**Havn og Kaffe** når ingen af deres grundmål. 19.712 af havnens 54.574 former og 4.947 af kaffebilledets 8.723 former er højst 3 × 3 pixels. Den lavere filstørrelse koster på begge billeder lidt farvenøjagtighed og struktur i forhold til 0.5. Ingen af de tre motiver når ambitionsmålene. **Lunde og Cykel** giver nøjagtig de samme SVG-filer som i 0.5.
+**Harbor and Coffee** fell short of both basic targets. 19,712 of Harbor’s 54,574 shapes and 4,947 of Coffee’s 8,723 shapes are at most 3 × 3 pixels. On both images, the smaller files come with slightly lower color accuracy and structure than in 0.5. None of the three images met the stretch targets. **Puffin and Bicycle** produced exactly the same SVG files as 0.5.
 
-## Beslutninger
+## Decisions
 
-1. **Fravalgt** — Sammenlæg op til 12 delstreger ved projektion langs en korde, og afprøv også kubiske kurver. Havn fik 5.608 ekstra punkter. Begge store filer voksede.
+1. **Rejected** — Merge up to 12 line segments by projection onto a chord, and also try cubic curves. Harbor gained 5,608 nodes. Both large files grew.
 
-2. **Fravalgt** — Kræv flere sammenhængende segmenter før en kubisk tilpasning og behold mindst fire sider pr. kontur. Begge filer voksede stadig.
+2. **Rejected** — Require more consecutive segments before fitting a cubic and keep at least four sides per outline. Both files still grew.
 
-3. **Beholdt** — Vurder forslag på den tegnede version med større tolerance for små lokale farveforskelle. Kaffe sparer 8,06 % af punkterne og 5,44 % af pladsen. Tabet på 0,00177 SSIM er tæt på grænsen. Havn sparer 1,90 % af punkterne.
+3. **Kept** — Assess proposals on the rendered image with greater tolerance for small local color differences. Coffee saved 8.06% in nodes and 5.44% in file size. The SSIM drop of 0.00177 was close to the limit. Harbor saved 1.90% in nodes.
 
-4. **Beholdt** — Brug samme lokale fejlkontrol på den kortere kurvekode fra 0.5. Det gav mindre filer på både Havn og Kaffe. Kaffe har 710 flere punkter end i forsøg 3. Fordelen ved den nye kubiske tilpasning var for lille til at begrunde den ekstra kode.
+4. **Kept** — Apply the same local error check to the shorter curve code from 0.5. Both Harbor and Coffee produced smaller files. Coffee had 710 more nodes than in trial 3. The benefit of the new cubic fit was too small to justify the extra code.
 
-5. **Beholdt** — Brug mere af fejlbudgettet på ujævne områder, hvor den første tegning allerede afviger. Det reducerer punkterne i Havn med 5,36 % og Kaffe med 5,56 % siden 0.5. Kaffe er lidt tungere end i forsøg 4 og ligger tættere på originalen.
+5. **Kept** — Use more of the error budget in uneven areas where the first render already deviates. This reduced nodes on Harbor by 5.36% and Coffee by 5.56% compared with 0.5. Coffee was slightly larger than in trial 4 and closer to the original.
 
-### Strategi efter fem forsøg
+### Strategy after five trials
 
-Længere kurver var ofte dyre at skrive. Den målte fejl i området omkring en kurve gav en bedre vej til færre punkter. Begge store billeder opfylder grænsen for væsentlig fremgang. Næste forsøg skal forbedre farvegengivelsen ved kanter, så vi kan forenkle mere.
+Longer curves were often expensive to encode. Measuring the error around a curve offered a better way to reduce nodes. Both large images reached the threshold for substantial progress. The next trial should improve color near edges to make room for more simplification.
 
-6. **Fravalgt** — Farvekodede prøveflader måler hver nabofarves bidrag i kantpixels. Det samlede krav til både kanalfejl og kvadratisk lysfejl afviste den nye farvelægning. Ingen af de fem standardfiler ændrede sig.
+6. **Rejected** — Color-coded trial regions measured each adjacent color’s contribution to edge pixels. The combined check for channel error and squared luminance error rejected the new coloring. All five standard files were unchanged.
 
-7. **Fravalgt** — Tillad en lille stigning i kvadratisk lysfejl. Den gennemsnitlige farvefejl faldt med 0,014 på Havn og 0,005 på Kaffe i forhold til forsøg 5. Strukturscoren faldt, og de ekstra prøvetegninger kostede tid.
+7. **Rejected** — Allow a small increase in squared luminance error. Mean color error fell by 0.014 on Harbor and 0.005 on Coffee compared with trial 5. SSIM fell, and the extra trial renders took longer.
 
-8. **Fravalgt** — Læg større vægt på store farveafvigelser ved kanten. Den samlede fejlprøve valgte stadig den gamle farvelægning. Efter tre afprøvninger afsluttes arbejdet med farvekorrektion i denne omgang.
+8. **Rejected** — Give more weight to large color deviations at edges. The overall error check still chose the old coloring. This round of color correction work ended after three trials.
 
-9. **Beholdt** — Prøv færre vandrette farveprofiler og lidt større tolerance for farvestop uden at ændre silhuetten. Bånd fylder 72.121 byte og har 1.907 punkter, nul store spring og samme alfafejl. Målet for filstørrelsen er nået.
+9. **Kept** — Try fewer horizontal color profiles and slightly more tolerance for color stops while preserving the silhouette. Ribbon had 72,121 bytes, 1,907 nodes, zero large jumps and the same alpha error. The file size target was met.
 
-10. **Beholdt** — Forenkl kun grænserne inde i folderne. Det giver 1.603 punkter og 69.950 byte med uændret alfafejl. Fejlen på sort ligger 0,091 over 0.5.
+10. **Kept** — Simplify only boundaries inside the folds. This produced 1,603 nodes and 69,950 bytes with the same alpha error. Error on black was 0.091 above 0.5.
 
-### Strategi efter ti forsøg
+### Strategy after ten trials
 
-Farvekorrektion med kodede naboflader er fravalgt. På Bånd gav større afstand mellem de vandrette profiler en væsentlig besparelse, og den fælles silhuet beskytter alfa. Næste valg er at afprøve et mere præcist udvalg af profiler og en sidste reduktion af de indvendige konturer.
+Color correction with coded neighboring regions was rejected. Increasing the spacing between horizontal profiles substantially reduced Ribbon’s file size, and the shared silhouette protected alpha. Next, try more precise profile selection and a final simplification of the internal outlines.
 
-11. **Fravalgt** — Mere frihed til at udglatte folderne sparede 56 punkter på Bånd. Farvefejlen på sort steg 0,101 mod 0.5. Det overskred grænsen på 0,1.
+11. **Rejected** — More room to smooth the folds saved 56 nodes on Ribbon. Color error on black rose by 0.101 compared with 0.5, exceeding the 0.1 limit.
 
-12. **Fravalgt** — Vælg afstanden mellem farveprofiler efter den lodrette farveændring. Bånd gengives mere præcist, men de forskellige maskehøjder og flere rækker giver 2.188 punkter og 103.462 byte.
+12. **Rejected** — Space the color profiles according to the vertical change in color. Ribbon was reproduced more accurately, while the varying mask heights and extra rows produced 2,188 nodes and 103,462 bytes.
 
-13. **Fravalgt** — Færre adaptive profiler reducerede Bånd til 66.249 byte. Farvefejlen på hvid steg 0,113 og nåede over grænsen. Den enklere metode fra forsøg 10 bliver udgangspunkt for næste strategi.
+13. **Rejected** — Fewer adaptive profiles reduced Ribbon to 66,249 bytes. Color error on white rose by 0.113 and exceeded the limit. The simpler method from trial 10 became the starting point for the next strategy.
 
-### Skift efter tre forsøg uden fremgang
+### Change of approach after three trials without progress
 
-Bånds ydre silhuet indeholder stadig mange næsten ens punkter. I næste forsøg flyttes arbejdet fra farveprofiler til selve silhuetten. En ændring må kun beholdes, hvis alfafejlen er uændret eller bedre.
+Ribbon’s outer silhouette still contains many nearly identical nodes. The next trial moves from color profiles to the silhouette itself. A change can be kept only if alpha error stays the same or improves.
 
-14. **Beholdt** — Mål forslag til enklere silhuet ved at tegne alfakanalen separat. Lokale forslag der forringer kanten fjernes. Det sparede 17 punkter og sænkede alfafejlen til 1,2586.
+14. **Kept** — Measure simpler silhouette proposals by rendering the alpha channel separately. Drop local proposals that degrade the edge. This saved 17 nodes and reduced alpha error to 1.2586.
 
-15. **Beholdt** — Behold små lokale afvigelser, når hele kanten er mindst lige så præcis. Bånd sparer yderligere ti punkter, med samme målte alfafejl som forsøg 14.
+15. **Kept** — Keep small local deviations if the entire edge is at least as accurate. Ribbon saved another ten nodes, with the same measured alpha error as trial 14.
 
-### Strategi efter femten forsøg
+### Strategy after fifteen trials
 
-Bånd opfylder nu det første mål for filstørrelsen og ligger 76 punkter fra det første punktmål. De lokale udskiftninger har begrænset udbytte. Prøv at placere selve kanten bedre ud fra alfaværdierne. På Havn og Kaffe vil en større gevinst kræve bedre udvælgelse af de mange små former.
+Ribbon met its first file size target and was 76 nodes from its first node target. Local replacements offered limited gains. Try placing the edge more accurately using alpha values. On Harbor and Coffee, larger gains will require better selection among the many small shapes.
 
-16. **Beholdt** — En ekstra test efter forsøg 15 viste, at et enkelt punkt i en tynd blå linje var for svagt. En kontrol for modsatrettede farvespring beskytter nu alle 180 pixels. Det koster 15.906 ekstra punkter på Havn mod forsøg 15 og forbedrer farvefejlen fra 5,991 til 5,978.
+16. **Kept** — An extra test after trial 15 found one weak point in a thin blue line. A check for opposite color jumps now protects all 180 pixels. This cost Harbor 15,906 extra nodes compared with trial 15 and reduced its color error from 5.991 to 5.978.
 
-17. **Beholdt** — Begræns særkontrollen til smalle streger, som forslaget faktisk gør dårligere. Det sparer 8.514 punkter på Havn og 492 på Kaffe. Alle ti ekstra billeder består med de oprindelige krav.
+17. **Kept** — Limit the additional check to narrow lines that the proposed change would degrade. This saved 8,514 nodes on Harbor and 492 on Coffee. All ten extra images passed the original requirements.
 
-18. **Fravalgt** — Beregn arealet ved alfakanten ud fra 4 × 4 pixels, flyt kanten og prøv nye tolerancer. Ingen af forslagene forbedrede den samlede maske under de lokale krav. De fem eksporter er uændrede.
+18. **Rejected** — Estimate area at the alpha edge using 4 × 4 pixels, move the edge and try new tolerances. None of the proposals improved the overall mask within the local limits. The five exports were unchanged.
 
-19. **Beholdt** — Med finere mellemtrin i kurvetilpasningen og et bredere lokalt spillerum kom Bånd ned på 1.442 punkter og 68.364 byte. Både første punkt- og størrelsesmål er nået. Den uafrundede samlede alfafejl faldt fra 1.979.852 til 1.979.809 mod 0.5. Ved 400 px er der 41 små spring mod 23 i 0.5.
+19. **Kept** — Finer increments in curve fitting and more room for local changes brought Ribbon to 1,442 nodes and 68,364 bytes. This met both the first node count and size targets. The unrounded total alpha error fell from 1,979,852 to 1,979,809 compared with 0.5. At 400 px there were 41 small jumps compared with 23 in 0.5.
 
-20. **Beholdt** — Isolér effekten af kantplaceringen ved at lade den hidtidige kode vælge mellem de finere tolerancetrin. De fem SVG-filer blev byte for byte som i forsøg 19. Den nye arealberegning kunne dermed fjernes.
+20. **Kept** — Isolate the effect of edge placement by letting the existing code choose among the finer tolerance increments. All five SVG files matched trial 19 byte for byte. The new area calculation could therefore be removed.
 
-### Strategi og arkitektur efter tyve forsøg
+### Strategy and architecture after twenty trials
 
-- Den variable maskeafstand er fravalgt. Bånds fælles silhuet er blevet lettere at redigere med 34,5 % færre punkter og 35,3 % færre byte end i 0.5. Det næste store problem er antallet af små former i de komplekse billeder.
-- Havn har stadig 59.139 former, heraf 24.006 på højst 3 × 3 pixels. Kaffe har 9.199 former, heraf 5.408 små. Fire punkter pr. lille form er allerede en stor omkostning. En mere effektiv kurvekode alene vil ikke fjerne den.
-- Næste tilgang er at slå små naboområder sammen før konturerne dannes, efterfulgt af kontrol af den tegnede version. He, Kang og Morel beskriver samspillet mellem sammenlægning af områder og udglatning af grænser i [A Formalization of Image Vectorization by Region Merging](https://arxiv.org/abs/2409.15940). Her afprøves en afgrænset variant til farveblandinger ved kanterne.
-- Vi fastholder den separate behandling af glatte farveflader, logoer og komplekse farvelag. Den lokale kontrol retter forenkling mod grafikkens faktiske pixels. Ved 400 px skal vi undersøge de resterende samlinger i Bånd igen.
+- Variable mask spacing was rejected. Ribbon’s shared silhouette became easier to edit, with 34.5% fewer nodes and 35.3% fewer bytes than in 0.5. The next major issue is the number of small shapes in the complex images.
+- Harbor still has 59,139 shapes, including 24,006 at most 3 × 3 pixels. Coffee has 9,199 shapes, including 5,408 small ones. Four nodes per small shape already carry a substantial cost. More efficient curve encoding alone cannot eliminate it.
+- The next approach merges small neighboring regions before creating outlines, then checks the rendered version. He, Kang and Morel describe how region merging and boundary smoothing interact in [A Formalization of Image Vectorization by Region Merging](https://arxiv.org/abs/2409.15940). This trial uses a narrower form of the approach for blended edge colors.
+- Keep the separate handling of smooth color regions, logos and complex color layers. The local check compares simplification with the image’s actual pixels. Check the remaining joins in Ribbon again at 400 px.
 
-21. **Fravalgt** — Små mellemfarver på solide kanter kan sommetider dækkes af nabofarverne. 706 former forsvandt fra Havn, men gevinsten var under 1 % af punkterne, og Kaffe kom tæt på strukturgrænsen.
+21. **Rejected** — Neighboring colors can sometimes cover small intermediate colors on opaque edges. Harbor lost 706 shapes, with a gain of under 1% in nodes, and Coffee came close to the SSIM limit.
 
-22. **Beholdt** — Prioritér mellemfarver på kanter med stor kontrast og tillad lidt mere variation hos naboerne. Havn sparer 1.223 former og 68.748 byte, Kaffe sparer 138 former og 8.118 byte mod forsøg 20.
+22. **Kept** — Prioritize intermediate colors on high-contrast edges and let neighboring colors vary a little more. Compared with trial 20, Harbor saved 1,223 shapes and 68,748 bytes, and Coffee saved 138 shapes and 8,118 bytes.
 
-23. **Beholdt** — Giv også naboer med forskellige paletnumre lov til at støtte hinanden, hvis deres faktiske farver ligger tæt. Havn har nu 55.933 former, Kaffe 8.868. Farvefejlen er steget, og strukturen på Kaffe ligger 0,00028 over minimum.
+23. **Kept** — Allow neighbors with different palette indices to support one another when their actual colors are close. Harbor now has 55,933 shapes and Coffee 8,868. Color error rose, and Coffee’s SSIM is 0.00028 above the minimum.
 
-24. **Beholdt** — Øg budgettet for ændringer i mellemfarver fra 0,16 til 0,24 pr. kanal og kræv højere kontrast. Hver ø må fortsat højst fylde seks pixels. Havn sparer 3.911 punkter mere. På Kaffe koster det 179 punkter og 63 byte. Nærbilleder, konturprøver og gradientprøver består. Fra forsøg 20 er gevinsten på Havn 3,9 % i punkter og 4,0 % i byte, under grænsen for et større fremskridt.
+24. **Kept** — Raise the budget for changes in intermediate colors from 0.16 to 0.24 per channel and require higher contrast. Each island is still capped at six pixels. Harbor saved another 3,911 nodes. This cost Coffee 179 nodes and 63 bytes. Close-ups, outline tests and gradient tests passed. Compared with trial 20, Harbor saved 3.9% in nodes and 4.0% in bytes, below the threshold for substantial progress.
 
-## F · Forskellig præcision langs samme kurve
+## F · Varying precision along a curve
 
-25. **Fravalgt** — Slæk på tolerancen langs både skjulte og kontrastsvage dele af samme kurve. 11.315 punkter forsvandt fra Havn, men SSIM faldt 0,00304 på Kaffe.
+25. **Rejected** — Relax tolerance along hidden and low-contrast stretches of the same curve. Harbor lost 11,315 nodes, and Coffee’s SSIM fell by 0.00304.
 
-### Strategi efter 25 forsøg
+### Strategy after 25 trials
 
-De små mellemfarver gav en målbar gevinst, men bruger det meste af kvalitetsmargenen på Kaffe. Isolér først den del af kurvetilpasningen, der kan dokumentere overlap. Prøv derefter kun en svag lempelse på næsten ens farver.
+Small intermediate colors yielded a measurable gain and used most of Coffee’s quality margin. First, isolate the part of curve fitting that can verify overlap. Then try only a slight relaxation for nearly identical colors.
 
-26. **Beholdt** — Brug kun større tolerance på punkter med to pixels dækning hele vejen rundt. Testen for synlig kontrast fangede en indledende fejl før billedkørslen. Efter rettelse sparer Havn 7.991 punkter og Kaffe 1.126. På Kaffe er der nu 0,00017 SSIM tilbage til grænsen.
+26. **Kept** — Increase tolerance only for nodes covered by two pixels on all sides. The visible contrast test caught an initial error before the image run. After the fix, Harbor saved 7,991 nodes and Coffee saved 1,126. Coffee had 0.00017 SSIM left above the limit.
 
-27. **Fravalgt** — En lempelse på kontrastsvage punkter til 0,23 og 0,28 px gav 1.132 og 429 færre punkter. Kaffe overskred strukturgrænsen med 0,00012. Synlige kanter får derfor ingen lempelse.
+27. **Rejected** — Relaxing tolerance at low-contrast nodes to 0.23 and 0.28 px saved 1,132 and 429 nodes, respectively. Coffee exceeded the SSIM limit by 0.00012. Visible edges therefore kept their original tolerance.
 
-28. **Beholdt** — Sæt tolerancen på de skjulte punkter til 1,65 px. Fjern den fravalgte behandling af synlige kanter helt. Havn sparer samlet 8.522 punkter i forhold til 24 og Kaffe sparer 1.189. Det svarer til 1,9 % og 1,6 %. Ingen af dem når 5 %. Nærbilleder og kontrolfigurer består.
+28. **Kept** — Set tolerance for hidden nodes to 1.65 px and remove the rejected visible-edge handling. Compared with trial 24, Harbor saved 8,522 nodes in total and Coffee saved 1,189. This corresponds to 1.9% and 1.6%, both below 5%. Close-ups and control images passed.
 
-## G · Farvestop i en sammenhængende gradient
+## G · Color stops in a continuous gradient
 
-To strategier i træk har givet mindre besparelser. Der er kun 0,00017 SSIM tilbage på Kaffe. På Bånd koster farvestoppene nu mere end halvdelen af filen. Afprøv en fælles tilpasning af farverne og færre stop. Kontroller også farvetrin ved 400 px.
+Two strategies in succession yielded smaller savings. Coffee has only 0.00017 SSIM left above its limit. On Ribbon, color stops now account for more than half of the file. Try fitting the colors jointly with fewer stops. Also check for color steps at 400 px.
 
-29. **Beholdt** — Fjern et indre farvestop ad gangen og genberegn de øvrige farver. Fasthold enderne og sammenlign hver kandidat med den oprindelige række. Et lokalt budget på 0,06 gav 844 stop og en lille forbedring af farvefejlen på begge baggrunde. Alle andre filer er uændrede.
+29. **Kept** — Remove one interior color stop at a time and recalculate the remaining colors. Keep the end stops fixed and compare each candidate with the original sequence. A local budget of 0.06 gave 844 stops and a small improvement in color error on both backgrounds. All other files were unchanged.
 
-30. **Beholdt** — Løft loftet for enkeltprøver med 1,15 og budgettet for hele farverækken til 0,10. Bånd står nu på 822 stop og 66.746 byte med nul registrerede spring. Farvefejlen er 0,002 højere end i forsøg 29.
+30. **Kept** — Raise the limit for individual samples by 1.15 and the whole sequence budget to 0.10. Ribbon now has 822 stops and 66,746 bytes with zero recorded jumps. Color error is 0.002 above trial 29.
 
-### Strategi efter 30 forsøg
+### Strategy after 30 trials
 
-De 36 slettede stop svarer til 2,4 % færre byte i forhold til 28. Større tilladt fejl på enkeltprøverne er mulig i lange, jævne passager. Behold grænsen for den samlede farvefejl på både sort og hvid og hold øje med små højlys.
+Removing 36 stops reduced file size by 2.4% compared with trial 28. Long and even stretches can tolerate more error on individual samples. Keep the total color error limit on both black and white, and check small highlights.
 
-31. **Beholdt** — Mere spillerum for høje enkeltfejl og 0,18 i gennemsnit gav 791 stop. Farvefejlen på sort ligger 0,09955 over 0.5 ved måling uden afrunding. På hvid er forskellen 0,09668. Ved 400 px er der 42 spring, to flere end i forsøg 30.
+31. **Kept** — Allow larger individual errors and an average of 0.18. This gave 791 stops. Color error on black was 0.09955 above 0.5 before rounding. On white, the difference was 0.09668. At 400 px there were 42 jumps, two more than in trial 30.
 
-32. **Beholdt** — Fordel fejlbudgettet mere ligeligt mellem korte og lange gradienter. Et loft på 34 pr. farvekanal over hele rækken giver 805 stop, en ekstra margen på 0,00444 på sort og ét færre spring ved nedskalering. Filen er 626 byte større end i forsøg 31.
+32. **Kept** — Distribute the error budget more evenly between short and long gradients. A limit of 34 per color channel over the full sequence gave 805 stops, an extra margin of 0.00444 on black and one fewer jump when scaled down. The file was 626 bytes larger than in trial 31.
 
-33. **Beholdt** — Vælg en kort decimal til hver placering, så flytningen holder sig under 0,25 originalpixel og 0,05 pr. farvekanal. Det sparer 1.248 byte. Der er fortsat ingen målte spring på Bånd i original størrelse. Ved 400 px er der 42. Samlet faldt filen 5,31 % fra forsøg 28, og antallet af stop faldt 6,18 %. En ny måling med ti decimaler bekræfter grænserne på begge baggrunde.
+33. **Kept** — Use a short decimal for each position while keeping the shift below 0.25 original pixels and 0.05 per color channel. This saved 1,248 bytes. Ribbon still had zero measured jumps at original size and 42 at 400 px. Compared with trial 28, the file shrank by 5.31% and stop count by 6.18%. A fresh measurement at ten decimal places confirmed compliance on both backgrounds.
 
-## H · Hvor præcise skal koordinaterne være i en stor tegning?
+## H · Coordinate precision in a large drawing
 
-3.446.340 tegn i Havn beskriver de enkelte konturer. Et grovere koordinatnet kan spare omkring 298.000 tegn. For at undgå at afrundingsfejl ophobes, skal hvert punkt beregnes i absolutte koordinater inden det gemmes i forhold til det foregående. Test særligt skarpe kanter.
+Harbor uses 3,446,340 characters to describe individual outlines. A coarser coordinate grid could save around 298,000 characters. To prevent rounding errors from accumulating, calculate each node in absolute coordinates before storing it relative to the preceding node. Pay particular attention to sharp edges in tests.
 
-34. **Fravalgt** — Bevar 0,1 px på kurver ved farveforskelle over 42 i en kanal, og prøv 0,2 px på resten. Prisen for de mange skift mellem koordinatnet var større end gevinsten. Alle fem filer er uændrede, og beregningen tager længere tid.
+34. **Rejected** — Keep 0.1 px precision on curves with a color difference above 42 in a single channel, and try 0.2 px on the rest. The cost of switching grids so often outweighed the gains. All five files were unchanged and processing took longer.
 
-35. **Fravalgt** — Brug de eksisterende farvegrupper og tillad grovere placeringer ved fuld kontrast. Havn sparer 256.000 byte og Kaffe 34.791, men farvefejl og SSIM går over begge grænser på begge motiver.
+35. **Rejected** — Use the existing color groups and allow coarser placement at full contrast. Harbor saved 256,000 bytes and Coffee saved 34,791. Both images exceeded both the color error and SSIM limits.
 
-### Strategi efter 35 forsøg
+### Strategy after 35 trials
 
-De mange små konturer indeholder ofte et skarpt punkt. Forsøg med blandet præcision skal vælge placering for hele grupper og holde den gamle præcision ved væsentlige kontraster. Hvis gevinsten stadig er lille, skal vi tilbage til at reducere antallet af nødvendige segmenter.
+The many small outlines often contain a sharp point. Mixed-precision trials should choose placement for whole groups and preserve the original precision at substantial contrasts. If savings remain small, return to reducing the number of required segments.
 
-36. **Fravalgt** — Beskyt former ved kontrast over 58 og beregn den billigste kombination af koordinatnet for hver farvegruppe. Der er ingen nettogevinst på nogen af de fem filer. De tre forsøg gav ingen brugbar ændring, så koordinaterne bevarer deres hidtidige præcision.
+36. **Rejected** — Protect shapes where contrast exceeds 58 and calculate the cheapest combination of coordinate grids for each color group. None of the five files showed a net gain. All three trials yielded no usable change, so the existing coordinate precision was kept.
 
-## I · Vælg forenklinger samlet langs en kontur
+## I · Selecting simplifications together along an outline
 
-I stedet for at prøve den første tilgængelige sammenlægning af korte segmenter kan flere forslag vurderes samtidig. Den særlige udfordring er at vælge forenelige forslag og bevare kontrollen på den tegnede version.
+Several proposals can be evaluated together before choosing among the available merges of short segments. The challenge is to select compatible proposals and retain the check on the rendered version.
 
-37. **Fravalgt** — Vælg en optimal kombination af korte korder mellem allerede godkendte ændringer. Kræv identiske pixels i en ekstra prøvetegning. Kaffe sparer ét punkt og tre byte. Det er for lidt til en ekstra gennemtegning af hele billedet.
+37. **Rejected** — Choose the best combination of short chords between already approved changes. Require identical pixels in an extra trial render. Coffee saved one node and three bytes, too little to justify another full render.
 
-38. **Fravalgt** — Tillad en forskel på højst fire niveauer pr. kanal med identisk alfa. Det sparer 453 punkter og 2.259 byte på Kaffe, men giver ingen gevinst på Havn. De ekstra gennemtegninger og over 200 linjer kode for en gevinst under 1 % taler imod at beholde forsøget.
+38. **Rejected** — Allow a difference of at most four levels per channel with identical alpha. Coffee saved 453 nodes and 2,259 bytes. Harbor showed no gain. The extra full renders and over 200 lines of code outweighed a gain below 1%.
 
-39. **Fravalgt** — Afprøv op til seks gennemtegninger og en maksimal forskel på syv pr. farvekanal. Havn sparer 1.998 punkter. Kaffe mister 0,00223 i SSIM mod 0.5. Det overskrider grænsen. Valg mellem flere mulige kurver gav heller ikke et væsentligt fremskridt.
+39. **Rejected** — Try up to six full renders and a maximum difference of seven per color channel. Harbor saved 1,998 nodes. Coffee lost 0.00223 SSIM compared with 0.5, exceeding the limit. Choosing among multiple curves also fell short of substantial progress.
 
-## J · Sammenhæng i paletten før konturerne dannes
+## J · Palette consistency before tracing outlines
 
-Undersøg, om pixels, der passer næsten lige godt til to farver, kan tildeles efter naboerne. En tildeling, der reducerer antallet af skift mellem farverne, kan fjerne små konturer, før der skal tilpasses kurver.
+Check whether pixels that match two colors almost equally well can be assigned based on their neighbors. Assignment that cuts down switches between colors could remove small outlines before curve fitting.
 
-40. **Fravalgt** — Lad otte naboer påvirke et tvetydigt farvevalg efter afstanden til deres originale pixelværdier. Med vægt 420 og et budget på 0,05 pr. kanal falder antallet af nye spring på Havn fra 3.397 til 2.915. På Kaffe mister vi 0,00228 SSIM mod 0.5.
+40. **Rejected** — Let eight neighbors influence ambiguous color choices based on the distance to their original pixel values. With a weight of 420 and a budget of 0.05 per channel, new jumps on Harbor fell from 3,397 to 2,915. Coffee lost 0.00228 SSIM compared with 0.5.
 
-### Strategi og arkitektur efter 40 forsøg
+### Strategy and architecture after 40 trials
 
-- Bevar adskillelsen mellem farvetildeling, kurvetilpasning, prøvetegning og eksport. En ekstra gennemgang af kurverne efter prøvetegning krævede op til seks nye gengivelser og gav for lidt. Færre farveskift inden kurverne dannes kan stadig være en fordel. Test en forsigtig variant og vægt originalens lysforskel.
-- På Havn står koordinaterne for 3.446.340 af 5.011.873 byte. Farveangivelserne fylder omkring 826.000 byte. Grov afrunding af alle koordinaterne gav for stor synlig forskel. De mange særskilte farveflader er fortsat flaskehalsen. På Kaffe er mere end halvdelen af formerne højst 3 × 3 pixels.
-- Bånd har 805 farvestop. De optager 32.165 byte i SVG-filen. At nærme sig 35.000 byte for hele filen vil kræve en anden beskrivelse af de glatte felter, med færre uafhængige farverækker. Den ekstra kontrol ved 400 px skal stadig indgå.
+- Keep color assignment, curve fitting, trial rendering and export separate. An extra pass over curves after a trial render required up to six additional renders with little benefit. Reducing color changes before fitting curves may still help. Test a cautious version and weight the original luminance difference.
+- On Harbor, coordinates account for 3,446,340 of 5,011,873 bytes. Color definitions account for around 826,000 bytes. Rounding all coordinates coarsely made the differences too visible. The numerous distinct color regions remain the bottleneck. More than half of the shapes in Coffee are at most 3 × 3 pixels.
+- Ribbon has 805 color stops. They take up 32,165 bytes in the SVG. Getting the entire file close to 35,000 bytes would require a different representation for smooth regions with fewer independent color sequences. Keep the extra check at 400 px.
 
-41. **Fravalgt** — Med vægt 300 og et budget på 0,03 overholder alle fem billeder grænserne, og der er færre spring. På Havn stiger farvefejlen til 6,066. Filen får 1.156 punkter og 24.737 byte mere. På Kaffe er besparelsen kun 303 byte.
+41. **Rejected** — With a weight of 300 and a budget of 0.03, all five images stayed within limits and had fewer jumps. Harbor’s color error rose to 6.066, and its file grew by 1,156 nodes and 24,737 bytes. Coffee saved only 303 bytes.
 
-42. **Beholdt** — Begræns stigningen i lysfejl ved valg af nabofarve til to niveauer. På Kaffe går tabet i SSIM fra 0,00183 til 0,00026. På Havn går det fra 0,00094 til 0,00062. Farvefejlen falder på begge, og Havn får 338 færre spring. Prisen er 9.528 og 8.808 byte. Ved 400 px går Kaffe tilbage med 52 ekstra spring. Den genvundne margin i original størrelse åbner for at genprøve forenkling på de svage kontraster.
+42. **Kept** — Limit the increase in luminance error from choosing a neighboring color to two levels. On Coffee, the SSIM loss went from 0.00183 to 0.00026. On Harbor it went from 0.00094 to 0.00062. Color error fell on both, and Harbor had 338 fewer jumps. The costs were 9,528 and 8,808 bytes. At 400 px, Coffee gained 52 jumps. The margin recovered at original size made room to retest simplification at low contrast.
 
-43. **Beholdt** — Genprøv tolerancerne fra forsøg 25 på den lysbeskyttede farvetildeling. Nu består alle fem. Begge store filer kommer for første gang under 90 % af det oprindelige antal punkter i samme godkendte udgave. Havn passerer desuden 5 MB og får 2.984 spring mod 3.442 i 0.5.
+43. **Kept** — Retry the tolerances from trial 25 with luminance protected during color assignment. All five passed. For the first time, both large files had under 90% of the original node count in the same approved version. Harbor also fell below 5 MB and had 2,984 jumps compared with 3,442 in 0.5.
 
-44. **Fravalgt** — Ved at rykke kontrastgrænserne fra 14 og 24 til 17 og 27 sparer vi yderligere 2.113 og 906 punkter. På Kaffe er SSIM-tabet 0,00199914 uden afrunding. Valget ligger så tæt på grænsen, at den lille besparelse ikke opvejer risikoen på andre billeder.
+44. **Rejected** — Moving the contrast thresholds from 14 and 24 to 17 and 27 saved another 2,113 and 906 nodes. The unrounded SSIM loss on Coffee was 0.00199914. That was close enough to the limit that the slight savings did not justify the risk to other images.
 
-45. **Fravalgt** — Tillad en lidt blødere kurve for forskelle i farvetone, når lysstyrkerne ligger tæt. Havn sparer 296 punkter, mens Kaffe vokser med 30. De få ekstra besparelser opvejer ikke den ekstra logik og tabet af præcision.
+45. **Rejected** — Allow a slightly smoother curve for hue differences where luminance values are close. Harbor saved 296 nodes, and Coffee gained 30. The small extra savings did not outweigh the extra logic and loss of precision.
 
-### Strategi efter 45 forsøg og stopregel
+### Strategy after 45 trials and stopping rule
 
-Forsøg 43 vælges til slutprøven. De tre seneste metoder har ikke omsat deres forbedringer i en væsentligt lettere tegning.
+Trial 43 was selected for the holdout test. The latest three methods had not turned their respective improvements into substantially smaller drawings.
 
-| Metode | Bedste gevinst i den valgte udgave | Afgørelse |
+| Method | Best gain in the selected version | Decision |
 | --- | --- | --- |
-| H · Koordinatnet ved eksport | Ingen | Den store besparelse overskred kvalitetsgrænserne. |
-| I · Dynamisk valg mellem overlappende kurver | Ingen | 0,61 % på Kaffe ville kræve en ekstra tegning af hele billedet. |
-| J · Nabovægtet farvevalg og efterfølgende kurvetilpasning | 1,63 % færre punkter og 1,00 % færre byte på Kaffe | Beholdt. På Havn svarer gevinsten til 0,89 % og 0,62 %. |
+| H · Coordinate grid at export | None | The large reduction exceeded the quality limits. |
+| I · Dynamic selection among overlapping curves | None | 0.61% on Coffee would require another render of the whole image. |
+| J · Neighbor-weighted color selection followed by curve fitting | 1.63% fewer nodes and 1.00% fewer bytes on Coffee | Kept. The gains on Harbor are 0.89% and 0.62%. |
 
-Der kom et kvalitetsløft i forsøg 42. Det kunne omsættes i 2,65 % færre punkter på Kaffe fra 42 til 43. Selv tæt på strukturgrænsen i 44 var besparelsen fra 42 kun 3,85 %. Færre spring på Havn er nyttige, men den samlede gevinst i præcision og redigerbarhed frigjorde ikke en forenkling i størrelsesordenen 5 %. Derfor stopper udviklingsforsøgene her, før loftet på 100.
+Trial 42 improved quality and made it possible to reduce Coffee’s nodes by 2.65% from trial 42 to 43. Even close to the SSIM limit in trial 44, the gain from trial 42 was just 3.85%. Fewer jumps on Harbor helped, while the overall gain in precision and ease of editing did not make room for a reduction on the order of 5%. Development stopped here, before the 100-trial limit.
 
-## Hvad kan give større forbedringer?
+## Possible larger improvements
 
-- Prøv en fælles kurve for skellet mellem to farver. I dag kan den samme kant optræde i flere overlappende konturer. Mål sømme ved flere zoomniveauer, før de enkelte lag afkortes.
-- På grafiske illustrationer kan gentagne vinduer, planker og bogstavdele måske genbruges som redigerbare SVG-symboler. Optæl både unikke punkter og punkter efter udfoldning, så reelle gevinster kan adskilles fra en ændret optælling.
-- På bløde flader kan en model tilpasset foldens retning erstatte nogle af de vandrette forløb. En ny prøve bør vægte samlinger ved flere opløsninger og beholde kontrollen på både sort og hvid.
-- Sammenlign flere programmer ved ens filstørrelser på et større sæt nye billeder. De fem faste viser ændringer mellem versionerne, men er ikke nok til at fastslå en international placering.
+- Try using a shared curve for the boundary between two colors. The same edge can currently appear in several overlapping outlines. Measure seams at several zoom levels before shortening individual layers.
+- In graphic illustrations, repeated windows, boards and parts of letters might be reused as editable SVG symbols. Count both unique and expanded nodes to distinguish actual gains from a change in counting.
+- On smooth surfaces, a model fitted to the direction of a fold could replace some horizontal transitions. A new test should weight joins at several resolutions and keep the checks on black and white.
+- Compare more tracers at equal file sizes on a larger set of new images. The five fixed images show changes between versions. An international ranking requires a broader comparison.
 
-## Slutkontrol
+## Final checks
 
-- `npm test` bestod. 32 Blood-prøver, ingen lintfund, 500 tilfældigt sammensatte farveforløb med fast startværdi samt et dobbelt farvestop. De særlige prøver af tynde streger, masker, kurver og den komplette offlinebrugerflade bestod også.
-- [De fem faste billeder](resultat.json) og [de fem nye billeder](slutproeve.md) bestod grænserne på begge baggrunde, også ved kontrol med ti decimaler. SVG-filerne kunne desuden læses med `xmllint` og tegnes med `rsvg-convert`. Skæret på Stjerne viser, at en uændret alfafejl kan være høj.
-- [Kompakt](kompakt.json) betyder en anden afvejning. Havn fylder 1.802.073 byte med 153.419 punkter og en farvefejl på 9,266. Det er for stor en fejl til målet for den automatiske profil. [Kontrollen uden lokal forenkling og delvis gennemsigtighed](uden.json) viser virkningen af at slå begge funktioner fra.
-- I den [afgrænsede sammenligning](../../tests/sammenligning-0.6.md) gav Kontur den mindste fil på fire af de fem billeder. På Kaffe fyldte VTracer med standardindstillinger 757.625 byte og havde en farvefejl på 10,508 mod 3,985 i Kontur.
+- `npm test` passed. It covered 32 Blood tests, zero lint findings, 500 randomly assembled color profiles with a fixed seed, and a duplicate color stop. The targeted checks for thin lines, masks, curves and the full offline interface also passed.
+- The [five fixed images](resultat.json) and the [five new images](slutproeve.md) passed on both backgrounds, including at ten decimal places. `xmllint` parsed the SVGs and `rsvg-convert` rendered them. The glow on Star shows how an unchanged alpha error can still be high.
+- [Compact](kompakt.json) makes a different trade-off. Harbor was 1,802,073 bytes with 153,419 nodes and a color error of 9.266, above the limit for the automatically selected profile. The [test without Local simplification and Partial transparency](uden.json) shows what happens when both are disabled.
+- In the [limited comparison](../../tests/sammenligning-0.6.md), Kontur produced the smallest file on four of the five images. On Coffee, VTracer with default settings used 757,625 bytes and had a color error of 10.508 compared with 3.985 in Kontur.

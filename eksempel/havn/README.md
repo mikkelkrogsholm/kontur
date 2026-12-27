@@ -1,49 +1,49 @@
-# Havnen i Kontur 0.2
+# Harbor in Kontur 0.2
 
-[Havnen i 0.3](../0.3/havn.svg) · [Kompakt i 0.3](../0.3/havn-kompakt.svg) · [Senere sammenligning på alle fem billeder](../../tests/sammenligning.md)
+[Harbor in 0.3](../0.3/havn.svg) · [Compact in 0.3](../0.3/havn-kompakt.svg) · [Later comparison across all five images](../../tests/sammenligning.md)
 
-[Åbn Kontur](../../Kontur.html) · [Original PNG](havn.png) · [SVG med flest detaljer](havn.svg) · [Kompakt SVG](havn-kompakt.svg) · [SVG fra Kontur 0.1](kontur-01.svg)
+[Open Harbor in Kontur](../../Kontur.html#harbor) · [Original PNG](havn.png) · [Most detail SVG](havn.svg) · [Compact SVG](havn-kompakt.svg) · [SVG from Kontur 0.1](kontur-01.svg)
 
-Havnen er en ny illustration fra den indbyggede ImageGen. Den uændrede PNG er på 1.254 × 1.254 pixels og fylder 2.767.051 byte. Motivet er valgt for at afprøve tynd rigning, små vinduer, overlappende grene, stjerner og farvede spejlinger. Begge nye filer er hentet med **Gem SVG** og indeholder vektorer uden indlejrede billeder.
+Harbor is an illustration created with the built-in ImageGen tool. The unchanged PNG is 1,254 × 1,254 pixels and 2,767,051 bytes. The image was chosen to test thin rigging, small windows, overlapping branches, stars and colored reflections. Both 0.2 files were exported with **Save SVG** and contain vector shapes without embedded images.
 
-![Samme tre udsnit af originalen, Kontur 0.1 og Kontur 0.2 ved 150 procent](sammenligning.png)
+![The same three crops from the original, Kontur 0.1 and Kontur 0.2 at 150% zoom](sammenligning.png)
 
-**Flest detaljer** giver det tætteste resultat i denne prøve. Kontur 0.2 finder 67.976 former i 192 farvegrupper med 541.567 knudepunkter, 117 lineære og 5 radiale farveovergange. Rigningen er blevet mere sammenhængende. Nogle af de tyndeste streger ser stadig ujævne ud ved høj zoom, og der er synlige farvetrin omkring månen. **Kompakt** reducerer antallet til 15.663 former og 166.321 knudepunkter.
+**Most detail** gave the closest result in this test. Kontur 0.2 found 67,976 shapes in 192 color groups, with 541,567 nodes, 117 linear gradients and 5 radial gradients. The rigging is more continuous. Some of the thinnest lines still look uneven at high zoom, and visible color steps remain around the moon. **Compact** brings the counts down to 15,663 shapes and 166,321 nodes.
 
-## Sammenligning på samme PNG
+## Comparison on the same PNG
 
-Alle filer blev tegnet i Chromium ved originalens størrelse uden netforbindelse. Farvefejl og andelen af store fejl skal helst være lave. Strukturmålet skal helst ligge tæt på 1. Størrelserne er ukomprimeret SVG i decimal MB.
+All files were rendered in Chromium at the original size without a network connection. Lower color error and a smaller share of large errors are better. SSIM should be close to 1. File sizes are for uncompressed SVG in decimal MB.
 
-| Program og indstilling | Farvefejl | Struktur | Store fejl | MB |
+| Program and settings | Color error | SSIM | Large errors | MB |
 | --- | ---: | ---: | ---: | ---: |
-| Kontur 0.1 med 4 farver | 26,983 | 0,72097 | 11,750 % | 0,65 |
-| Kontur 0.1 med 12 farver | 19,411 | 0,75311 | 7,035 % | 1,90 |
-| Kontur 0.2 Kompakt | 9,482 | 0,90657 | 1,821 % | 2,00 |
-| Kontur 0.2 Illustration | 6,433 | 0,95727 | 0,657 % | 4,86 |
-| **Kontur 0.2 Flest detaljer** | **6,044** | **0,96322** | **0,580 %** | **6,21** |
-| VTracer 1.1.0 standard | 13,057 | 0,83957 | 4,666 % | 5,38 |
-| VTracer 1.1.0 bedste målte farvefejl (`vt-max`) | 6,781 | 0,93893 | 1,987 % | 30,82 |
-| ImageTracerJS 1.2.6 standard | 18,078 | 0,82247 | 4,344 % | 6,51 |
-| ImageTracerJS 1.2.6 bedste målte farvefejl (`it-192`) | 7,401 | 0,92578 | 0,738 % | 50,53 |
+| Kontur 0.1 with 4 colors | 26.983 | 0.72097 | 11.750% | 0.65 |
+| Kontur 0.1 with 12 colors | 19.411 | 0.75311 | 7.035% | 1.90 |
+| Kontur 0.2 Compact | 9.482 | 0.90657 | 1.821% | 2.00 |
+| Kontur 0.2 Illustration | 6.433 | 0.95727 | 0.657% | 4.86 |
+| **Kontur 0.2 Most detail** | **6.044** | **0.96322** | **0.580%** | **6.21** |
+| VTracer 1.1.0 default | 13.057 | 0.83957 | 4.666% | 5.38 |
+| VTracer 1.1.0 lowest measured color error (`vt-max`) | 6.781 | 0.93893 | 1.987% | 30.82 |
+| ImageTracerJS 1.2.6 default | 18.078 | 0.82247 | 4.344% | 6.51 |
+| ImageTracerJS 1.2.6 lowest measured color error (`it-192`) | 7.401 | 0.92578 | 0.738% | 50.53 |
 
-Farvefejlen faldt 68,9 % i forhold til den tidligere udgaves maksimum på 12 farver. Kontur blev justeret på netop denne havn. Det er en direkte sammenligning af filerne under de valgte forhold. Den afgør ikke, hvilket program der er bedst til alle motiver, ved samme filstørrelse eller efter manuel redigering. Kommercielle tjenester indgår ikke.
+Color error fell by 68.9% compared with the previous version’s maximum of 12 colors. Kontur was tuned on this Harbor image. The comparison applies to these files under the chosen conditions. It does not establish which program works best across all subjects, at equal file sizes or after manual editing. Commercial services were outside the comparison.
 
-## Hvad måles?
+## Measurements
 
-- **Farvefejl** er gennemsnittet af de absolutte forskelle i rød, grøn og blå pr. kanal på skalaen 0–255.
-- **Struktur** er gennemsnittet af en lokal SSIM-beregning på lysstyrke i felter på 8 × 8 pixels uden overlap. [Testkoden](../../tests/bench.cjs) angiver vægte, konstanter og kantbehandling.
-- **Store fejl** er andelen af pixels med gennemsnitlig absolut kanalfejl over 50.
-- Konturs profiler begrænser antallet af grupper. Med lokale nuancer kan flere former i samme gruppe have forskellige farver. En gruppe svarer derfor ikke nødvendigvis til én trykfarve.
+- **Color error** is the mean absolute difference per red, green and blue channel on the 0–255 scale.
+- **SSIM** is the mean of local structural similarity scores for luminance in non-overlapping 8 × 8 pixel blocks. The [test code](../../tests/bench.cjs) specifies the weights, constants and edge handling.
+- **Large errors** is the share of pixels with a mean absolute channel error above 50.
+- Kontur’s profiles limit the number of groups. With Local shading, shapes in the same group can have different colors. A group can therefore contain more than one print color.
 
-## Kontrolprøver
+## Control tests
 
-Den [separate kontrolfigur](../../tests/controls.cjs) er sammensat af 64 farvede ringe og 32 skrå streger med bredder fra 1,25 til 3 pixels. Kontur modtager kun de rasteriserede pixels. Testen fandt baggrundsfarven i alle 64 huller og den forventede farve i alle 64 ringe inden for tolerancen. For hver af de 32 streger fandtes lyse pixels i alle undersøgte rækker tæt ved stregens forventede placering.
+The [separate control image](../../tests/controls.cjs) contains 64 colored rings and 32 diagonal lines ranging from 1.25 to 3 pixels wide. Kontur receives only the rasterized pixels. The test found the background color in all 64 holes and the expected color in all 64 rings within tolerance. For each of the 32 lines, it found light pixels in every sampled row near the line’s expected position.
 
-[Lunden](../README.md) giver fortsat en SVG på 8.028 byte i profilen Logo, med en farvefejl på 0,819. Ved at sænke udglatningen fra 40 % til 22 % faldt fejlen til 0,681, mens filen voksede til 12.016 byte. Det er et eksempel på afvejningen mellem størrelsen og de sidste små detaljer.
+[Puffin](../README.md) still produces an 8,028-byte SVG in Logo with a color error of 0.819. Reducing the smoothing from 40% to 22% brought the error down to 0.681 and increased the file size to 12,016 bytes. This shows the trade-off between file size and retaining the last small details.
 
-## Gentag forsøget
+## Repeat the test
 
-Følg [byggevejledningen](../../README.md). De færdige filer kan måles direkte fra projektmappen.
+Follow the [build guide](../../GUIDE.md#build-and-test). Run these commands from the repository root to measure the saved files.
 
 ```sh
 node tests/bench.cjs kontur-01 havn-kompakt havn
@@ -51,7 +51,7 @@ node tests/bench.cjs k-32-24-5 k-128-12-2 k-192-0-1
 node tests/controls.cjs
 ```
 
-Kommandoen med `k` bruger den installerede version. Slå **Forenkl lokalt** fra i Kontur for at genskabe fremgangsmåden fra 0.2. Tallene efter `k` er farvegrupper, udglatning i procent og mindste areal. [VTracer](https://github.com/visioncortex/vtracer) og [ImageTracerJS](https://github.com/jankovicsandras/imagetracerjs/blob/master/options.md) blev kørt lokalt. De er kun nødvendige, hvis du vil gentage sammenligningen. [Referencekoden](../../tests/reference.py) angiver alle ni VTracer-opsætninger. På ImageTracerJS blev standarden og tre forskellige paletstørrelser afprøvet. Navnene `vt-max` og `it-192` er lokale betegnelser for testindstillingerne.
+The command with `k` uses the installed version. Turn **Local simplification** off in Kontur to reproduce the method used in 0.2. The numbers after `k` give the color groups, smoothing percentage and minimum area. [VTracer](https://github.com/visioncortex/vtracer) and [ImageTracerJS](https://github.com/jankovicsandras/imagetracerjs/blob/master/options.md) were run locally. You only need them to repeat the comparison. The [reference code](../../tests/reference.py) lists all nine VTracer configurations. ImageTracerJS was tested with its defaults and three different palette sizes. The names `vt-max` and `it-192` are local labels for the test settings.
 
 ```sh
 uv pip install --target build/bench/py vtracer==1.1.0
@@ -62,8 +62,10 @@ node tests/bench.cjs vt vt-poster vt-photo vt-detail vt-fine vt-tight vt-max vt-
 node tests/bench.cjs it-default it-48 it-96 it-192
 ```
 
-## Billedets oprindelse
+## Image source
 
-Genereret med det indbyggede ImageGen-værktøj uden referencebilleder. Prompten var følgende.
+The image was generated with the built-in ImageGen tool without reference images.
+
+### Prompt
 
 > Use case: illustration-story. Create one stunning original, richly detailed graphic illustration for a demanding PNG-to-SVG vectorization test, square full-bleed high-resolution PNG. A Danish fishing harbour at blue hour, seen from across the water. A striking coral-red and cream fishing cutter, large and unmistakable in the foreground facing left with beautiful curved hull, black tyre fenders with tiny round holes, deck lights, fine taut crisscross rigging, mast, pennants, lifering and cabin windows. Behind it a row of charming colourful Nordic gabled houses with differently painted facades, little window panes, potted flowers and stepped roofs. A slender striped lighthouse on the right, a radiant large golden moon in a deep indigo sky crowded with small stars and a few swooping gulls. Small boats and a richly patterned mosaic of many tapered multicolour reflections on the dark blue water. A foreground corner of wildflowers, leaves and a mooring post with rope. Strong big masses and calm negative space as well as many hundreds of tiny, precise, individually drawn details at different scales. Sophisticated, joyful contemporary Danish travel-poster art, polished vector illustration with beautiful clean silhouettes, varying fine line widths, nested cutouts, sharp corners and flowing curves. Use a complex harmonious palette of about 25 distinct bold flat colours: saturated navy, petrol, cobalt, periwinkle, sky blue, turquoise, emerald, seafoam, dark green, chartreuse, ochre, tangerine, saffron yellow, peach, scarlet, hot pink, blush, lilac, plum, lavender, cream and white, plus distinct shadow shades. Crisp edges, solid color fills, intentionally fine lines only a few pixels thick. No text, numbers, lettering, branding, watermark, signature or border. No artificial noise, grain, paper texture, mockup or photographic effects. Entire image is just the artwork.
