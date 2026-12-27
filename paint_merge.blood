@@ -349,8 +349,8 @@ pub fn merge_paint(src: [u8], width: u32, mut ids: [u8], count: u32,
 priv fn paint_moves_first(a: PaintPatch, b: PaintPatch, ink_a: u8, ink_b: u8) -> bool {
     let first = paint_area(a)
     let second = paint_area(b)
-    // Preserve the paint order of the larger field beside small details.
-    if std.num.min(first,second) < 10 && first != second { return first < second }
+    // Preserve the paint order of the larger field.
+    if first != second { return first < second }
     ink_a > ink_b
 }
 

@@ -23,3 +23,7 @@ Fem [andre PNG-filer](../../tests/slutproeve-0.7.json) blev udvalgt med kontrols
 
 2. **Beholdt** — Medtag også mindre felter og prioritér par efter den skønnede fejl pr. fjernet kant. En lokal kontrol af lysstyrken beskytter små højlys. Det sparer yderligere 521 og 237 punkter. Kaffe vinder lidt struktur tilbage og får syv færre spring. På Havn stiger farvefejlen fra 6,097 til 6,100 og strukturen falder fra 0,96312 til 0,96300. Rebet forbliver genkendeligt i det værste udsnit.
 
+3. **Fravalgt** — Øg styrken fra 8 til 16 for at undersøge, hvor langt vi kan gå med flere fælles flader. Begge tegninger bliver mindre. Besparelsen på Kaffe er 2,22 % i punkter og 2,29 % i byte, men tabet i SSIM er 0,00147 og der kommer 26 ekstra spring mod 0.6. Det bruger næsten tre fjerdedele af den tilladte strukturændring. Jeg gemmer kandidaten til sammenligning og beholder mere plads til næste metode i forsøg 2.
+
+4. **Beholdt** — Bevar altid det største felts placering i lagene ved sammenlægning. Begge motiver får mindre farvefejl og færre spring end i forsøg 2. Den værste lokale forøgelse af farvefejl på Kaffe falder fra 1,097 til 0,285 i den ekstra kontrol. Kaffe koster 122 punkter mere, og Havn mister 0,00016 SSIM ekstra. Fordelen er mere plads til små forenklinger.
+
