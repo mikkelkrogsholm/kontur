@@ -18,3 +18,5 @@ Hovedagenten leder udviklingen og kvalitetssikrer hver ændring. Brug som udgang
 6. Start selv næste iteration inden for det aktive mål. Giv korte statusopdateringer uden at afvente svar. Stop ved opfyldt mål, aftalt loft, reel blokering eller brugerens afbrydelse. Kør den samlede test af den valgte version, og opsummér resultater, afvejninger og begrænsninger. Ved genoptagelse læses forsøgsloggen først.
 
 Brug det aftalte loft for hvert forløb. [Forløbet frem til 0.5](eksempel/0.5/forloeb.md) er afsluttet efter 20 iterationer med [0.4](tests/reference-0.4.json) som reference. [Udviklingsforløbet i 0.6](eksempel/0.6/forloeb.md) bruger [den låste 0.5](eksempel/0.5/resultat.json) som reference. Se [alle målingerne](eksempel/0.6/maalinger.md) og [slutprøven](eksempel/0.6/slutproeve.md). De fem særskilte kontrolbilleder er nu kendte. Vælg nye billeder før næste uafhængige slutprøve.
+
+For [0.7](eksempel/0.7/forloeb.md) er [0.6](eksempel/0.6/resultat.json) låst reference. Mål hver ændring på alle fem faste billeder. Hold billederne i `tests/slutproeve-0.7.json` ude af udviklingsforsøgene.

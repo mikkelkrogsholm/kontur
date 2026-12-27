@@ -1,0 +1,32 @@
+[
+  {
+    "id": "numbat",
+    "name": "Numbat",
+    "input": "/usr/share/backgrounds/Little_numbat_boy_by_azskalt.png",
+    "sha256": "1aeefce070c06318a28dea3a4a22260ed4cd910faa7d01106c20f9415a6e00a1"
+  },
+  {
+    "id": "foto",
+    "name": "Fotoeffekter",
+    "input": "/usr/share/help/C/cheese/figures/effects.png",
+    "sha256": "46d30b8dd8744ee84007b4e847a5f4598858a254a286c2592fcad5dcd486cddb"
+  },
+  {
+    "id": "printer",
+    "name": "Printer",
+    "input": "/usr/share/PrusaSlicer/profiles/PrusaResearch/MK4_thumbnail.png",
+    "sha256": "e7aa80109ee4246a6ab1405994f52a094acefe82a3bc831025f8bb6edb80b062"
+  },
+  {
+    "id": "korder",
+    "name": "Kordediagram",
+    "input": "/usr/share/doc/bpfcc-tools/examples/networking/tunnel_monitor/chord.png",
+    "sha256": "e27661acc3a7ad610aabeeb89af376d8837f86cb1122c78939630336a6c41a4c"
+  },
+  {
+    "id": "skrift",
+    "name": "Skriftprøve",
+    "input": "/usr/share/doc/fonts-sil-abyssinica/documentation/assets/images/AbyssinicaTypeSamplev2.png",
+    "sha256": "d84932ddb04e7d7c93e00452bcc365316783c6555b955d90dc49f16e510f878c"
+  }
+]

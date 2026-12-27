@@ -16,7 +16,7 @@ module.exports=changes;
 if(require.main===module){
   const fs=require('node:fs');
   const read=p=>JSON.parse(fs.readFileSync(p,'utf8')).images;
-  const baseline=read(process.argv[2]||'eksempel/0.5/resultat.json');
+  const baseline=read(process.argv[2]||'eksempel/0.6/resultat.json');
   const current=read(process.argv[3]||'build/maalinger/standard/resultat.json');
   if(Object.keys(baseline).length!==5 || Object.keys(current).length!==5)throw Error('Expected five different inputs');
   for(const [id,b] of Object.entries(baseline)){

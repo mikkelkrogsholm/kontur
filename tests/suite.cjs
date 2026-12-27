@@ -9,21 +9,21 @@ const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright-core');
 const load=require('./metrics.cjs');
 const holdout=process.argv[2]==='slutproeve';
-const cases=require(holdout?'./slutproeve-0.6.json':'./billeder.json');
+const cases=require(holdout?'./slutproeve-0.7.json':'./billeder.json');
 const report=require('./report.cjs');
 
 process.chdir(path.join(__dirname,'..'));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const trial=process.argv.slice(2);
-const prior=holdout && trial[1]==='0.5';
-const app=prior?'build/06/base/Kontur.html':'Kontur.html', appHash=hash(fs.readFileSync(app));
+const prior=holdout && trial[1]==='0.6';
+const app=prior?'build/07/base/Kontur.html':'Kontur.html', appHash=hash(fs.readFileSync(app));
 const [setting,amount]=trial;
 const classic=setting==='uden' && trial.length===1;
 const compact=setting==='kompakt' && trial.length===1;
-if(holdout && trial.length!==(prior?2:1))throw Error('Run node tests/suite.cjs slutproeve [0.5]');
+if(holdout && trial.length!==(prior?2:1))throw Error('Run node tests/suite.cjs slutproeve [0.6]');
 if(trial.length && !classic && !compact && !holdout && (trial.length!==2 || !['smooth','noise'].includes(setting) ||
     !/^(?:[1-9][0-9]?|100)$/.test(amount))){
-  throw Error('Run node tests/suite.cjs [uden | kompakt | slutproeve [0.5] | smooth|noise <positive increment>]');
+  throw Error('Run node tests/suite.cjs [uden | kompakt | slutproeve [0.6] | smooth|noise <positive increment>]');
 }
 const label=trial.length?trial.join('-'):'standard';
 const dir=path.join('build','maalinger',label);
