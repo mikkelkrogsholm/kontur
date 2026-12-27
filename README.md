@@ -1,80 +1,100 @@
+# Kontur 0.7
+
 <p align="center">
-  <img src="docs/kontur.png" alt="Kontur · Fra pixels til kurver. PNG, JPG og WebP til SVG." width="100%">
+  <img src="docs/kontur.png" alt="Kontur. From pixels to curves. PNG, JPG and WebP to SVG." width="100%">
+</p>
+
+Kontur is an SVG image tracer that converts PNG, JPG and WebP raster images into editable vector shapes. The vectorizer is written in the [Blood programming language](https://blood-lang.org/) and runs as WebAssembly in your browser. Your images stay on your device, and the whole app fits in one HTML file you can open offline.
+
+<p align="center">
+  <a href="https://mikkelkrogsholm.github.io/kontur/Kontur.html"><strong>Open Kontur</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://mikkelkrogsholm.github.io/kontur/">Visit the Kontur site</a>
 </p>
 
 <p align="center">
-  <strong>Lav et billede om til en redigerbar SVG direkte i browseren.</strong><br>
-  Hele programmet ligger i én HTML-fil. Dine billeder bliver på din computer.
+  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.7 offline ZIP" width="274" height="50"></a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip"><img src="docs/hent.svg" alt="Hent Kontur 0.7 som zip-fil" width="230" height="50"></a>
-</p>
+## From painting to SVG
 
-<p align="center">
-  <a href="#prøv-kontur">Kom i gang</a>　·　<a href="#fra-png-til-svg">Før og efter</a>　·　<a href="VEJLEDNING.md">Vejledning</a>　·　<a href="#byg-og-test">Byg selv</a>
-</p>
+[![Bertha Wegmann’s Summer at the same scale. The original JPG is on the left and the rendered Kontur SVG is on the right.](docs/sommer-comparison.jpg)](https://mikkelkrogsholm.github.io/kontur/#painting)
 
-## Prøv Kontur
+Look at the wheat behind the mother and the folds of her dress. Up close, the brushwork becomes distinct shapes of color. Drag the divider and zoom in to see where the trace follows the original and where it simplifies the detail. [Open the interactive comparison](https://mikkelkrogsholm.github.io/kontur/#painting).
 
-Pak [Kontur 0.7](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip) ud, og dobbeltklik på **Kontur.html**. Du kan lukke for nettet med det samme. Lunden åbner først, og du kan vælge Havnen i menuen **Eksempel**.
+Bertha Wegmann, *Sommer* (*Summer*), c. 1906. The input is a 1061 × 1280 JPG. [About the painting](https://www.mynewsdesk.com/dk/bruun-rasmussen-kunstauktioner/pressreleases/et-forsvundet-mestervaerk-vender-hjem-bertha-wegmanns-sommer-tilbage-i-polen-efter-75-aar-3415082) · [Original JPG](https://mikkelkrogsholm.github.io/kontur/examples/sommer.jpg).
 
-1. **Træk et billede ind.** Kontur vælger en profil ud fra farverne og detaljerne.
-2. **Vælg Sammenlign.** Træk skyderen hen over en fin streg. Zoom ind, og prøv en anden profil, hvis stregen er forsvundet.
-3. **Gem SVG.** Tilpas farverne, og angiv eventuelt en bredde i millimeter. Du kan redigere kurverne videre i et tegneprogram.
+| Trace | Nodes | Paths | SVG bytes |
+| --- | ---: | ---: | ---: |
+| [Automatic SVG](https://mikkelkrogsholm.github.io/kontur/examples/sommer.svg) | 455,841 | 49,747 | 5,127,017 |
+| [Compact SVG](https://mikkelkrogsholm.github.io/kontur/examples/sommer-compact.svg) | 198,167 | 16,981 | 2,175,730 |
 
-![Kontur 0.7 med havnens original til venstre for skyderen og de nye kurver til højre.](eksempel/0.7/udgivelse/Kontur.png)
+## Try Kontur
 
-## Fra PNG til SVG
+Open the app in your browser or download and unzip the offline ZIP, then double-click **Kontur.html**. It starts with **Lunden** (Puffin). Pick **Havnen** (Harbor) from **Eksempel** (Example) to try a more detailed image.
 
-Følg rælingen forbi redningskransen. Se så på det lille højlys i skeen og den lilla fold i båndet. I 0.7 prøver Kontur at samle nabofelter, før den tegner kanten mellem dem. Bagefter prøver den at fjerne små former og lægger dem tilbage, når prøvetegningen mister for meget af originalen.
+The interface is in Danish. These are the controls to look for.
 
-![Tre udsnit i samme forstørrelse. Original, Kontur 0.5 og den udgivne 0.7. Båndet vises på mørk baggrund.](eksempel/0.7/udgivelse/udsnit.png)
+1. **Åbn billede** means **Open image**. Pick a file or drag it into the app. Kontur chooses a profile based on the image.
+2. **Sammenlign** means **Compare**. Drag the divider to compare the original and the SVG. Use the mouse wheel or the **+** and **−** buttons to zoom. Try another **Profil** (Profile) if a line you want to keep disappears.
+3. **Gem SVG** means **Save SVG**. Edit the color swatches first if you like. Set **Bredde** (Width) to give the SVG a width in millimeters, or leave it blank to keep the original dimensions.
 
-| Automatisk profil | Punkter i 0.5 → 0.7 | Færre punkter | SVG i 0.5 → 0.7 | Færre byte |
+![Kontur showing the harbor in Compare mode, with the original on the left and the traced curves on the right.](eksempel/0.7/udgivelse/Kontur.png)
+
+## What changed in 0.7
+
+Follow the railing past the life ring, then look at the small highlight in the spoon and the purple fold in the ribbon. In 0.7, Kontur can merge neighboring color regions before tracing their boundaries. It tries removing small shapes, then restores them when the rendered trial loses too much of the original. Where many small changes in brightness sit close together, the fitted curves stay closer to the edges.
+
+![Magnified crops from the original, Kontur 0.5 and Kontur 0.7. The ribbon is shown against a dark background.](eksempel/0.7/udgivelse/udsnit.png)
+
+| Automatic tracing | Nodes in 0.5 → 0.7 | Fewer nodes | SVG size in 0.5 → 0.7 | Fewer bytes |
 | --- | ---: | ---: | ---: | ---: |
-| [Havn](eksempel/0.7/udgivelse/havn.svg) | 483.587 → **429.394** | 11,2 % | 5,47 → **4,93 MB** | 10,0 % |
-| [Kaffe](eksempel/0.7/udgivelse/kaffe.svg) | 81.746 → **72.332** | 11,5 % | 849 → **764 kB** | 10,0 % |
-| [Bånd](eksempel/0.7/udgivelse/baand.svg) | 2.201 → **1.442** | 34,5 % | 105,6 → **64,7 kB** | 38,7 % |
+| [Harbor](eksempel/0.7/udgivelse/havn.svg) | 483,587 → **429,394** | 11.2% | 5.47 → **4.93 MB** | 10.0% |
+| [Coffee](eksempel/0.7/udgivelse/kaffe.svg) | 81,746 → **72,332** | 11.5% | 849 → **764 kB** | 10.0% |
+| [Ribbon](eksempel/0.7/udgivelse/baand.svg) | 2,201 → **1,442** | 34.5% | 105.6 → **64.7 kB** | 38.7% |
+| [Puffin](eksempel/0.7/udgivelse/lunde.svg) | 216 → **216** | 0% | 8.03 → **8.03 kB** | 0% |
+| [Bicycle](eksempel/0.7/udgivelse/cykel.svg) | 3,106 → **3,106** | 0% | 82.04 → **82.04 kB** | 0% |
 
-[Lunde](eksempel/0.7/udgivelse/lunde.svg) og [Cykel](eksempel/0.7/udgivelse/cykel.svg) giver præcis samme filer som i 0.5. De tre andre motiver har en lille stigning i farvefejl. Alle fem er målt på hvid og sort i Chromium, Firefox og WebKit. Tallene i tabellen er fra Chromium og viser ukomprimeret SVG.
+Puffin and Bicycle are byte-for-byte identical to their 0.5 exports. The other three have slightly higher color error and all five passed the release thresholds on white and black backgrounds in Chromium, Firefox and WebKit. The table uses Chromium results and uncompressed SVG sizes.
 
-[Se resultater, tidsforbrug og grænser](eksempel/0.7/udgivelse/README.md) · [Åbn alle fem før og efter](eksempel/0.7/udgivelse/oversigt.png) · [Find originalerne](tests/billeder.json)
+[Release measurements and timings](eksempel/0.7/udgivelse/README.md) · [All five originals and traces side by side](eksempel/0.7/udgivelse/oversigt.png) · [Source images](tests/billeder.json)
 
-## Hvilken profil passer til billedet?
+## Choose a profile
 
-| [Lunde](eksempel/0.7/udgivelse/lunde.svg) | [Havn](eksempel/0.7/udgivelse/havn.svg) | [Cykel](eksempel/0.7/udgivelse/cykel.svg) |
+| [Puffin](eksempel/0.7/udgivelse/lunde.svg) | [Harbor](eksempel/0.7/udgivelse/havn.svg) | [Bicycle](eksempel/0.7/udgivelse/cykel.svg) |
 | :---: | :---: | :---: |
-| <img src="eksempel/lunde.png" width="252" alt="Lunde med rene turkise og mørkeblå flader"> | <img src="eksempel/havn/havn.png" width="252" alt="Fiskekutter og farverige huse i en havn om natten"> | <img src="tests/billeder/cykel.png" width="252" alt="Cykel med håndtegnet skrift og tynde eger"> |
-| Logo · 216 punkter | Flest detaljer · 429.394 punkter | Logo · 3.106 punkter |
+| <img src="eksempel/lunde.png" width="252" alt="Puffin made from flat turquoise and navy shapes"> | <img src="eksempel/havn/havn.png" width="252" alt="Fishing boat and colorful waterfront buildings at night"> | <img src="tests/billeder/cykel.png" width="252" alt="Bicycle drawing with fine spokes and hand lettering"> |
+| Logo · 216 nodes | Most detail · 429,394 nodes | Logo · 3,106 nodes |
 
-- **Logo** passer til enkle farveflader, skrift og stregtegninger.
-- **Kompakt** er god til små filer med mange farver. På Havnen går filen fra 4,93 til [1,80 MB](eksempel/0.7/udgivelse/havn-kompakt.svg). Nogle af de fineste detaljer forsvinder.
-- **Illustration** er til farverig grafik med mange små konturer.
-- **Flest detaljer** bevarer fine farveforskelle. Prøv den til komplekse tegninger og bløde overgange.
+- **Logo** suits flat colors, lettering and line art.
+- **Kompakt** (Compact) keeps files smaller by dropping some fine detail. Harbor goes from 4.93 to 1.80 MB. [Compact Harbor SVG](eksempel/0.7/udgivelse/havn-kompakt.svg)
+- **Illustration** suits colorful graphics with many small outlines.
+- **Flest detaljer** (Most detail) keeps more of the subtle color differences in complex drawings and soft transitions.
 
-På detaljerede, dækkende billeder kan du slå **Ekstra forenkling** til. Det giver [Havnen på 4,72 MB](eksempel/0.7/havn.svg). Kig efter tynde linjer og små reflekser, inden du gemmer. Til gennemsigtig grafik skal dit tegneprogram kunne læse SVG-masker. Tjek resultatet i den størrelse, du vil bruge. Der kan komme flere små farvespring ved nedskalering.
+On detailed opaque images, **Ekstra forenkling** (Extra simplification) can cut file size further. Check thin lines and highlights before saving. [Harbor with extra simplification, 4.72 MB](eksempel/0.7/havn.svg)
 
-Fotos og malerier får tydelige farvefelter, og filerne kan blive store. [Læs mere om farver, konturer og gennemsigtighed](VEJLEDNING.md).
+Photos and paintings can turn into thousands of little shapes and produce large SVGs. For transparent artwork, check that your editor supports SVG masks. Preview the export at the size you plan to use, as downscaling can make small color steps visible. [Detailed guide in Danish](VEJLEDNING.md)
 
-## Inde i Kontur
+## How Kontur traces an image
 
-[Blood](https://blood-lang.org/) finder farveområderne, følger konturerne og tilpasser Bézierkurver og gradienter. Koden kører som WebAssembly i en separat browsertråd. JavaScript håndterer brugerfladen, prøvetegninger og [SVG-eksporten](web/svg.js). SVG-filen indeholder vektorformer, farver og eventuelle masker. Den oprindelige PNG bliver ikke lagt ind i filen.
+The tracer is written in the [Blood programming language](https://blood-lang.org/) and compiled to WebAssembly. In a browser worker, Blood analyzes colors, traces outlines and fits Bézier curves and gradients. JavaScript runs the interface, calls the WebAssembly module, uses the browser to render trial shapes and writes the SVG. The export contains editable vector shapes, fills, gradients and masks where needed. It leaves out the source bitmap. [Browser worker](web/worker.js) · [SVG writer](web/svg.js)
 
 <details>
-<summary><strong>Hvordan finder Kontur en god kurve?</strong></summary>
+<summary><strong>Follow a pixel from color region to curve</strong></summary>
 
-1. [Farveanalysen](lib.blood) vælger en palet og skelner kantudglatning fra selvstændige farvefelter.
-2. [Nabofelterne](paint_merge.blood) vurderes samlet, før [konturerne](rings.blood) følger grænserne omkring hver flade og dens huller.
-3. [Kurvetilpasningen](curves.blood) finder hjørner og tilpasser kurver. Når mange små skift i lysstyrke ligger tæt, får kurverne mindre plads til at afvige fra kanten.
-4. [Farveprofilerne](profiles.blood) og [gennemsigtigheden](opacity.blood) beskriver bløde skift i farve og lys.
-5. [Den lokale kontrol](simplify.blood) måler forskellen mellem prøvetegningen og originalen, før en forenkling accepteres.
+1. Color analysis chooses a palette and distinguishes antialiased edges from separate color regions. [Palette and segmentation](lib.blood)
+2. The tracer evaluates neighboring regions together, then follows the boundaries of each region and its holes. [Region merging](paint_merge.blood) · [Outlines](rings.blood)
+3. Curve fitting finds corners and fits Bézier segments, allowing less deviation around closely spaced changes in brightness. [Curve fitting](curves.blood)
+4. Color and opacity models describe soft transitions across a shape or the whole image. [Color profiles](profiles.blood) · [Opacity](opacity.blood)
+5. Local simplification checks trial renders against the source before keeping a change. [Simplification](simplify.blood)
 
 </details>
 
-## Byg og test
+<a name="byg-og-test"></a>
 
-For at bruge Kontur skal du blot [hente programmet](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.0/Kontur.zip). For at bygge fra kildekoden skal du have Blood 0.0.25, Node.js og en WebAssembly-linker. [Byggevejledningen](VEJLEDNING.md#byg-og-test) beskriver alternativer til standardstierne. Kør fra projektmappen.
+## Build and test
+
+To build from source, you need Blood 0.0.25, Node.js and a WebAssembly linker. Run these commands from the repository root. See the [build guide in Danish](VEJLEDNING.md#byg-og-test) for linker and browser overrides.
 
 ```sh
 npm ci
@@ -82,6 +102,6 @@ npx playwright-core install --only-shell chromium
 npm test
 ```
 
-Hver bygning af traceren kører alle fem faste billeder gennem den færdige app. Testen tegner de gemte SVG-filer på lys og mørk baggrund og sammenligner dem med originalerne. Rapporten ligger i `build/maalinger/standard/README.md`.
+Every tracer build runs the five fixed test images through the packaged app. The suite renders the SVG exports on light and dark backgrounds and compares them with the originals. Find the report in `build/maalinger/standard/README.md`.
 
-[Udgivelsestest mod 0.5](eksempel/0.7/udgivelse/README.md) · [Testmetode](tests/README.md) · [Forsøg i 0.7](eksempel/0.7/forloeb.md) · [Tidligere slutprøve](eksempel/0.7/slutproeve.md) · [VTracer og ImageTracerJS](tests/sammenligning-0.6.md) · [Billedkilder](tests/README.md#billedkilder)
+[Release tests against 0.5](eksempel/0.7/udgivelse/README.md) · [Test method and image credits](tests/README.md) · [0.7 development log](eksempel/0.7/forloeb.md) · [Independent test of the 0.7 candidate](eksempel/0.7/slutproeve.md) · [Comparison with VTracer and ImageTracerJS](tests/sammenligning-0.6.md)

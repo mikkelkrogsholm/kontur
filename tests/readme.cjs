@@ -35,7 +35,7 @@ const icon=fs.readFileSync('web/index.html','utf8').match(/<svg viewBox="0 0 36 
     </style>
     <main>
     <article><header>${icon}<h1>Kontur</h1></header>
-    <p>Fra pixels til kurver.</p><footer>PNG<i></i>JPG<i></i>WebP
+    <p>From pixels to curves.</p><footer>PNG<i></i>JPG<i></i>WebP
     <svg width="64" height="22" viewBox="0 0 64 22"><path d="M1 11H61M51 2L61 11 51 20" fill="none" stroke="#8280aa" stroke-linejoin="round" stroke-width="2.5"/></svg><em>SVG</em></footer></article>
     <aside><img src="${url(ribbon)}"><svg viewBox="0 0 12540 12540">
     <path id="edge" d="${pathData}" fill="none" stroke="white" opacity=".69" stroke-width="28"/>
@@ -56,5 +56,31 @@ const icon=fs.readFileSync('web/index.html','utf8').match(/<svg viewBox="0 0 36 
       }
     });
     await page.screenshot({path:'docs/kontur.png',omitBackground:true});
+
+    const comparison = await browser.newPage({viewport: {width: 1140, height: 760}});
+    await comparison.context().setOffline(true);
+    await comparison.goto(url('README.md'));
+    await comparison.setContent(`<!doctype html><meta charset="utf-8">
+      <style>
+        *{box-sizing:border-box}
+        body{margin:0;color:#e9e9f4;font:600 24px/1.2 system-ui,sans-serif}
+        main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:20px;
+          background:#101127}
+        figure{margin:0;overflow:hidden;border:1px solid #44445f;border-radius:12px;background:#1a1b34}
+        figcaption{padding:12px 16px}
+        img{display:block;width:100%;height:auto}
+      </style>
+      <main>
+        <figure>
+          <figcaption>Original JPG</figcaption>
+          <img src="${url('docs/examples/sommer.jpg')}" width="1061" height="1280" alt="Original painting">
+        </figure>
+        <figure>
+          <figcaption>Kontur SVG</figcaption>
+          <img src="${url('docs/examples/sommer.svg')}" width="1061" height="1280" alt="Rendered SVG trace">
+        </figure>
+      </main>`);
+    await comparison.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())));
+    await comparison.locator('main').screenshot({path: 'docs/sommer-comparison.jpg', quality: 88});
   }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});
