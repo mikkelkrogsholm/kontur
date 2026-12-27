@@ -55,3 +55,5 @@ C · Lad først kurverne blive færdige. Sammenlign dernæst alternative udgaver
 
 12. **Beholdt** — Begræns første udvalg til formens egne pixels. Gendan de få former, der bryder en grænse i naboområdet, og kontrollér den endelige gengivelse igen. Det giver både bedre struktur og mindre filer end i forsøg 10. Kaffe sparer 6,05 % i punkter og 6,34 % i byte. På Havn accepteres andet forsøg med 12.697 ekstra sparede punkter mod forsøg 5. Det første blev stadig afvist på en lokal lysforskel på 30,34, efter at nabofelterne blev gendannet. Tiden på Havn steg til 5.436 ms.
 
+13. **Beholdt** — Genkontrollér nabopixels efter hver gendannelse, højst tre gange. Det hjælper Havn, hvor de overlappende former påvirker hinanden. Der spares yderligere 2.353 punkter og 28.316 byte. De andre fire tegninger er uændrede fra forsøg 12.
+

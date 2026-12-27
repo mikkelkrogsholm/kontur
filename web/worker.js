@@ -753,9 +753,15 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
         if(boxes.buffer!==e.memory.buffer)boxes=new Uint32Array(e.memory.buffer,data,count);
         if(!picked)break;
         draw(candidate,false,true,fixed);
-        const checked=e.kt_verify_drops(src,size,normal,size,candidate,size,w,data,drops,48,20);
+        // Restoring one foreground detail may expose a nearby antialiased edge.
+        let checked=picked;
+        for(let pass=0;pass<3;pass++){
+          const before=checked;
+          checked=e.kt_verify_drops(src,size,normal,size,candidate,size,w,data,drops,48,20);
+          if(!checked || checked===before)break;
+          draw(candidate,false,true,fixed);
+        }
         if(!checked)break;
-        if(checked!==picked)draw(candidate,false,true,fixed);
         if(e.kt_check_drops(src,size,normal,size,candidate,size,w,48,20)){
           accepted=checked;
           break;
