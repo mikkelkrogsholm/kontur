@@ -43,3 +43,11 @@ B · Vurder nu små former efter at Kontur har tegnet dem. På forsøg 1 blev 42
 
 9. **Beholdt** — Vægt lysfejlen højere på ensfarvede områder ved hjælp af den lokale variation i et 5 × 5 felt. Kaffe vinder 0,00058 i SSIM og får syv færre spring. Prisen er 208 flere punkter. Lignende, mindre ændring på Havn med 18 ekstra spring. Begge har nu plads til en større prøve.
 
+10. **Beholdt** — Sæt det indledende budget for positive afvigelser på formens egne pixels til 0,07 pr. kanal i hele billedet. Kaffe når begge delmål med 5,68 % færre punkter og 6,26 % færre byte. Havn sparer 3,09 % og 3,33 %. Største fejlændring i udsnittet på Kaffe ligger i årerne i træet.
+
+### Strategi efter ti forsøg
+
+B · Rangeringen når tærsklen for væsentlig fremgang på Kaffe. Der er kun 0,00015 SSIM tilbage til grænsen på Kaffe og 0,021 i farvefejl på Havn. For at nå de sidste 8.307 punkter og 83.000 byte på Havn skal vi undgå, at en ændring af en lille form får Kontur til at afvise en god forenkling af kurven ved siden af.
+
+C · Lad først kurverne blive færdige. Sammenlign dernæst alternative udgaver, hvor nogle små former udelades. Brug forskellen mellem de faktiske gengivelser til at begrænse fejlen i den færdige tegning, også uden for de pixels der var mærket som formens egne.
+

@@ -717,7 +717,7 @@ function simplify(e,alloc,w,h,src,owners,result,layers,plan) {
   }
   draw(base,false);
   draw(trial,false);
-  if(plan.opaque && plan.cover)e.kt_select_drops(src,size,base,size,trial,size,owners,w*h,w,data,drops,5,48,20);
+  if(plan.opaque && plan.cover)e.kt_select_drops(src,size,base,size,trial,size,owners,w*h,w,data,drops,7,48,20);
   else e.kt_select(src,size,base,size,trial,size,owners,w*h,w,data,drops,0);
   // Sorting candidates can grow the Wasm heap and detach earlier views.
   if(boxes.buffer!==e.memory.buffer)boxes=new Uint32Array(e.memory.buffer,data,count);
