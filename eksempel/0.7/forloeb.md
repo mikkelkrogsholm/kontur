@@ -27,3 +27,11 @@ Fem [andre PNG-filer](../../tests/slutproeve-0.7.json) blev udvalgt med kontrols
 
 4. **Beholdt** — Bevar altid det største felts placering i lagene ved sammenlægning. Begge motiver får mindre farvefejl og færre spring end i forsøg 2. Den værste lokale forøgelse af farvefejl på Kaffe falder fra 1,097 til 0,285 i den ekstra kontrol. Kaffe koster 122 punkter mere, og Havn mister 0,00016 SSIM ekstra. Fordelen er mere plads til små forenklinger.
 
+5. **Beholdt** — Kræv mindst 28 fælles pixelkanter, før et par får en gradient. Den syntetiske gradient i prøven har nu en 32 pixels lang kant. Begge motiver får lidt bedre struktur og færre gradienter. Forskellen i punkter og byte er lille. Antallet af spring på Havn er 13 højere end i forsøg 4 og 153 lavere end i 0.6.
+
+### Strategi efter fem forsøg
+
+A · Modelvalg før konturerne tegnes. I den valgte version falder antal punkter og byte ca. 1 % på begge krævende billeder. En mere aggressiv sammenlægning i forsøg 3 når ca. 2 % på Kaffe med mindre plads til yderligere forenkling. Mange sammenhængende farvefelter har tydelige grænser eller for lidt fælles kant til at betale for en gradient. Den første strategi alene opfylder derfor ikke tærsklen for væsentlig fremgang.
+
+B · Vurder nu små former efter at Kontur har tegnet dem. På forsøg 1 blev 42.940 små former på Havn og 7.638 på Kaffe prøvet mod den synlige baggrund. En rangordning efter den faktiske ændring i farve og lysstyrke for hvert punkt, der kan spares, kan supplere det tidlige valg af farvefelter. Behold kontrollen af nabopixels og de tynde streger.
+

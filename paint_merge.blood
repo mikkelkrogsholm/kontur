@@ -280,7 +280,7 @@ pub fn merge_paint(src: [u8], width: u32, mut ids: [u8], count: u32,
             if !paint_touch(ids,regions,w,pixels,move_patch,id,other,target) { continue }
             // A gradient needs a definition and two stops. Expect to save
             // enough shared edge before even considering one.
-            let gradient = edge.length >= 16 && out.len() >= 9
+            let gradient = edge.length >= 28 && out.len() >= 9
             let fit = fit_paint(src,w,pixels,a,b,gradient,allowance)
             if fit.cost >= 1000000000.0 || fit.cost > budget { continue }
             // One closed path disappears along with the common edge.
@@ -370,7 +370,7 @@ priv fn paint_touch(ids: [u8], regions: [u32], w: u64, pixels: [u32],
 
 test "paint merging combines two flat patches and preserves a sharp stroke" {
     let w: u64 = 160
-    let n: u64 = w*20
+    let n: u64 = w*32
     let src = Vec.filled<u8>(4*n,255)
     let ids = Vec.filled<u8>(n,0)
     let out = Vec.filled<f64>(9,0.0)
@@ -386,12 +386,12 @@ test "paint merging combines two flat patches and preserves a sharp stroke" {
     src[3] = 255
     assert merge_paint(src,w.to_u32(),mut ids,4,0,14,mut out) == 0 && ids[6] == 2
     assert merge_paint(src,w.to_u32(),mut ids,4,8,14,mut out) == 0
-    for y in 0..20 { assert ids[y*w+6] == 1 && ids[y*w+12] == 3 && ids[y*w+13] == 4 }
+    for y in 0..32 { assert ids[y*w+6] == 1 && ids[y*w+12] == 3 && ids[y*w+13] == 4 }
 }
 
 test "paint merging exports the fitted gradient on the merged patch" {
     let w: u64 = 12
-    let n: u64 = w*20
+    let n: u64 = w*32
     let src = Vec.filled<u8>(4*n,255)
     let ids = Vec.filled<u8>(n,0)
     let out = Vec.filled<f64>(9,0.0)
@@ -408,7 +408,7 @@ test "paint merging exports the fitted gradient on the merged patch" {
 
 test "paint merging considers a one-edge pair and keeps a low-contrast thin highlight" {
     let w: u64 = 120
-    let n: u64 = w*20
+    let n: u64 = w*32
     let src = Vec.filled<u8>(4*n,255)
     let ids = Vec.filled<u8>(n,1)
     let first = 5*w+6
