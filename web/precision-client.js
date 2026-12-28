@@ -63,30 +63,57 @@ function precisionInput(source,options){
 }
 
 function precisionPalette(stops){
+  const regional=result.precision.regions;
+  const names=regional && result.groups.flatMap(({ink,paint})=>paint.map((_,i)=>
+    'Shape '+ink+(paint.length===1?' fill':' gradient stop '+(i+1))));
   return stops.map((stop,index)=>({
-    ink:'precision-'+index,
+    ink:(regional?'precision-region-':'precision-')+index,
     color:'#'+stop.slice(0,3).map(v=>Math.round(v/257).toString(16).padStart(2,'0')).join(''),
-    name:'Gradient stop '+(index+1),
+    name:regional?names[index]:'Gradient stop '+(index+1),
     edit:color=>{
       for(let channel=0;channel<3;channel++)stop[channel]=257*parseInt(color.slice(1+2*channel,3+2*channel),16);
     }
   }));
 }
 
-function precisionSVG(result,w,h,size){
-  const {axis,stops}=result.precision;
-  const decimal=(value,digits)=>String(Number(value.toFixed(digits))).replace(/^(-?)0\./,'$1.');
+function precisionDecimal(value,digits){
+  return String(Number(value.toFixed(digits))).replace(/^(-?)0\./,'$1.');
+}
+
+function precisionRGB([r,g,b]){
+  return 'rgb('+[r,g,b].map(v=>precisionDecimal(v*100/65535,5)+'%').join(',')+')';
+}
+
+function precisionGradient(id,axis,stops){
   const [x1,y1,x2,y2]=axis;
   // Translating the axis perpendicular to itself leaves the paint unchanged.
   const values=x1===x2?[0,y1,0,y2]:y1===y2?[x1,0,x2,0]:axis;
   const coords=['x1','y1','x2','y2'].flatMap((key,i)=>
-    values[i]===0 && i!==2?[]:[' '+key+'="'+decimal(values[i],6)+'"']).join('');
-  const colors=stops.map(([r,g,b,a],i)=>{
-    const rgb=[r,g,b].map(v=>decimal(v*100/65535,5)+'%').join(',');
-    const alpha=a<65535?' stop-opacity="'+decimal(a/65535,6)+'"':'';
-    return '<stop'+(i?' offset="1"':'')+' stop-color="rgb('+rgb+')"'+alpha+'/>';
+    values[i]===0 && i!==2?[]:[' '+key+'="'+precisionDecimal(values[i],6)+'"']).join('');
+  const colors=stops.map((stop,i)=>{
+    const alpha=stop[3]<65535?' stop-opacity="'+precisionDecimal(stop[3]/65535,6)+'"':'';
+    return '<stop'+(i?' offset="1"':'')+' stop-color="'+precisionRGB(stop)+'"'+alpha+'/>';
   });
+  return '<linearGradient id="'+id+'" gradientUnits="userSpaceOnUse"'+coords+'>'+
+    colors.join('')+'</linearGradient>';
+}
+
+function precisionSVG(result,w,h,size){
+  const {axis,stops,regions}=result.precision;
+  if(regions){
+    const {units,groups}=result;
+    const defs=[],paths=[];
+    for(const {ink,axis,paint,paths:contours} of groups){
+      const colors=paint.map(index=>stops[index]);
+      const id='g'+ink.toString(36);
+      if(axis)defs.push(precisionGradient(id,axis.map(v=>v*units),colors));
+      const color=axis?'url(#'+id+')':precisionRGB(colors[0]);
+      const opacity=!axis && colors[0][3]<65535?' fill-opacity="'+precisionDecimal(colors[0][3]/65535,6)+'"':'';
+      for(const d of contours)paths.push('<path fill="'+color+'"'+opacity+' d="'+d+'"/>');
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 '+(w*units)+' '+(h*units)+
+      '" fill-rule="evenodd"><defs>'+defs.join('')+'</defs>'+paths.join('')+'</svg>\n';
+  }
   return '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 '+w+' '+h+'">'+
-    '<linearGradient id="g" gradientUnits="userSpaceOnUse"'+coords+'>'+
-    colors.join('')+'</linearGradient><path fill="url(#g)" d="'+result.groups[0].paths[0]+'"/></svg>\n';
+    precisionGradient('g',axis,stops)+'<path fill="url(#g)" d="'+result.groups[0].paths[0]+'"/></svg>\n';
 }

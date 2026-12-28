@@ -10,7 +10,9 @@ function tracePrecision({w,h,options}){
     const out=e.blood_alloc(12*8,16)>>>0;
     if(!src || !out)return;
     new Uint8Array(e.memory.buffer,src,input.byteLength).set(new Uint8Array(input));
-    if(e.kt16_fit(src,input.byteLength,w,h,out,12)!==12)return;
+    if(e.kt16_fit(src,input.byteLength,w,h,out,12)!==12){
+      return tracePrecisionRegions(e,src,input.byteLength,w,h,options);
+    }
     const values=Array.from(new Float64Array(e.memory.buffer,out,12));
     if(!values.every(Number.isFinite) || values.slice(4).some(v=>v<0 || v>65535))return;
     if(values[0]===values[2] && values[1]===values[3])return;
@@ -22,4 +24,98 @@ function tracePrecision({w,h,options}){
   }catch{
     // A decoding or fitting error still leaves the normal canvas pixels available.
   }
+}
+
+function tracePrecisionRegions(precision,src,length,w,h,options){
+  const n=w*h,capacity=48*12;
+  if(n>4194304 || w>4096 || h>4096)return;
+  const labels=precision.blood_alloc(n,16)>>>0;
+  const models=precision.blood_alloc(capacity*8,16)>>>0;
+  if(!labels || !models)return;
+  const count=precision.kt16_regions(src,length,w,h,labels,n,models,capacity);
+  if(count<1 || count>48)return;
+  const values=new Float64Array(precision.memory.buffer,models,count*12);
+  const groups=[],stops=[];
+  for(let ink=1;ink<=count;ink++){
+    const model=Array.from(values.subarray((ink-1)*12,ink*12));
+    if(!model.every(Number.isFinite) || model.slice(4).some(v=>v<0 || v>65535))return;
+    const axis=model.slice(0,4);
+    const flat=axis.every(v=>v===0);
+    if(!flat && axis[0]===axis[2] && axis[1]===axis[3])return;
+    // Regression arithmetic can leave an opaque stop infinitesimally short.
+    for(const i of [7,11])if(model[i]>65535-1e-7)model[i]=65535;
+    const paint=[stops.length];
+    stops.push(model.slice(4,8));
+    if(!flat){
+      paint.push(stops.length);
+      stops.push(model.slice(8));
+    }
+    groups.push({ink,axis:flat?null:axis,paint,paths:[]});
+  }
+  if(stops.length===count)return;
+
+  // Underpaint prevents seams where opaque paths meet. With alpha, trace
+  // exact binary masks so separate shapes never paint over each other.
+  const exact=stops.some(stop=>stop[3]<65535);
+  if(exact && n*count>64*1024*1024)return;
+  const ids=new Uint8Array(precision.memory.buffer,labels,n);
+  engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
+  const e=new WebAssembly.Instance(engine).exports;
+  e.__wasm_call_ctors?.();
+  const map=e.blood_alloc(n,16)>>>0;
+  const ringCapacity=Math.min(1600000,Math.max(8192,n*8));
+  const output=e.blood_alloc(4*ringCapacity,16)>>>0;
+  if(!map || !output)return;
+  const settings={...options,limit:13,compact:true};
+  const emptyImage=[map,0,map,0,map,0,0,0];
+  const vertices=[];
+  let nodes=0,shapes=0,curves=0,loops=0;
+  for(let pass=0;pass<(exact?count:1);pass++){
+    const mask=new Uint8Array(e.memory.buffer,map,n);
+    if(exact){
+      for(let p=0;p<n;p++)mask[p]=+(ids[p]===pass+1);
+    }else mask.set(ids);
+    const inks=exact?1:count;
+    const size=e.kt_rings(map,n,w,inks,1,0,output,ringCapacity,0,0)>>>0;
+    if(!size || size>ringCapacity)return;
+    const {layers,longest,loops:found}=readRings(new Uint32Array(e.memory.buffer,output,size),inks>12);
+    if(loops+found>30000 || longest>100000)return;
+    loops+=found;
+    const buffer=exact?0:e.blood_alloc((7*longest+2)*8,16)>>>0;
+    if(!exact && !buffer)return;
+    const raw=exact?new Uint32Array(e.memory.buffer,output,size):null;
+    for(const [ink,{shells}] of layers){
+      const {paths}=groups[exact?pass:ink-1];
+      for(const shell of shells){
+        let d='';
+        for(const ring of [shell,...shell.children]){
+          const part=exact?exactPrecisionRing(raw,ring,vertices):
+            fitRing(e,output+4*ring.index,ring.len,buffer,settings,emptyImage,vertices);
+          d+=part.d;
+          nodes+=part.nodes;
+          curves+=part.curves;
+          if(nodes>30000)return;
+        }
+        shapes++;
+        paths.push(d);
+      }
+    }
+  }
+  if(groups.some(group=>!group.paths.length))return;
+  return {nodes,shapes,curves,loops,paper:background(ids,w,h),vertices:Uint32Array.from(vertices),
+    units:10,groups,precision:{stops,regions:true}};
+}
+
+function exactPrecisionRing(raw,{index,len},vertices){
+  const commands=new Float64Array(3*len+2);
+  const first=raw[index];
+  commands[0]=first&65535;
+  commands[1]=first>>>16;
+  for(let i=0;i<len;i++){
+    const next=raw[index+(i+1)%len];
+    commands[3*i+2]=1;
+    commands[3*i+3]=next&65535;
+    commands[3*i+4]=next>>>16;
+  }
+  return encodeRing(commands,vertices,[],null,0,true);
 }
