@@ -92,7 +92,7 @@ The tracer is written in the [Blood programming language](https://blood-lang.org
 
 ## Build and test
 
-To build from source, you need Blood 0.0.25, Node.js and a WebAssembly linker. Run these commands from the repository root. See the [build guide](GUIDE.md#build-and-test) for linker and browser overrides.
+To build from source, you need Blood 0.0.26, Node.js and a WebAssembly linker. Run these commands from the repository root. See the [build guide](GUIDE.md#build-and-test) for linker and browser overrides.
 
 ```sh
 npm ci
