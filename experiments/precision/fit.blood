@@ -98,31 +98,39 @@ priv fn fit_samples(raster: view image.Image16, mut output: [f64]) -> u32 {
         }
     }
 
-    let green: u64 = if channels <= 2 { 0 } else { 1 }
-    let blue = 2 * green
     output[0] = x1
     output[1] = y1
     output[2] = x2
     output[3] = y2
+    fit_colors(channels, raster.color.has_alpha(), first, last, mut output)
+    12
+}
+
+priv fn fit_colors(channels: u64, alpha: bool, first: [f64], last: [f64], mut output: [f64]) {
+    let green: u64 = if channels <= 2 { 0 } else { 1 }
+    let blue = 2 * green
     output[4] = first[0]
     output[5] = first[green]
     output[6] = first[blue]
-    output[7] = if raster.color.has_alpha() { first[channels - 1] } else { SAMPLE_MAX }
+    output[7] = if alpha { first[channels - 1] } else { SAMPLE_MAX }
     output[8] = last[0]
     output[9] = last[green]
     output[10] = last[blue]
-    output[11] = if raster.color.has_alpha() { last[channels - 1] } else { SAMPLE_MAX }
-    12
+    output[11] = if alpha { last[channels - 1] } else { SAMPLE_MAX }
+}
+
+priv fn valid_png16_header(data: [u8], width: u32, height: u32) -> bool {
+    if data.len() < 33 || data.len() > MAX_INPUT_BYTES || width < 3 || height < 3 ||
+        width.to_u64() * height.to_u64() > MAX_PIXELS { return false }
+    data[..8].eq(b"\x89PNG\r\n\x1a\n") && data[12..16].eq(b"IHDR") && data[24] == 16 &&
+        std.bytes.load_u32_be(data, 16) == width && std.bytes.load_u32_be(data, 20) == height
 }
 
 // Wasm lowers each slice to a pointer and an element count. The caller must
 // supply disjoint buffers. Only a successful fit writes to the output slice.
 @export("kt16_fit")
 pub fn fit(data: [u8], width: u32, height: u32, mut output: [f64]) -> u32 {
-    if output.len() != 12 || data.len() < 33 || data.len() > MAX_INPUT_BYTES ||
-        width < 3 || height < 3 || width.to_u64() * height.to_u64() > MAX_PIXELS { return 0 }
-    if !data[..8].eq(b"\x89PNG\r\n\x1a\n") || !data[12..16].eq(b"IHDR") || data[24] != 16 ||
-        std.bytes.load_u32_be(data, 16) != width || std.bytes.load_u32_be(data, 20) != height { return 0 }
+    if output.len() != 12 || !valid_png16_header(data, width, height) { return 0 }
     let decoded = match try image.png_decode_16(data, image.Caps { max_pixels: MAX_PIXELS }) {
         .Ok(raster) => move raster,
         .Err(_) => return 0,

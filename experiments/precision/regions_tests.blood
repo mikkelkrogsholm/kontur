@@ -1,0 +1,151 @@
+namespace kontur_precision.tests
+
+priv fn region_sample(model: [f64], x: f64, y: f64, c: u64) -> f64 {
+    let dx = model[2] - model[0]
+    let dy = model[3] - model[1]
+    if dx == 0.0 && dy == 0.0 { return model[4 + c] }
+    let position = ((x - model[0]) * dx + (y - model[1]) * dy) / (dx * dx + dy * dy)
+    let fraction = std.num.clamp(position, 0.0, 1.0)
+    model[4 + c] + fraction * (model[8 + c] - model[4 + c])
+}
+
+priv fn mixed_pixel(x: u64, y: u64) -> (u8, [u16; 4]) {
+    if y >= 2 && y < 15 {
+        let start = 1 + y / 2
+        if x >= start && x < start + 7 {
+            if x >= 6 && x < 8 && y >= 6 && y < 9 { return (0, [33000, 62200, 18700, 0]) }
+            let t = (2 * x + 3 * y).to_u16()
+            return (1, [4609 + 3 * t, 30000 + t, 12000 - 2 * t, 26500 + 173 * t])
+        }
+        if x >= start + 7 && x < 21 {
+            if x >= 15 && y >= 6 && y < 13 {
+                let t = (20 + 3 * x - y).to_u16()
+                return (3, [2400 + 124 * t, 31000 - 177 * t, 8200 + 20 * t, 59000 - 250 * t])
+            }
+            return (2, [9501, 29918, 44513, 61412])
+        }
+    }
+    if x >= 3 && x < 8 && y >= 16 { return (4, [9501, 29918, 44513, 61412]) }
+    (0, [50000, 30200, 800, 0])
+}
+
+test "separate 16-bit ramps and fills fit true irregular masks, holes and straight alpha" {
+    let samples: Vec<u16> = []
+    for y in 0..20 {
+        for x in 0..23 {
+            let (_, values) = mixed_pixel(x, y)
+            for value in values { samples.push(value) }
+        }
+    }
+    let raster = image.Image16 { width: 23, height: 20, color: .Rgba, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let labels: [u8; 460] = [99; 460]
+    let models: [f64; 60] = [-1.0; 60]
+    assert kontur_precision.regions(png.view_of(), 23, 20, mut labels, mut models) == 4
+
+    let low_alpha = 65535.0
+    let high_alpha = 0.0
+    for y in 0..20 {
+        for x in 0..23 {
+            let (label, values) = mixed_pixel(x, y)
+            assert labels[y * 23 + x] == label
+            if label == 0 { continue }
+            let offset = (label.to_u64() - 1) * 12
+            for c in 0..4 {
+                let actual = region_sample(models[offset..offset + 12], x.to_f64() + 0.5, y.to_f64() + 0.5, c)
+                assert_close(actual, values[c].to_f64())
+            }
+            if label == 1 {
+                low_alpha = std.num.min(low_alpha, values[3].to_f64())
+                high_alpha = std.num.max(high_alpha, values[3].to_f64())
+            }
+        }
+    }
+    assert_close(models[7], low_alpha)
+    assert_close(models[11], high_alpha)
+    assert_close(models[3] - models[1], 1.5 * (models[2] - models[0]))
+    assert_close(models[27] - models[25], -(models[26] - models[24]) / 3.0)
+    for k in 0..4 {
+        assert models[12 + k] == 0.0 && models[36 + k] == 0.0
+        assert models[16 + k] == models[20 + k] && models[40 + k] == models[44 + k]
+    }
+    for k in 48..60 { assert models[k] == -1.0 }
+}
+
+test "matching near-flat gray-alpha swatches with only diagonal contact stay separate" {
+    let samples: Vec<u16> = []
+    for y in 0..8 {
+        for x in 0..8 {
+            let visible = (x < 4 && y < 4) || (x >= 4 && y >= 4)
+            samples.push((31001 + (x + y) % 2 * 4).to_u16())
+            samples.push(if visible { 32007 } else { 0 })
+        }
+    }
+    let raster = image.Image16 { width: 8, height: 8, color: .GrayAlpha, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let labels: [u8; 64] = [0; 64]
+    let models: [f64; 24] = [0.0; 24]
+    assert kontur_precision.regions(png.view_of(), 8, 8, mut labels, mut models) == 2
+    for y in 0..8 {
+        for x in 0..8 {
+            let label: u8 = if x < 4 && y < 4 { 1 } else if x >= 4 && y >= 4 { 2 } else { 0 }
+            assert labels[y * 8 + x] == label
+        }
+    }
+    for i in [0u64, 12] {
+        for k in 0..4 { assert models[i + k] == 0.0 }
+        for k in [4u64, 5, 6, 8, 9, 10] { assert models[i + k] == 31003.0 }
+        assert models[i + 7] == 32007.0 && models[i + 11] == 32007.0
+    }
+}
+
+test "outliers, curved samples, visible texture and nonaligned alpha decline atomically" {
+    for mode in 0..5 {
+        let samples: Vec<u16> = []
+        for y in 0..12 {
+            for x in 0..14 {
+                let value = match mode {
+                    0 => 2100 + 25 * x + (if x == 3 && y == 5 { 8500 } else { 0 }),
+                    1 => 2100 + 5 * x * x,
+                    2 => 2100 + x * 25 + ((x + y) % 2) * 20,
+                    _ => 2100 + x * 25,
+                }
+                samples.push(value.to_u16())
+                let alpha: u64 = if mode == 3 { 9000 + y * 31 } else if mode == 4 { 0 } else { 30000 }
+                samples.push(alpha.to_u16())
+            }
+        }
+        let raster = image.Image16 { width: 14, height: 12, color: .GrayAlpha, samples: move samples }
+        let png = image.png_encode_16(raster)?
+        let labels: [u8; 168] = [99; 168]
+        let models: [f64; 576] = [-10.0; 576]
+        assert kontur_precision.regions(png.view_of(), 14, 12, mut labels, mut models) == 0
+        for label in labels { assert label == 99 }
+        for value in models { assert value == -10.0 }
+    }
+}
+
+test "short buffers, excess regions and invalid PNG inputs decline" {
+    let samples: Vec<u16> = []
+    for y in 0..16 {
+        for x in 0..32 {
+            let tile = (y / 2) * 8 + x / 4
+            samples.push((3000 + tile * 850).to_u16())
+        }
+    }
+    let raster = image.Image16 { width: 32, height: 16, color: .Gray, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let image8 = image.Image { w: 32, h: 16, pixels: Vec.filled(2048, 25) }
+    let png8 = image.png_encode(image8)?
+    let labels: [u8; 512] = [99; 512]
+    let models: [f64; 576] = [-10.0; 576]
+    assert kontur_precision.regions(png.view_of(), 32, 16, mut labels, mut models) == 0
+    assert kontur_precision.regions(png.view_of(), 32, 16, mut labels, mut models[..11]) == 0
+    assert kontur_precision.regions(png.view_of(), 32, 16, mut labels[..511], mut models) == 0
+    assert kontur_precision.regions(png.view_of(), 16, 32, mut labels, mut models) == 0
+    assert kontur_precision.regions(png.view_of()[..png.len() - 3], 32, 16, mut labels, mut models) == 0
+    assert kontur_precision.regions(png8.view_of(), 32, 16, mut labels, mut models) == 0
+    assert kontur_precision.regions(b"not a PNG", 32, 16, mut labels, mut models) == 0
+    for label in labels { assert label == 99 }
+    for value in models { assert value == -10.0 }
+}
