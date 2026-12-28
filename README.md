@@ -103,3 +103,5 @@ npm test
 Every tracer build runs the five fixed test images through the packaged app. The suite renders the SVG exports on light and dark backgrounds and compares them with the originals. Find the report in `build/maalinger/standard/README.md`.
 
 [Release tests against 0.5](eksempel/0.7/udgivelse/README.md) · [Test method and image credits](tests/README.md) · [0.7 development log](eksempel/0.7/forloeb.md) · [Independent test of the 0.7 candidate](eksempel/0.7/slutproeve.md) · [Comparison with VTracer and ImageTracerJS](tests/sammenligning-0.6.md)
+
+The separate [PNG16 gradient experiment](experiments/precision/README.md) runs with `./build.sh --precision`. It produces a standalone offline test app and checks both builds on the same images.
