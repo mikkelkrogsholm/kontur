@@ -1,0 +1,135 @@
+namespace kontur_precision
+
+priv const ALPHA_FULL: u16 = 65535
+priv const ALPHA_HALF: u16 = 32768
+
+priv fn alpha_at(samples: [u16], channels: u64, point: u64) -> u16 {
+    samples[(point + 1) * channels - 1]
+}
+
+// A coverage pixel sits in a single-pixel transition from an opaque sample
+// to a clear sample. Check the four opposite directions through its center.
+priv fn supported_coverage(samples: [u16], channels: u64, p: u64, width: u64, size: u64) -> bool {
+    let x = p % width
+    if x == 0 || x + 1 == width || p < width || p + width >= size { return false }
+    for distance in [1u64, width - 1, width, width + 1] {
+        let a = alpha_at(samples, channels, p - distance)
+        let b = alpha_at(samples, channels, p + distance)
+        if (a == ALPHA_FULL && b == 0) || (a == 0 && b == ALPHA_FULL) { return true }
+    }
+    false
+}
+
+priv fn opaque_core(samples: [u16], channels: u64, width: u64, start: u64, label: u8,
+                    mut labels: [u8], mut queue: [u32]) -> u64 {
+    let size = labels.len()
+    let head: u64 = 0
+    let tail: u64 = 1
+    labels[start] = label
+    queue[0] = start.to_u32()
+    while head < tail {
+        let p = queue[head].to_u64()
+        head += 1
+        for direction in 0..4 {
+            let q = region_neighbor(p, direction, width, size)
+            if q >= size || labels[q] != 0 || alpha_at(samples, channels, q) != ALPHA_FULL { continue }
+            labels[q] = label
+            queue[tail] = q.to_u32()
+            tail += 1
+        }
+    }
+    tail
+}
+
+priv fn extend_coverage(samples: [u16], channels: u64, width: u64, core: u64, label: u8,
+                       mut labels: [u8], mut queue: [u32]) -> u64 {
+    let size = labels.len()
+    let height = size / width
+    let tail = core
+    let head: u64 = 0
+    // Trace only fill pixels that are four-connected to the opaque core.
+    while head < tail {
+        let p = queue[head].to_u64()
+        head += 1
+        for direction in 0..4 {
+            let q = region_neighbor(p, direction, width, size)
+            if q >= size || labels[q] == label { continue }
+            let alpha = alpha_at(samples, channels, q)
+            if alpha < ALPHA_HALF { continue }
+            if alpha == ALPHA_FULL || labels[q] != 0 || !supported_coverage(samples, channels, q, width, size) { return 0 }
+            labels[q] = label
+            queue[tail] = q.to_u32()
+            tail += 1
+        }
+    }
+
+    // Lower-coverage samples are outside the contour, but they must belong
+    // unambiguously to this shape and obey the same straight-color model.
+    for i in 0..core {
+        let p = queue[i].to_u64()
+        let x = p % width
+        let y = p / width
+        for row in (std.num.max(y, 1) - 1)..std.num.min(y + 2, height) {
+            for column in (std.num.max(x, 1) - 1)..std.num.min(x + 2, width) {
+                let q = row * width + column
+                if labels[q] == label { continue }
+                let alpha = alpha_at(samples, channels, q)
+                if alpha == 0 || alpha == ALPHA_FULL { continue }
+                if labels[q] != 0 || alpha >= ALPHA_HALF || !supported_coverage(samples, channels, q, width, size) {
+                    return 0
+                }
+                labels[q] = label
+                queue[tail] = q.to_u32()
+                tail += 1
+            }
+        }
+    }
+    tail
+}
+
+priv fn fit_coverage(raster: view image.Image16, mut ids: [u8], mut models: [f64]) -> u32 {
+    let width = raster.width.to_u64()
+    let size = ids.len()
+    let samples = raster.samples.view_of()
+    let channels = raster.color.channels().to_u64()
+    let clear = false
+    let partial = false
+    for p in 0..size {
+        let alpha = alpha_at(samples, channels, p)
+        if alpha == 0 { clear = true }
+        else if alpha != ALPHA_FULL { partial = true }
+        if clear && partial { break }
+    }
+    if !clear || !partial { return 0 }
+
+    let labels = Vec.filled<u8>(size, 0)
+    let queue = Vec.filled<u32>(size, 0)
+    let fitted: [f64; 576] = [0.0; 576]
+    let limit = std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE)
+    let count: u64 = 0
+    let gradients: u64 = 0
+    let edges: u64 = 0
+    for p in 0..size {
+        if labels[p] != 0 || alpha_at(samples, channels, p) != ALPHA_FULL { continue }
+        if count == limit { return 0 }
+        let label = (count + 1).to_u8()
+        let core = opaque_core(samples, channels, width, p, label, mut labels, mut queue)
+        if core < MIN_REGION_PIXELS { return 0 }
+        let length = extend_coverage(samples, channels, width, core, label, mut labels, mut queue)
+        if length == 0 { return 0 }
+        let offset = count * MODEL_SIZE
+        if !fit_region(raster, queue[..length], core, true, mut fitted[offset..offset + MODEL_SIZE]) { return 0 }
+        if fitted[offset] != fitted[offset + 2] || fitted[offset + 1] != fitted[offset + 3] { gradients += 1 }
+        edges += length - core
+        count += 1
+    }
+    if gradients == 0 || edges < 2 { return 0 }
+    for p in 0..size {
+        if alpha_at(samples, channels, p) != 0 && labels[p] == 0 { return 0 }
+    }
+    for p in 0..size {
+        ids[p] = if alpha_at(samples, channels, p) >= ALPHA_HALF { labels[p] } else { 0 }
+    }
+    for i in 0..count * MODEL_SIZE { models[i] = fitted[i] }
+    count.to_u32()
+}

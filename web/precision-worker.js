@@ -1,5 +1,5 @@
 let precisionModule;
-function tracePrecision({w,h,options}){
+function tracePrecision({w,h,pixels,options}){
   const input=options.png16;
   if(!input)return;
   try{
@@ -11,7 +11,7 @@ function tracePrecision({w,h,options}){
     if(!src || !out)return;
     new Uint8Array(e.memory.buffer,src,input.byteLength).set(new Uint8Array(input));
     if(e.kt16_fit(src,input.byteLength,w,h,out,12)!==12){
-      return tracePrecisionRegions(e,src,input.byteLength,w,h,options);
+      return tracePrecisionRegions(e,src,input.byteLength,w,h,pixels,options);
     }
     const values=Array.from(new Float64Array(e.memory.buffer,out,12));
     if(!values.every(Number.isFinite) || values.slice(4).some(v=>v<0 || v>65535))return;
@@ -26,13 +26,14 @@ function tracePrecision({w,h,options}){
   }
 }
 
-function tracePrecisionRegions(precision,src,length,w,h,options){
+function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
   const n=w*h,capacity=48*12;
   if(n>4194304 || w>4096 || h>4096)return;
   const labels=precision.blood_alloc(n,16)>>>0;
   const models=precision.blood_alloc(capacity*8,16)>>>0;
   if(!labels || !models)return;
-  const count=precision.kt16_regions(src,length,w,h,labels,n,models,capacity);
+  const result=precision.kt16_outline_regions(src,length,w,h,labels,n,models,capacity);
+  const covered=!!(result&256),count=result&255;
   if(count<1 || count>48)return;
   const values=new Float64Array(precision.memory.buffer,models,count*12);
   const groups=[],stops=[];
@@ -68,7 +69,21 @@ function tracePrecisionRegions(precision,src,length,w,h,options){
   if(!map || !output)return;
   const tolerance=.2+.5*(options.tolerance-.2);
   const settings={...options,limit:13,compact:true,tolerance};
-  const emptyImage=[map,0,map,0,map,0,0,0];
+  let image=[map,0,map,0,map,0,0,0];
+  if(covered){
+    if(pixels?.byteLength!==4*n)return;
+    const source=e.blood_alloc(4*n,16)>>>0;
+    const inks=e.blood_alloc(4*(count+1),16)>>>0;
+    if(!source || !inks)return;
+    const rgba=new Uint8Array(e.memory.buffer,source,4*n);
+    rgba.set(new Uint8Array(pixels));
+    // Keep quantized source alpha on the same side of 50% as the native mask.
+    for(let p=0;p<n;p++){
+      const at=4*p+3;
+      rgba[at]=ids[p]?Math.max(rgba[at],128):Math.min(rgba[at],127);
+    }
+    image=[source,4*n,map,n,inks,count+1,w,0];
+  }
   const vertices=[];
   let nodes=0,shapes=0,curves=0,loops=0;
   for(let pass=0;pass<(exact?count:1);pass++){
@@ -91,8 +106,8 @@ function tracePrecisionRegions(precision,src,length,w,h,options){
         let d='';
         for(const ring of [shell,...shell.children]){
           if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
-          const part=exact || hasFewOrthogonalRuns(raw,ring)?exactPrecisionRing(raw,ring,vertices):
-            fitRing(e,output+4*ring.index,ring.len,buffer,settings,emptyImage,vertices);
+          const part=exact || (!covered && hasFewOrthogonalRuns(raw,ring))?exactPrecisionRing(raw,ring,vertices):
+            fitRing(e,output+4*ring.index,ring.len,buffer,settings,image,vertices);
           d+=part.d;
           nodes+=part.nodes;
           curves+=part.curves;

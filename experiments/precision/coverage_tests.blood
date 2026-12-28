@@ -1,0 +1,88 @@
+namespace kontur_precision.tests
+
+priv fn ellipse_coverage(x: u64, y: u64, center_x: i64, rx: i64, ry: i64) -> u64 {
+    let count: u64 = 0
+    for sy in 0..4 {
+        for sx in 0..4 {
+            let dx = 8 * (x.to_i64() - center_x) + 2 * sx.to_i64() + 1
+            let dy = 8 * (y.to_i64() - 12) + 2 * sy.to_i64() + 1
+            if (dx * ry) * (dx * ry) + (dy * rx) * (dy * rx) <= (8 * rx * ry) * (8 * rx * ry) { count += 1 }
+        }
+    }
+    (65535 * count + 8) / 16
+}
+
+priv fn coverage_pixel(x: u64, y: u64) -> (u8, [u16; 4]) {
+    let first = ellipse_coverage(x, y, 11, 8, 7)
+    if first != 0 {
+        let t = (2 * x + 3 * y).to_u16()
+        return (2, [7411 + 3 * t, 50000 - 161 * t, 15001 + 23 * t, first.to_u16()])
+    }
+    let second = ellipse_coverage(x, y, 30, 7, 9)
+    if second != 0 {
+        let t = (2 * x + 24 - y).to_u16()
+        return (1, [32001 + 5 * t, 21000 + 78 * t, 31100 - 134 * t, second.to_u16()])
+    }
+    (0, [33000, 62200, 18700, 0])
+}
+
+test "opaque cores recover separate native gradients through antialiased outlines" {
+    let samples: Vec<u16> = []
+    for y in 0..24 {
+        for x in 0..42 {
+            let (_, values) = coverage_pixel(x, y)
+            for value in values { samples.push(value) }
+        }
+    }
+    let raster = image.Image16 { width: 42, height: 24, color: .Rgba, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let labels: [u8; 1008] = [99; 1008]
+    let models: [f64; 36] = [-1.0; 36]
+    assert kontur_precision.regions(png.view_of(), 42, 24, mut labels, mut models) == 0
+    assert kontur_precision.outline_regions(png.view_of(), 42, 24, mut labels, mut models) == 258
+    let low: u64 = 0
+    let high: u64 = 0
+    for y in 0..24 {
+        for x in 0..42 {
+            let (label, values) = coverage_pixel(x, y)
+            assert labels[y * 42 + x] == (if values[3] >= 32768 { label } else { 0 })
+            if label == 0 { continue }
+            if values[3] < 32768 { low += 1 }
+            else if values[3] < 65535 { high += 1 }
+            let start = (label.to_u64() - 1) * 12
+            for c in 0..3 {
+                let actual = region_sample(models[start..start + 12], x.to_f64() + 0.5, y.to_f64() + 0.5, c)
+                assert_close(actual, values[c].to_f64())
+            }
+            assert models[start + 7] == 65535.0 && models[start + 11] == 65535.0
+        }
+    }
+    assert low > 10 && high > 10
+    for i in 24..36 { assert models[i] == -1.0 }
+}
+
+test "coverage rejects embedded opacity, detached pixels and edge RGB defects atomically" {
+    for mode in 0..3 {
+        let samples: Vec<u16> = []
+        let corrupted = false
+        for y in 0..24 {
+            for x in 0..42 {
+                let (_, values) = coverage_pixel(x, y)
+                if mode == 0 && x == 11 && y == 12 { values[3] = 38000 }
+                if mode == 1 && x == 3 && y == 2 { values[3] = 38000 }
+                if mode == 2 && !corrupted && values[3] != 0 && values[3] != 65535 {
+                    values[0] += 97
+                    corrupted = true
+                }
+                for value in values { samples.push(value) }
+            }
+        }
+        let raster = image.Image16 { width: 42, height: 24, color: .Rgba, samples: move samples }
+        let png = image.png_encode_16(raster)?
+        let labels: [u8; 1008] = [99; 1008]
+        let models: [f64; 24] = [-1.0; 24]
+        assert kontur_precision.outline_regions(png.view_of(), 42, 24, mut labels, mut models) == 0
+        for value in labels { assert value == 99 }
+        for value in models { assert value == -1.0 }
+    }
+}

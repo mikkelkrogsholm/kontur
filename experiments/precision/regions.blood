@@ -67,12 +67,13 @@ priv fn collect_region(raster: view image.Image16, start: u64, label: u8, mut la
     tail
 }
 
-priv fn fit_region(raster: view image.Image16, points: [u32], mut model: [f64]) -> bool {
+priv fn fit_region(raster: view image.Image16, points: [u32], core: u64, coverage: bool, mut model: [f64]) -> bool {
     let samples = raster.samples.view_of()
-    let channels = raster.color.channels().to_u64()
-    let alpha = raster.color.has_alpha()
+    let stride = raster.color.channels().to_u64()
+    let channels = if coverage { stride - 1 } else { stride }
+    let alpha = !coverage && raster.color.has_alpha()
     let width = raster.width.to_u64()
-    let count = points.len().to_f64()
+    let count = core.to_f64()
     let sum_x = 0.0
     let sum_y = 0.0
     let sum_xx = 0.0
@@ -83,7 +84,7 @@ priv fn fit_region(raster: view image.Image16, points: [u32], mut model: [f64]) 
     let moment_y: [f64; 4] = [0.0; 4]
     let minimum: [f64; 4] = [SAMPLE_MAX; 4]
     let maximum: [f64; 4] = [0.0; 4]
-    for point in points {
+    for point in points[..core] {
         let p = point.to_u64()
         let x = (p % width).to_f64() + 0.5
         let y = (p / width).to_f64() + 0.5
@@ -93,7 +94,7 @@ priv fn fit_region(raster: view image.Image16, points: [u32], mut model: [f64]) 
         sum_xy += x * y
         sum_yy += y * y
         for c in 0..channels {
-            let value = samples[p * channels + c].to_f64()
+            let value = samples[p * stride + c].to_f64()
             sum[c] += value
             moment_x[c] += x * value
             moment_y[c] += y * value
@@ -120,11 +121,17 @@ priv fn fit_region(raster: view image.Image16, points: [u32], mut model: [f64]) 
         first[c] = (minimum[c] + maximum[c]) * 0.5
     }
     if flat {
-        // The channel midrange is within the error limit for every sample.
+        // The midrange bounds every core sample. Confirm the edge samples too.
+        for point in points[core..] {
+            for c in 0..channels {
+                let value = samples[point.to_u64() * stride + c].to_f64()
+                if magnitude(value - first[c]) > MAX_ERROR { return false }
+            }
+        }
         fit_colors(channels, alpha, first, first, mut model)
         return true
     }
-    if points.len() < MIN_RAMP_PIXELS { return false }
+    if core < MIN_RAMP_PIXELS { return false }
 
     let score = 0.0
     let axis_x = 0.0
@@ -178,7 +185,7 @@ priv fn fit_region(raster: view image.Image16, points: [u32], mut model: [f64]) 
         let fraction = std.num.clamp((x * dx + y * dy) / length2, 0.0, 1.0)
         for c in 0..channels {
             let fitted = first[c] + fraction * (last[c] - first[c])
-            if magnitude(samples[p * channels + c].to_f64() - fitted) > MAX_ERROR { return false }
+            if magnitude(samples[p * stride + c].to_f64() - fitted) > MAX_ERROR { return false }
         }
     }
     fit_colors(channels, alpha, first, last, mut model)
@@ -190,12 +197,31 @@ priv fn fit_region(raster: view image.Image16, points: [u32], mut model: [f64]) 
 // No caller buffer is written unless the entire image qualifies.
 @export("kt16_regions")
 pub fn regions(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64]) -> u32 {
+    read_regions(data, width, height, false, mut ids, mut models)
+}
+
+// Same buffers as kt16_regions. Bit 8 identifies a successful coverage mask.
+@export("kt16_outline_regions")
+pub fn outline_regions(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64]) -> u32 {
+    read_regions(data, width, height, true, mut ids, mut models)
+}
+
+priv fn read_regions(data: [u8], width: u32, height: u32, coverage: bool, mut ids: [u8], mut models: [f64]) -> u32 {
     let size = width.to_u64() * height.to_u64()
     if size != ids.len() || models.len() < MODEL_SIZE || !valid_png16_header(data, width, height) { return 0 }
     let raster = match try image.png_decode_16(data, image.Caps { max_pixels: MAX_PIXELS }) {
         .Ok(decoded) => move decoded,
         .Err(_) => return 0,
     }
+    let count = fit_regions(raster, mut ids, mut models)
+    if count != 0 || !coverage || !raster.color.has_alpha() { return count }
+
+    let covered = fit_coverage(raster, mut ids, mut models)
+    if covered == 0 { 0 } else { 256 + covered }
+}
+
+priv fn fit_regions(raster: view image.Image16, mut ids: [u8], mut models: [f64]) -> u32 {
+    let size = ids.len()
     let channels = raster.color.channels().to_u64()
     let alpha = raster.color.has_alpha()
     let samples = raster.samples.view_of()
@@ -210,7 +236,7 @@ pub fn regions(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [
         let length = collect_region(raster, p, (count + 1).to_u8(), mut labels, mut queue)
         if length < MIN_REGION_PIXELS { return 0 }
         let offset = count * MODEL_SIZE
-        if !fit_region(raster, queue[0..length], mut fitted[offset..offset + MODEL_SIZE]) { return 0 }
+        if !fit_region(raster, queue[0..length], length, false, mut fitted[offset..offset + MODEL_SIZE]) { return 0 }
         count += 1
     }
     if count == 0 { return 0 }
