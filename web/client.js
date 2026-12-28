@@ -65,6 +65,7 @@ function visualControls() {
   $('alphaRow').hidden=mono || !source?.partial;
   $('shadeRow').hidden=mono||+$('limit').value<=12;
   $('simplifyRow').hidden=$('shadeRow').hidden||!$('shades').checked;
+  /* precision */ precisionControls();
   $('extraSimplifyRow').hidden=$('simplifyRow').hidden||!$('simplify').checked||
     +$('limit').value<=128||$('remove').checked||!result?.extraSimplifyAvailable;
   document.querySelector('label[for=limit]').textContent=$('shades').checked&&!$('shadeRow').hidden?'Color groups':'Max colors';
@@ -174,7 +175,7 @@ function toggleNodes(){
   $('nodes').setAttribute('aria-pressed',showNodes);
   const target=$('vector').firstElementChild;
   if(!target||!showNodes||!result)return;
-  if(result.nodes>4500 || result.units>1 || result.mask || result.gradients?.size){
+  if(/* precision: result.precision ||  */result.nodes>4500 || result.units>1 || result.mask || result.gradients?.size){
     const c=document.createElement('canvas');
     c.id='knots';$('vector').appendChild(c);scheduleOverlay();return;
   }
@@ -194,6 +195,7 @@ function serialize() {
   const bytes=new Blob([svg]).size;
   const stats=[number(result.shapes)+(result.shapes===1?' shape':' shapes'),number(result.nodes)+(result.nodes===1?' node':' nodes'),bytes>=1000000?number(bytes/1000000,2)+' MB':number(bytes/1000,1)+' kB'];
   if(source.w!==source.ow||source.h!==source.oh)stats.unshift(dimensions(source.w,source.h));
+  /* precision */ if(result.precision)stats.unshift('16-bit');
   $('stats').replaceChildren(...stats.map(label=>{const x=document.createElement('span');x.textContent=label;return x}));
   updateSize();
 }
@@ -272,7 +274,7 @@ function recolor(group,color){
 function swatches(){
   $('swatches').replaceChildren();
   $('swatches').scrollTop=0;
-  const controls=result.clip?gradientPalette():result.groups;
+  const controls=/* precision: result.precision?precisionPalette(result.precision.stops): */result.clip?gradientPalette():result.groups;
   $('swatches').classList.toggle('dense',controls.length>12);
   for(const group of controls) {
     const input=document.createElement('input');
@@ -327,6 +329,7 @@ function compute(delay=0,auto=false){
       tolerance:0.20+0.000325*(+$('smooth').value)**2,noise:+$('noise').value,
       corners:$('corners').checked,threshold:+$('threshold').value,remove:$('remove').checked
     };
+    /* precision */ options.png16=precisionInput(source,options);
     if(!worker){
       worker=new Worker(workerURL);
       worker.onmessage=({data})=>{
@@ -349,6 +352,7 @@ function compute(delay=0,auto=false){
           fail(data.error);return;
         }
         result=data;
+        /* precision */ updatePrecisionMatch();
         setBusy(false);
         $('remove').disabled=result.paper===0;
         $('paperRow').title=result.paper?'Make pixels that match the most common edge color transparent.':'The background is already transparent.';
@@ -383,6 +387,8 @@ async function loadFile(file,demo='puffin') {
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(img,0,0,w,h);
     const pixels=ctx.getImageData(0,0,w,h).data.buffer;
+    /* precision */ const png16=await readPrecisionPNG(file,w,h,ratio);
+    /* precision */ if(id!==loadRevision)return;
     if(source?.url.startsWith('blob:')) URL.revokeObjectURL(source.url);
     const rgba=new Uint8Array(pixels);
     let hasAlpha=false,partial=false;
@@ -392,6 +398,7 @@ async function loadFile(file,demo='puffin') {
       if(rgba[i]){partial=true;break}
     }
     source={w,h,ow,oh,url,pixels,hasAlpha,partial,name:file?.name||demo+'.png'};
+    /* precision */ source.png16=png16;
     $('demo').value=file?'':demo;
     $('filename').textContent=source.name;
     $('dimensions').textContent=dimensions(ow,oh);

@@ -27,6 +27,7 @@ function bandOffset(stops,i,pixels) {
 
 function toSVG(result,w,h,mm=0,ow=w,oh=h) {
   const size = mm>0 ? 'width="'+mm+'mm" height="'+Number((oh*mm/ow).toPrecision(9))+'mm"' : 'width="'+ow+'" height="'+oh+'"';
+  /* precision */ if(result.precision)return precisionSVG(result,w,h,size);
   // Restore the exact input proportions after rounding the analysis resolution.
   const ratio = w*oh===h*ow ? '' : ' preserveAspectRatio="none"';
   const units=result.units||1;

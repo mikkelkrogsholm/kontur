@@ -7,6 +7,10 @@ if [ -z "${BLOOD_WASM_LD:-}" ] && ! command -v wasm-ld >/dev/null && command -v 
 fi
 mkdir -p build
 blood build kontur --target wasm32-unknown-unknown --emit cdylib -o build/kontur.wasm
+if [ "${1:-}" = --precision ]; then
+    ./experiments/precision/build.sh
+    exec node bundle.cjs --precision
+fi
 node bundle.cjs
 
 # Run the complete image set after every build of the tracer.

@@ -1,13 +1,23 @@
 const fs=require('node:fs');
+const precision=process.argv.includes('--precision');
 const text=path=>fs.readFileSync(path,'utf8');
 const b64=path=>fs.readFileSync(path).toString('base64');
-const wasm=fs.readFileSync('build/kontur.wasm');
-if(WebAssembly.Module.imports(new WebAssembly.Module(wasm)).length)throw Error('Expected a standalone WASM module');
+const wasm=path=>{
+  const bytes=fs.readFileSync(path);
+  if(WebAssembly.Module.imports(new WebAssembly.Module(bytes)).length)throw Error('Expected a standalone WASM module: '+path);
+  return bytes.toString('base64');
+};
+// These hooks are compiled out of the standard release.
+const source=path=>text(path).replace(/^([ \t]*)\/\* precision \*\/ (.*)\n/gm,
+  (_,indent,line)=>precision?indent+line+'\n':'')
+  .replace(/\/\* precision: (.*?) \*\//g,(_,code)=>precision?code:'');
+const engine="self.wasm='"+wasm('build/kontur.wasm')+"';\n"+source('web/worker.js');
+const precisionEngine=precision?"self.precisionWasm='"+wasm('build/precision/fit.wasm')+"';\n"+text('web/precision-worker.js'):'';
 const html=text('web/index.html')
   .replace('/* STYLE */',()=>text('web/style.css'))
-  .replace('/* ENGINE */',()=>"self.wasm='"+wasm.toString('base64')+"';\n"+text('web/worker.js'))
+  .replace('/* ENGINE */',()=>engine+precisionEngine)
   .replace('/* HAVN */',()=>b64('eksempel/havn/havn.png'))
   .replace('/* PNG */',()=>b64('eksempel/lunde.png'))
-  .replace('/* SVG */',()=>text('web/svg.js'))
-  .replace('/* CLIENT */',()=>text('web/client.js'));
-fs.writeFileSync('Kontur.html',html);
+  .replace('/* SVG */',()=>source('web/svg.js'))
+  .replace('/* CLIENT */',()=>(precision?text('web/precision-client.js'):'')+source('web/client.js'));
+fs.writeFileSync(precision?'build/precision/Kontur-16.html':'Kontur.html',html);

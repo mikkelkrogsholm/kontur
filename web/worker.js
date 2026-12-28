@@ -848,7 +848,7 @@ function edited(s,boxes,drops,vertices=null) {
 
 self.onmessage=({data})=>{
   try {
-    const result=trace(data,(progress,profile)=>self.postMessage({id:data.id,progress,profile}));
+    const result=/* precision: tracePrecision(data) ||  */trace(data,(progress,profile)=>self.postMessage({id:data.id,progress,profile}));
     self.postMessage({id:data.id,...result},result.vertices?[result.vertices.buffer]:[]);
   }
   catch(err) {
