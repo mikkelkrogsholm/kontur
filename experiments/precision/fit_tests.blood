@@ -1,0 +1,148 @@
+namespace kontur_precision.tests
+
+priv fn assert_close(actual: f64, expected: f64) {
+    assert actual >= expected - 0.001 && actual <= expected + 0.001
+}
+
+priv fn interpolate(gradient: [f64], x: f64, y: f64, channel: u64) -> f64 {
+    let dx = gradient[2] - gradient[0]
+    let dy = gradient[3] - gradient[1]
+    let position = ((x - gradient[0]) * dx + (y - gradient[1]) * dy) / (dx * dx + dy * dy)
+    let fraction = std.num.clamp(position, 0.0, 1.0)
+    gradient[4 + channel] * (1.0 - fraction) + gradient[8 + channel] * fraction
+}
+
+test "gray ramps retain changes confined to the low sample byte" {
+    let samples: Vec<u16> = []
+    for _y in 0..7 {
+        for x in 0..5 { samples.push((0x1201 + 5 * x).to_u16()) }
+    }
+    let raster = image.Image16 { width: 5, height: 7, color: .Gray, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let output: [f64; 12] = [0.0; 12]
+    assert kontur_precision.fit(png.view_of(), 5, 7, mut output) == 12
+    assert_close(output[0], 0.5)
+    assert_close(output[1], 3.5)
+    assert_close(output[2], 4.5)
+    assert_close(output[3], 3.5)
+    for k in 0..3 {
+        assert_close(output[4 + k], 4609.0)
+        assert_close(output[8 + k], 4629.0)
+    }
+    assert_close(output[7], 65535.0)
+    assert_close(output[11], 65535.0)
+}
+
+test "gray-alpha and RGB preserve their channel layouts" {
+    let gray_alpha: Vec<u16> = []
+    let rgb: Vec<u16> = []
+    for y in 0..5 {
+        for _x in 0..7 {
+            gray_alpha.push((7000 + 29 * y).to_u16())
+            gray_alpha.push((51000 - 131 * y).to_u16())
+            rgb.push((1500 + 26 * y).to_u16())
+            rgb.push((2000 - 110 * y).to_u16())
+            rgb.push((18000 + y).to_u16())
+        }
+    }
+    let gray_alpha_raster = image.Image16 { width: 7, height: 5, color: .GrayAlpha, samples: move gray_alpha }
+    let rgb_raster = image.Image16 { width: 7, height: 5, color: .Rgb, samples: move rgb }
+    let gray_png = image.png_encode_16(gray_alpha_raster)?
+    let rgb_png = image.png_encode_16(rgb_raster)?
+    let output: [f64; 12] = [0.0; 12]
+    assert kontur_precision.fit(gray_png.view_of(), 7, 5, mut output) == 12
+    for k in 0..3 { assert_close(interpolate(output, 3.5, 2.5, k), 7058.0) }
+    assert_close(interpolate(output, 3.5, 2.5, 3), 50738.0)
+    assert kontur_precision.fit(rgb_png.view_of(), 7, 5, mut output) == 12
+    assert_close(interpolate(output, 3.5, 2.5, 0), 1552.0)
+    assert_close(interpolate(output, 3.5, 2.5, 1), 1780.0)
+    assert_close(interpolate(output, 3.5, 2.5, 2), 18002.0)
+    assert_close(interpolate(output, 3.5, 2.5, 3), 65535.0)
+}
+
+test "RGBA fits a common non-cardinal axis with straight alpha" {
+    let samples: Vec<u16> = []
+    for y in 0..5 {
+        for x in 0..7 {
+            let phase = x + 2 * (4 - y)
+            samples.push((211 + 1400 * phase).to_u16())
+            samples.push((20000 - 433 * phase).to_u16())
+            samples.push((17000 + 287 * phase).to_u16())
+            samples.push((1073 * phase).to_u16())
+        }
+    }
+    let raster = image.Image16 { width: 7, height: 5, color: .Rgba, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let output: [f64; 12] = [0.0; 12]
+    assert kontur_precision.fit(png.view_of(), 7, 5, mut output) == 12
+    assert_close(output[3] - output[1], -2.0 * (output[2] - output[0]))
+    for y in 0..5 {
+        for x in 0..7 {
+            let phase = (x + 2 * (4 - y)).to_f64()
+            let px = x.to_f64() + 0.5
+            let py = y.to_f64() + 0.5
+            assert_close(interpolate(output, px, py, 0), 211.0 + 1400.0 * phase)
+            assert_close(interpolate(output, px, py, 1), 20000.0 - 433.0 * phase)
+            assert_close(interpolate(output, px, py, 2), 17000.0 + 287.0 * phase)
+            assert_close(interpolate(output, px, py, 3), 1073.0 * phase)
+        }
+    }
+}
+
+test "flat swatches, curves, texture and an individual outlier decline without writing output" {
+    for mode in 0..4 {
+        let samples: Vec<u16> = []
+        for y in 0..9 {
+            for x in 0..11 {
+                let value = match mode {
+                    0 => 2100,
+                    1 => 2100 + 5 * x * x,
+                    2 => 2100 + x * 25 + ((x + y) % 2) * 20,
+                    _ => 2100 + x * 25 + (if x == 3 && y == 5 { 12 } else { 0 }),
+                }
+                samples.push(value.to_u16())
+            }
+        }
+        let raster = image.Image16 { width: 11, height: 9, color: .Gray, samples: move samples }
+        let png = image.png_encode_16(raster)?
+        let output: [f64; 12] = [-10.0; 12]
+        assert kontur_precision.fit(png.view_of(), 11, 9, mut output) == 0
+        for number in output { assert number == -10.0 }
+    }
+}
+
+test "a different alpha axis and a completely invisible ramp decline" {
+    for mode in 0..2 {
+        let samples: Vec<u16> = []
+        for y in 0..6 {
+            for x in 0..6 {
+                samples.push((0x1201 + x * 71).to_u16())
+                samples.push((if mode == 0 { 9000 + y * 31 } else { 0 }).to_u16())
+            }
+        }
+        let raster = image.Image16 { width: 6, height: 6, color: .GrayAlpha, samples: move samples }
+        let png = image.png_encode_16(raster)?
+        let output: [f64; 12] = [0.0; 12]
+        assert kontur_precision.fit(png.view_of(), 6, 6, mut output) == 0
+    }
+}
+
+test "invalid dimensions, damaged files and 8-bit PNG decline" {
+    let samples: Vec<u16> = []
+    for i in 0..25 { samples.push((30011 + 55 * (i % 5)).to_u16()) }
+    let raster = image.Image16 { width: 5, height: 5, color: .Gray, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let tiny_raster = image.Image16 { width: 2, height: 5, color: .Gray, samples: Vec.filled(10, 0) }
+    let tiny = image.png_encode_16(tiny_raster)?
+    let raster_8 = image.Image { w: 5, h: 5, pixels: Vec.filled(100, 25) }
+    let png_8 = image.png_encode(raster_8)?
+    let output: [f64; 12] = [0.0; 12]
+    assert kontur_precision.fit(png.view_of(), 5, 5, mut output) == 12
+    assert kontur_precision.fit(png.view_of(), 5, 5, mut output[..11]) == 0
+    assert kontur_precision.fit(tiny.view_of(), 2, 5, mut output) == 0
+    assert kontur_precision.fit(png.view_of(), 4, 5, mut output) == 0
+    assert kontur_precision.fit(png.view_of(), 4096, 4096, mut output) == 0
+    assert kontur_precision.fit(png.view_of()[..png.len() - 3], 5, 5, mut output) == 0
+    assert kontur_precision.fit(png_8.view_of(), 5, 5, mut output) == 0
+    assert kontur_precision.fit(b"a PNG label", 5, 5, mut output) == 0
+}

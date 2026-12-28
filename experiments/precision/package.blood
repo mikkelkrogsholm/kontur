@@ -1,0 +1,10 @@
+Package {
+    name: "kontur_precision"
+    version: "0.1.0"
+    toolchain: "0.0.26"
+    caps: []
+    ffi: Ffi {
+        symbols: ["kt16_*"]
+    }
+    deps: [Dep { name: "image", source: .Blood }]
+}

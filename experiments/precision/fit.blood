@@ -1,0 +1,131 @@
+namespace kontur_precision
+
+priv const MAX_INPUT_BYTES: u64 = 16_777_216
+priv const MAX_PIXELS: u64 = 4_194_304
+priv const SAMPLE_MAX: f64 = 65_535.0
+priv const MAX_ERROR: f64 = 4.0
+priv const MIN_RANGE: f64 = 12.0
+
+priv fn magnitude(value: f64) -> f64 {
+    if value < 0.0 { -value } else { value }
+}
+
+priv fn fit_samples(raster: view image.Image16, mut output: [f64]) -> u32 {
+    let width = raster.width.to_u64()
+    let height = raster.height.to_u64()
+    let channels = raster.color.channels().to_u64()
+    let samples = raster.samples.view_of()
+    let w = width.to_f64()
+    let h = height.to_f64()
+    let half_x = (w - 1.0) * 0.5
+    let half_y = (h - 1.0) * 0.5
+    let count = w * h
+    let sum: [f64; 4] = [0.0; 4]
+    let moment_x: [f64; 4] = [0.0; 4]
+    let moment_y: [f64; 4] = [0.0; 4]
+    let at: u64 = 0
+    for y in 0..height {
+        let cy = y.to_f64() - half_y
+        let row_sum: [f64; 4] = [0.0; 4]
+        for x in 0..width {
+            let cx = x.to_f64() - half_x
+            for c in 0..channels {
+                let value = samples[at + c].to_f64()
+                row_sum[c] += value
+                moment_x[c] += value * cx
+            }
+            at += channels
+        }
+        for c in 0..channels {
+            sum[c] += row_sum[c]
+            moment_y[c] += row_sum[c] * cy
+        }
+    }
+
+    // Centering the complete pixel grid makes x and y orthogonal. Their
+    // second moments follow from the variance of consecutive integers.
+    let variance_x = count * (w * w - 1.0) / 12.0
+    let variance_y = count * (h * h - 1.0) / 12.0
+    let slope_x: [f64; 4] = [0.0; 4]
+    let slope_y: [f64; 4] = [0.0; 4]
+    let strongest: u64 = 0
+    let half_range = 0.0
+    for c in 0..channels {
+        slope_x[c] = moment_x[c] / variance_x
+        slope_y[c] = moment_y[c] / variance_y
+        let extent = magnitude(slope_x[c]) * half_x + magnitude(slope_y[c]) * half_y
+        if extent > half_range {
+            half_range = extent
+            strongest = c
+        }
+    }
+    if 2.0 * half_range < MIN_RANGE { return 0 }
+
+    // The strongest channel defines a shared axis. Its extreme projections
+    // lie at opposite corners of the pixel-center rectangle.
+    let axis_x = slope_x[strongest]
+    let axis_y = slope_y[strongest]
+    let length2 = axis_x * axis_x + axis_y * axis_y
+    let end_scale = half_range / length2
+    let first: [f64; 4] = [0.0; 4]
+    let last: [f64; 4] = [0.0; 4]
+    for c in 0..channels {
+        let mean = sum[c] / count
+        let change = (slope_x[c] * axis_x + slope_y[c] * axis_y) * end_scale
+        first[c] = std.num.clamp(mean - change, 0.0, SAMPLE_MAX)
+        last[c] = std.num.clamp(mean + change, 0.0, SAMPLE_MAX)
+    }
+    if raster.color.has_alpha() && sum[channels - 1] == 0.0 { return 0 }
+
+    let x1 = w * 0.5 - axis_x * end_scale
+    let y1 = h * 0.5 - axis_y * end_scale
+    let x2 = w * 0.5 + axis_x * end_scale
+    let y2 = h * 0.5 + axis_y * end_scale
+    let dx = x2 - x1
+    let dy = y2 - y1
+    let inv_length2 = 1.0 / (dx * dx + dy * dy)
+    at = 0
+    for y in 0..height {
+        let row_projection = (y.to_f64() + 0.5 - y1) * dy
+        for x in 0..width {
+            let projection = (x.to_f64() + 0.5 - x1) * dx + row_projection
+            let fraction = std.num.clamp(projection * inv_length2, 0.0, 1.0)
+            for c in 0..channels {
+                let fitted = first[c] + fraction * (last[c] - first[c])
+                if magnitude(samples[at + c].to_f64() - fitted) > MAX_ERROR { return 0 }
+            }
+            at += channels
+        }
+    }
+
+    let green: u64 = if channels <= 2 { 0 } else { 1 }
+    let blue = 2 * green
+    output[0] = x1
+    output[1] = y1
+    output[2] = x2
+    output[3] = y2
+    output[4] = first[0]
+    output[5] = first[green]
+    output[6] = first[blue]
+    output[7] = if raster.color.has_alpha() { first[channels - 1] } else { SAMPLE_MAX }
+    output[8] = last[0]
+    output[9] = last[green]
+    output[10] = last[blue]
+    output[11] = if raster.color.has_alpha() { last[channels - 1] } else { SAMPLE_MAX }
+    12
+}
+
+// Wasm lowers each slice to a pointer and an element count. The caller must
+// supply disjoint buffers. Only a successful fit writes to the output slice.
+@export("kt16_fit")
+pub fn fit(data: [u8], width: u32, height: u32, mut output: [f64]) -> u32 {
+    if output.len() != 12 || data.len() < 33 || data.len() > MAX_INPUT_BYTES ||
+        width < 3 || height < 3 || width.to_u64() * height.to_u64() > MAX_PIXELS { return 0 }
+    if !data[..8].eq(b"\x89PNG\r\n\x1a\n") || !data[12..16].eq(b"IHDR") || data[24] != 16 ||
+        std.bytes.load_u32_be(data, 16) != width || std.bytes.load_u32_be(data, 20) != height { return 0 }
+    let decoded = match try image.png_decode_16(data, image.Caps { max_pixels: MAX_PIXELS }) {
+        .Ok(raster) => move raster,
+        .Err(_) => return 0,
+    }
+    fit_samples(decoded, mut output)
+}
