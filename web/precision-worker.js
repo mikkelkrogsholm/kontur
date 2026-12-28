@@ -66,7 +66,8 @@ function tracePrecisionRegions(precision,src,length,w,h,options){
   const ringCapacity=Math.min(1600000,Math.max(8192,n*8));
   const output=e.blood_alloc(4*ringCapacity,16)>>>0;
   if(!map || !output)return;
-  const settings={...options,limit:13,compact:true};
+  const tolerance=.2+.5*(options.tolerance-.2);
+  const settings={...options,limit:13,compact:true,tolerance};
   const emptyImage=[map,0,map,0,map,0,0,0];
   const vertices=[];
   let nodes=0,shapes=0,curves=0,loops=0;
@@ -83,13 +84,14 @@ function tracePrecisionRegions(precision,src,length,w,h,options){
     loops+=found;
     const buffer=exact?0:e.blood_alloc((7*longest+2)*8,16)>>>0;
     if(!exact && !buffer)return;
-    const raw=exact?new Uint32Array(e.memory.buffer,output,size):null;
+    let raw=new Uint32Array(e.memory.buffer,output,size);
     for(const [ink,{shells}] of layers){
       const {paths}=groups[exact?pass:ink-1];
       for(const shell of shells){
         let d='';
         for(const ring of [shell,...shell.children]){
-          const part=exact?exactPrecisionRing(raw,ring,vertices):
+          if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
+          const part=exact || hasFewOrthogonalRuns(raw,ring)?exactPrecisionRing(raw,ring,vertices):
             fitRing(e,output+4*ring.index,ring.len,buffer,settings,emptyImage,vertices);
           d+=part.d;
           nodes+=part.nodes;
@@ -104,6 +106,21 @@ function tracePrecisionRegions(precision,src,length,w,h,options){
   if(groups.some(group=>!group.paths.length))return;
   return {nodes,shapes,curves,loops,paper:background(ids,w,h),vertices:Uint32Array.from(vertices),
     units:10,groups,precision:{stops,regions:true}};
+}
+
+// Every edge from kt_rings is a unit horizontal or vertical step. Count
+// turns around the closed loop so a shallow offset retains its square edges.
+function hasFewOrthogonalRuns(raw,{index,len}){
+  const end=index+len;
+  let previous=raw[end-1],direction=raw[index]-previous;
+  let turns=0;
+  for(let i=index;i<end;i++){
+    const point=raw[i],step=point-previous;
+    if(step!==direction && ++turns>8)return false;
+    previous=point;
+    direction=step;
+  }
+  return true;
 }
 
 function exactPrecisionRing(raw,{index,len},vertices){
