@@ -1,0 +1,75 @@
+namespace kontur_precision.tests
+
+priv fn crossing_fixture8(mode: u64) -> Vec<u8> {
+    let pixels = Vec.with_capacity<u8>(112 * 92 * 4)
+    for y in 0..92u64 {
+        for x in 0..112u64 {
+            let u = x.to_f64() + 0.5
+            let v = y.to_f64() + 0.5
+            let dx = u - 45.7
+            let dy = v - 38.2
+            let distance = std.f64.sqrt(dx * dx + dy * dy)
+            let back = std.num.clamp(31.5 - distance, 0.0, 1.0)
+            let t = std.num.min(distance / 32.8, 1.0)
+            let base = [232.0 - 101.0 * t, 172.0 - 72.0 * t, 146.0 - 68.0 * t]
+            let across = std.num.max(v - 27.1 - 0.27 * u, 27.1 + 0.27 * u - v)
+            let front = std.num.clamp(std.num.min(7.5 - across, std.num.min(u - 6.3, 106.3 - u)), 0.0, 1.0)
+            let a = 0.31 + 0.0039 * u + 0.0024 * v
+            let ink = [18.0 + 74.0 * a, 62.0 + 144.0 * a, 174.0 + 58.0 * a]
+            let f = front * a * (if mode == 1 { 1.0 - back } else { 1.0 })
+            let b = back * (if mode == 1 { 1.0 } else { 1.0 - f })
+            let alpha = f + b
+            let mark = x >= 92 && x < 104 && y >= 66 && y < 74
+            let tip = x == 97 && y >= 74 && y <= 76
+            if mark || tip {
+                for color in [48u8, 74, 109, if mark { 255 } else { 139 }] { pixels.push(color) }
+            } else if mode == 2 && x >= 43 && x < 46 && y >= 36 && y < 40 {
+                for color in [16u8, 42, 133, 255] { pixels.push(color) }
+            } else {
+                for c in 0..3 {
+                    pixels.push(if alpha == 0.0 { 0 } else { ((b * base[c] + f * ink[c]) / alpha + 0.5).to_u8() })
+                }
+                pixels.push((alpha * 255.0 + 0.5).to_u8())
+            }
+        }
+    }
+    move pixels
+}
+
+test "8-bit oblique translucent paint fits over an intact radial object and preserves a detached mark" {
+    let input = image.png_encode(image.Image { w: 112, h: 92, pixels: crossing_fixture8(0) })?
+    let labels: [u8; 10304] = [99; 10304]
+    let models: [f64; 36] = [-1.0; 36]
+    let coverage: [u8; 30912] = [99; 30912]
+    let profiles: [f64; 93] = [-1.0; 93]
+    let kinds: [u8; 3] = [99; 3]
+    assert kontur_precision.outline_objects8(input.view_of(), 112, 92, mut labels, mut models, mut coverage,
+                                             mut profiles, mut kinds) == 2051
+    assert kinds[0] == 1 && kinds[1] == 0 && kinds[2] == 0
+    assert profiles[0] == 0.0 && profiles[31] == 0.0
+    let overlap: u64 = 40 * 112 + 45
+    assert coverage[overlap] == 255 && coverage[10304 + overlap] == 255
+    let exposed: u64 = 53 * 112 + 96
+    assert coverage[exposed] == 0 && coverage[10304 + exposed] == 255
+    let tip: u64 = 75 * 112 + 97
+    assert labels[tip] == 3 && coverage[20608 + tip] == 139
+    let dx = models[14] - models[12]
+    let dy = models[15] - models[13]
+    assert dx > 0.0 && dy / dx >= 0.60 && dy / dx <= 0.63
+    let a = region_sample(models[12..24], 45.5, 40.5, 3) / 257.0
+    assert a >= 147.0 && a <= 150.0
+}
+
+test "8-bit crossing recovery refuses hidden foreground and incompatible connected paint" {
+    for mode in 1..3u64 {
+        let input = image.png_encode(image.Image { w: 112, h: 92, pixels: crossing_fixture8(mode) })?
+        let labels: [u8; 10304] = [99; 10304]
+        let models: [f64; 36] = [-1.0; 36]
+        let coverage: [u8; 30912] = [99; 30912]
+        let profiles: [f64; 93] = [-1.0; 93]
+        let kinds: [u8; 3] = [99; 3]
+        let status = kontur_precision.outline_objects8(input.view_of(), 112, 92, mut labels, mut models, mut coverage,
+                                                       mut profiles, mut kinds)
+        assert (status & 2048) == 0
+    }
+}

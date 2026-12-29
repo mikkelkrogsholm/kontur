@@ -19,10 +19,7 @@ priv fn detached_radial_paint8(samples: [u16], width: u64, points: [u32], mut ma
     let fit = fit_radial8(samples, marks, width, core.view_of(), mut model, mut profile)
     for point in points { marks[point.to_u64()] = 0 }
     if !fit { return false }
-    profile.radial = true
-    model[7] = 255.0
-    model[11] = 255.0
-    for i in 0..profile.count { profile.paints[i][3] = 255.0 }
+    opaque_radial_profile8(mut model, mut profile)
     for point in points {
         let p = point.to_u64()
         let actual = read8(samples, p)
@@ -38,10 +35,23 @@ priv fn detached_radial_paint8(samples: [u16], width: u64, points: [u32], mut ma
     true
 }
 
-// A connected visible part has one paint and one normalized coverage plane.
-// This pass is for opaque radial paint alongside detached translucent ink.
-priv fn fit_detached_radial8(pixels: [u8], samples: [u16], width: u64, mut ids: [u8], mut models: [f64],
-                            mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
+priv fn fit_detached_part8(pixels: [u8], samples: [u16], width: u64, component: [u32], tips: bool,
+                          mut marks: [u8], mut coverage: [u8], mut model: [f64], mut profile: Profile8) -> bool {
+    match flat_layer_paint8(pixels, width, component) {
+        .Some(paint) => {
+            if flat_layer_coverage8(pixels, width, component, paint, tips, mut coverage) {
+                let rgba = [paint[0], paint[1], paint[2], 255.0 * paint[3]]
+                fit_colors(4, true, rgba, rgba, mut model)
+                return true
+            }
+        },
+        .None => {},
+    }
+    detached_radial_paint8(samples, width, component, mut marks, mut coverage, mut model, mut profile)
+}
+
+priv fn fit_object_components8(pixels: [u8], samples: [u16], width: u64, mut ids: [u8], mut models: [f64],
+                               mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
     let n = ids.len()
     let has_partial = false
     let has_opaque = false
@@ -53,10 +63,22 @@ priv fn fit_detached_radial8(pixels: [u8], samples: [u16], width: u64, mut ids: 
     if !has_partial || !has_opaque { return 0 }
     let points = Vec.filled<u32>(n, 0)
     let parts = layer_parts8(pixels, width, mut points)
+    let detached = fit_detached_radial8(pixels, samples, width, points.view_of(), parts.view_of(),
+                                       mut ids, mut models, mut coverage, mut profiles, mut kinds)
+    if detached != 0 { return detached }
+    fit_crossing8(pixels, samples, width, points.view_of(), parts.view_of(),
+                  mut ids, mut models, mut coverage, mut profiles, mut kinds)
+}
+
+// A connected visible part has one paint and one normalized coverage plane.
+// This pass is for opaque radial paint alongside detached translucent ink.
+priv fn fit_detached_radial8(pixels: [u8], samples: [u16], width: u64, points: [u32], parts: [LayerPart8],
+                            mut ids: [u8], mut models: [f64], mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
+    let n = ids.len()
     let count = parts.len()
     if count < 2 || count > kinds.len() || count * MODEL_SIZE > models.len() ||
         count * PROFILE_WORDS8 > profiles.len() { return 0 }
-    let translucent = for part in parts.view_of() {
+    let translucent = for part in parts {
         let opaque = for point in points[part.start..part.end] {
             if pixels[4 * point.to_u64() + 3] == 255 { break true }
         } else { false }
@@ -68,23 +90,12 @@ priv fn fit_detached_radial8(pixels: [u8], samples: [u16], width: u64, mut ids: 
     let fitted = Vec.with_capacity<[f64; 12]>(count)
     let fitted_profiles = Vec.with_capacity<Profile8>(count)
     let radial = false
-    for part in parts.view_of() {
+    for part in parts {
         let component = points[part.start..part.end]
         let model: [f64; 12] = [0.0; 12]
         let profile = Profile8 {}
-        let flat = match flat_layer_paint8(pixels, width, component) {
-            .Some(paint) => {
-                let valid = flat_layer_coverage8(pixels, width, component, paint, mut normalized)
-                let rgba = [paint[0], paint[1], paint[2], 255.0 * paint[3]]
-                fit_colors(4, true, rgba, rgba, mut model)
-                valid
-            },
-            .None => false,
-        }
-        if !flat {
-            if !detached_radial_paint8(samples, width, component, mut marks, mut normalized, mut model, mut profile) { return 0 }
-            radial = true
-        }
+        if !fit_detached_part8(pixels, samples, width, component, false, mut marks, mut normalized, mut model, mut profile) { return 0 }
+        if profile.radial { radial = true }
         fitted.push(model)
         fitted_profiles.push(move profile)
     }

@@ -1,0 +1,226 @@
+namespace kontur_precision
+
+priv fn crossing_front8(samples: [u16], width: u64, points: [u32], mut model: [f64]) -> bool {
+    let height = samples.len() / (4 * width)
+    let witness = Vec.with_capacity<u32>(points.len())
+    let sx = 0.0
+    let sy = 0.0
+    let sa = 0.0
+    let sxx = 0.0
+    let sxy = 0.0
+    let syy = 0.0
+    let sxa = 0.0
+    let sya = 0.0
+    for point in points {
+        let p = point.to_u64()
+        let x = p % width
+        let y = p / width
+        let a = samples[4 * p + 3]
+        if a <= 18 || a >= 250 || x == 0 || y == 0 || x + 1 == width || y + 1 == height { continue }
+        let low = a
+        let high = a
+        for row in y - 1..y + 2 {
+            for col in x - 1..x + 2 {
+                let other = samples[4 * (row * width + col) + 3]
+                low = std.num.min(low, other)
+                high = std.num.max(high, other)
+            }
+        }
+        if high - low > 5 { continue }
+        let u = x.to_f64() + 0.5
+        let v = y.to_f64() + 0.5
+        let alpha = a.to_f64()
+        sx += u
+        sy += v
+        sa += alpha
+        sxx += u * u
+        sxy += u * v
+        syy += v * v
+        sxa += u * alpha
+        sya += v * alpha
+        witness.push(point)
+    }
+    if witness.len() < 64 { return false }
+    let n = witness.len().to_f64()
+    let cx = sx / n
+    let cy = sy / n
+    let mean = sa / n
+    let xx = sxx - sx * cx
+    let xy = sxy - sx * cy
+    let yy = syy - sy * cy
+    let xa = sxa - sx * mean
+    let ya = sya - sy * mean
+    let det = xx * yy - xy * xy
+    if det < 1.0 { return false }
+    let dx = (yy * xa - xy * ya) / det
+    let dy = (xx * ya - xy * xa) / det
+    let length2 = dx * dx + dy * dy
+    if length2 < 1e-6 { return false }
+
+    // Opacity defines the direction. Weight the RGB regression by squared
+    // opacity so rounding of small premultiplied samples carries less weight.
+    let weight = 0.0
+    let total = 0.0
+    let total2 = 0.0
+    let color: [f64; 3] = [0.0; 3]
+    let moment: [f64; 3] = [0.0; 3]
+    let min_alpha = 255.0
+    let max_alpha = 0.0
+    for point in witness.view_of() {
+        let p = point.to_u64()
+        let alpha = mean + ((p % width).to_f64() + 0.5 - cx) * dx + ((p / width).to_f64() + 0.5 - cy) * dy
+        let actual = samples[4 * p + 3].to_f64()
+        if magnitude(actual - alpha) > 2.0 { return false }
+        let w = actual * actual / 65025.0
+        weight += w
+        total += alpha * w
+        total2 += alpha * alpha * w
+        min_alpha = std.num.min(min_alpha, alpha)
+        max_alpha = std.num.max(max_alpha, alpha)
+        for c in 0..3 {
+            let y = samples[4 * p + c].to_f64()
+            color[c] += y * w
+            moment[c] += y * alpha * w
+        }
+    }
+    if max_alpha - min_alpha < 8.0 { return false }
+    let origin = total / weight
+    let variance = total2 - total * origin
+    if variance < 1.0 { return false }
+    let slopes: [f64; 3] = [0.0; 3]
+    let min = min_alpha
+    let max = max_alpha
+    for point in points {
+        let p = point.to_u64()
+        let alpha = mean + ((p % width).to_f64() + 0.5 - cx) * dx + ((p / width).to_f64() + 0.5 - cy) * dy
+        min = std.num.min(min, alpha)
+        max = std.num.max(max, alpha)
+    }
+    min = std.num.max(min, 0.0)
+    max = std.num.min(max, 255.0)
+    for c in 0..3 {
+        let slope = (moment[c] - color[c] * origin) / variance
+        slopes[c] = slope
+        color[c] /= weight
+        if magnitude(slope) < 1e-8 { continue }
+        let a = origin - color[c] / slope
+        let b = origin + (255.0 - color[c]) / slope
+        min = std.num.max(min, std.num.min(a, b))
+        max = std.num.min(max, std.num.max(a, b))
+    }
+    if min > min_alpha + 0.5 || max < max_alpha - 0.5 { return false }
+    model[0] = cx + (min - mean) * dx / length2
+    model[1] = cy + (min - mean) * dy / length2
+    model[2] = cx + (max - mean) * dx / length2
+    model[3] = cy + (max - mean) * dy / length2
+    for c in 0..3 {
+        model[4 + c] = std.num.clamp(color[c] + (min - origin) * slopes[c], 0.0, 255.0)
+        model[8 + c] = std.num.clamp(color[c] + (max - origin) * slopes[c], 0.0, 255.0)
+    }
+    model[7] = min
+    model[11] = max
+    let no_profile = Profile8 {}
+    for point in witness.view_of() {
+        let p = point.to_u64()
+        let paint = paint8(model, no_profile, (p % width).to_f64() + 0.5, (p / width).to_f64() + 0.5)
+        if layer_error8(premultiply8(read8(samples, p)), premultiply8(paint)) > EDGE8 { return false }
+    }
+    true
+}
+
+priv fn crossing_opaque8(samples: [u16], points: [u32], mut marks: [u8]) {
+    for point in points {
+        let p = point.to_u64()
+        marks[p] = if samples[4 * p + 3] == 255 { 0 } else { PENDING8 }
+    }
+}
+
+priv fn crossing_base_seed8(samples: [u16], width: u64, points: [u32], mut marks: [u8], mut queue: [u32]) -> u64 {
+    crossing_opaque8(samples, points, mut marks)
+    let start = marks.len()
+    let largest: u64 = 0
+    for point in points {
+        let p = point.to_u64()
+        if marks[p] != 0 { continue }
+        let length = collect8(samples, width, p, mut marks, mut queue)
+        let core = interior8(marks, width, mut queue[..length])
+        if core > largest { largest = core; start = p }
+        for i in 0..length { marks[queue[i].to_u64()] = PENDING8 }
+    }
+    if largest < RADIAL_MIN_PIXELS8 { return 0 }
+    crossing_opaque8(samples, points, mut marks)
+    let length = collect8(samples, width, start, mut marks, mut queue)
+    interior8(marks, width, mut queue[..length])
+}
+
+priv fn crossing_extend8(model: [f64], profile: view Profile8, x: f64, y: f64) -> [f64; 4] {
+    let distance = radial_distance8(x, y, [model[0], model[1]])
+    if distance <= model[2] { return paint8(model, profile, x, y) }
+    let stop = if profile.count == 0 { 0.0 } else { profile.offsets[profile.count - 1] }
+    let extra = (distance / model[2] - 1.0) / (1.0 - stop)
+    let paint: [f64; 4] = [255.0; 4]
+    for c in 0..3 {
+        let prior = if profile.count == 0 { model[4 + c] } else { profile.paints[profile.count - 1][c] }
+        paint[c] = std.num.clamp(model[8 + c] + extra * (model[8 + c] - prior), 0.0, 255.0)
+    }
+    paint
+}
+
+priv fn opaque_radial_profile8(mut model: [f64], mut profile: Profile8) {
+    profile.radial = true
+    model[7] = 255.0
+    model[11] = 255.0
+    for i in 0..profile.count { profile.paints[i][3] = 255.0 }
+}
+
+priv fn crossing_back8(samples: [u16], width: u64, points: [u32], front_model: [f64], mut model: [f64],
+                       mut profile: Profile8) -> bool {
+    let marks = Vec.filled<u8>(samples.len() / 4, PENDING8)
+    let queue = Vec.filled<u32>(points.len(), 0)
+    let core = crossing_base_seed8(samples, width, points, mut marks, mut queue)
+    if !fit_radial8(samples, marks, width, queue[..core], mut model, mut profile) { return false }
+    opaque_radial_profile8(mut model, mut profile)
+
+    // Other exposed sectors may continue past the farthest point of the
+    // first visible patch. Add only samples that favor the radial paint.
+    let no_profile = Profile8 {}
+    let count: u64 = 0
+    for point in points {
+        let p = point.to_u64()
+        marks[p] = PENDING8
+        if samples[4 * p + 3] != 255 { continue }
+        let x = (p % width).to_f64() + 0.5
+        let y = (p / width).to_f64() + 0.5
+        let actual = read8(samples, p)
+        let base = paint8(model, profile, x, y)
+        let extended = crossing_extend8(model, profile, x, y)
+        let base_error = layer_error8(actual, base)
+        let extended_error = layer_error8(actual, extended)
+        let best = if base_error <= extended_error { base } else { extended }
+        let error = std.num.min(base_error, extended_error)
+        // The first fit may extend a final slope across a plateau in a
+        // different exposed sector. Admit nearby candidates here, then
+        // require the refitted radial profile to pass its strict core test.
+        if error > 4.0 * LAYER_ERROR8 { continue }
+        let front = paint8(front_model, no_profile, x, y)
+        let alpha = front[3] / 255.0
+        front[3] = 255.0
+        let composite = error8(best, front, actual, alpha)
+        if composite < std.num.max(error + 3.0, 3.0 * error) { continue }
+        queue[count] = p.to_u32()
+        count += 1
+        marks[p] = SEED8
+    }
+    let grown = interior8(marks, width, mut queue[..count])
+    if grown <= core + 8 { return true }
+    let candidate: [f64; 12] = [0.0; 12]
+    let refined = Profile8 {}
+    if fit_radial8(samples, marks, width, queue[..grown], mut candidate, mut refined) {
+        opaque_radial_profile8(mut candidate, mut refined)
+        for i in 0..MODEL_SIZE { model[i] = candidate[i] }
+        profile.count = refined.count
+        profile.offsets = refined.offsets
+        profile.paints = refined.paints
+    }
+    true
+}

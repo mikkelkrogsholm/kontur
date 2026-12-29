@@ -1,0 +1,173 @@
+namespace kontur_precision
+
+priv const CROSSING_RADIAL8: u32 = 2048
+
+priv fn crossing_masks8(observed: [f64; 4], back: [f64; 4], front: [f64; 4]) -> Option<[u8; 2]> {
+    let alpha = observed[3] / 255.0
+    let front_only = if front[3] > 0.0 { std.num.min(alpha / front[3], 1.0) } else { 0.0 }
+    let f_only = (255.0 * front_only + 0.5).to_u8()
+    if (observed[3] < 255.0 || front[3] * 255.0 >= 254.5) &&
+        layer_error8(observed, layer_over8(back, front, 0.0, f_only.to_f64() / 255.0)) <= 1.5 {
+        return .Some([0, f_only])
+    }
+    let norm = 0.0
+    let dot = 0.0
+    for c in 0..3 {
+        let d = front[c] - back[c]
+        norm += d * d
+        dot += (observed[c] - back[c] * alpha) * d
+    }
+    if norm < 64.0 || front[3] < 1e-5 {
+        let b_only = (observed[3] + 0.5).to_u8()
+        if layer_error8(observed, layer_over8(back, front, alpha, 0.0)) > 1.5 { return .None }
+        return .Some([b_only, 0])
+    }
+    let u = std.num.clamp(dot / norm, 0.0, std.num.min(alpha, front[3]))
+    if u >= 1.0 { return .None }
+    let cb = ((alpha - u) / (1.0 - u) * 255.0 + 0.5).to_u8()
+    let cf = (u / front[3] * 255.0 + 0.5).to_u8()
+    .Some([cb, cf])
+}
+
+priv fn crossing_error8(observed: [f64; 4], back: [f64; 4], front: [f64; 4], pair: [u8; 2]) -> f64 {
+    layer_error8(observed, layer_over8(back, front, pair[0].to_f64() / 255.0, pair[1].to_f64() / 255.0))
+}
+
+priv fn crossing_neighbors8(plane: [u8], width: u64, p: u64) -> [bool; 2] {
+    let near = layer_neighbors8(plane, width, p)
+    // At a pointed edge there can be clear coverage nearby even when the
+    // nearest fully painted sample is one pixel farther inside the shape.
+    if near[0] && !near[1] { near[1] = layer_neighborhood8(plane, width, p, 2)[1] }
+    near
+}
+
+priv fn crossing_boundary8(observed: [f64; 4], front: [f64; 4], pair: [u8; 2], fix_back: bool,
+                          fix_front: bool) -> [u8; 2] {
+    let a = observed[3] / 255.0
+    let cb = if fix_back { if pair[0] < 128 { 0.0 } else { 1.0 } } else { pair[0].to_f64() / 255.0 }
+    let cf = if fix_front { if pair[1] < 128 { 0.0 } else { 1.0 } } else { pair[1].to_f64() / 255.0 }
+    let b = if fix_front && !fix_back && cf * front[3] < 0.999 {
+        std.num.clamp((a - cf * front[3]) / (1.0 - cf * front[3]), 0.0, 1.0)
+    } else { cb }
+    let f = if fix_back && !fix_front && cb == 0.0 && front[3] > 0.0 {
+        std.num.min(a / front[3], 1.0)
+    } else { cf }
+    [(b * 255.0 + 0.5).to_u8(), (f * 255.0 + 0.5).to_u8()]
+}
+
+priv fn crossing_pixels8(samples: [u16], width: u64, points: [u32], back_model: [f64], back_profile: view Profile8,
+                         front_model: [f64], mut coverage: [u8]) -> bool {
+    let size = samples.len() / 4
+    let no_profile = Profile8 {}
+    let outside_back: u64 = 0
+    let outside_front: u64 = 0
+    let overlap: u64 = 0
+    for point in points {
+        let p = point.to_u64()
+        let x = (p % width).to_f64() + 0.5
+        let y = (p / width).to_f64() + 0.5
+        let observed = premultiply8(read8(samples, p))
+        let back = paint8(back_model, back_profile, x, y)
+        back[3] = 1.0
+        let front = paint8(front_model, no_profile, x, y)
+        front[3] /= 255.0
+        let raw = match crossing_masks8(observed, back, front) {
+            .Some(pair) => pair,
+            .None => return false,
+        }
+        let snapped = [layer_snap8(raw[0]), layer_snap8(raw[1])]
+        let pair = if crossing_error8(observed, back, front, snapped) <= LAYER_ERROR8 { snapped } else { raw }
+        if crossing_error8(observed, back, front, pair) > LAYER_ERROR8 { return false }
+        coverage[p] = pair[0]
+        coverage[size + p] = pair[1]
+        if pair[0] == 255 && pair[1] == 0 { outside_front += 1 }
+        if pair[0] == 0 && pair[1] == 255 { outside_back += 1 }
+        if pair[0] == 255 && pair[1] == 255 && crossing_error8(observed, back, front, [255, 0]) > 12.0 { overlap += 1 }
+    }
+    if outside_back < 64 || outside_front < 64 || overlap < 64 { return false }
+    for point in points {
+        let p = point.to_u64()
+        let a = coverage[p]
+        let b = coverage[size + p]
+        let near_a = if a == 0 || a == 255 { [true, true] } else { crossing_neighbors8(coverage[..size], width, p) }
+        let near_b = if b == 0 || b == 255 { [true, true] } else { crossing_neighbors8(coverage[size..2 * size], width, p) }
+        let fix_back = !near_a[0] || !near_a[1]
+        let fix_front = !near_b[0] || !near_b[1]
+        if !fix_back && !fix_front { continue }
+        let side_a = if a < 128 { 0 } else { 1 }
+        let side_b = if b < 128 { 0 } else { 1 }
+        if (fix_back && !near_a[side_a]) || (fix_front && !near_b[side_b]) { return false }
+        let x = (p % width).to_f64() + 0.5
+        let y = (p / width).to_f64() + 0.5
+        let observed = premultiply8(read8(samples, p))
+        let back = paint8(back_model, back_profile, x, y)
+        back[3] = 1.0
+        let front = paint8(front_model, no_profile, x, y)
+        front[3] /= 255.0
+        let near_a_error = std.num.min(a, 255 - a).to_f64() * (1.0 - front[3] * b.to_f64() / 255.0)
+        let near_b_error = std.num.min(b, 255 - b).to_f64() * front[3]
+        if (fix_back && near_a_error > LAYER_ERROR8) || (fix_front && near_b_error > LAYER_ERROR8) { return false }
+        let pair = crossing_boundary8(observed, front, [a, b], fix_back || a == 0 || a == 255,
+                                       fix_front || b == 0 || b == 255)
+        if crossing_error8(observed, back, front, pair) > LAYER_ERROR8 { return false }
+        coverage[p] = pair[0]
+        coverage[size + p] = pair[1]
+    }
+    for point in points {
+        let p = point.to_u64()
+        for i in 0..2 {
+            let plane = coverage[i * size..(i + 1) * size]
+            if plane[p] == 0 || plane[p] == 255 { continue }
+            let near = crossing_neighbors8(plane, width, p)
+            if !near[0] || !near[1] { return false }
+        }
+    }
+    true
+}
+
+priv fn fit_crossing8(pixels: [u8], samples: [u16], width: u64, points: [u32], parts: [LayerPart8],
+                      mut ids: [u8], mut models: [f64], mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
+    let n = ids.len()
+    let count = parts.len() + 1
+    if count < 2 || count > kinds.len() || count * MODEL_SIZE > models.len() ||
+        count * PROFILE_WORDS8 > profiles.len() { return 0 }
+    let largest: u64 = 0
+    for i in 1..parts.len() {
+        if parts[i].end - parts[i].start > parts[largest].end - parts[largest].start { largest = i }
+    }
+    let main = points[parts[largest].start..parts[largest].end]
+    let front: [f64; 12] = [0.0; 12]
+    let back: [f64; 12] = [0.0; 12]
+    let radial = Profile8 {}
+    if !crossing_front8(samples, width, main, mut front) || !crossing_back8(samples, width, main, front, mut back, mut radial) { return 0 }
+    let masks = Vec.filled<u8>(3 * n, 0)
+    if !crossing_pixels8(samples, width, main, back, radial, front, mut masks) { return 0 }
+    let fitted = Vec.with_capacity<[f64; 12]>(count)
+    let fitted_profiles = Vec.with_capacity<Profile8>(count)
+    let labels = Vec.filled<u8>(n, 0)
+    let marks = Vec.filled<u8>(n, 0)
+    fitted.push(back)
+    fitted_profiles.push(move radial)
+    fitted.push(front)
+    fitted_profiles.push(Profile8 {})
+    for i in 0..parts.len() {
+        if i == largest { continue }
+        let part = points[parts[i].start..parts[i].end]
+        let model: [f64; 12] = [0.0; 12]
+        let profile = Profile8 {}
+        if !fit_detached_part8(pixels, samples, width, part, true, mut marks, mut masks[2 * n..], mut model, mut profile) { return 0 }
+        let ink = (fitted.len() + 1).to_u8()
+        for point in part { labels[point.to_u64()] = ink }
+        fitted.push(model)
+        fitted_profiles.push(move profile)
+    }
+    for p in 0..n { ids[p] = labels[p] }
+    for p in 0..3 * n { coverage[p] = masks[p] }
+    for i in 0..count {
+        write_model8(fitted[i], mut models[i * MODEL_SIZE..(i + 1) * MODEL_SIZE])
+        let profile = fitted_profiles[i]
+        kinds[i] = if profile.radial { 1 } else { 0 }
+        write_profile8(profile, mut profiles[i * PROFILE_WORDS8..(i + 1) * PROFILE_WORDS8])
+    }
+    CROSSING_RADIAL8 + count.to_u32()
+}

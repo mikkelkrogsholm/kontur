@@ -151,20 +151,24 @@ priv fn layer_reproject8(observed: [f64; 4], back: [f64; 4], front: [f64; 4], pa
     [(back_coverage * 255.0 + 0.5).to_u8(), (front_coverage * 255.0 + 0.5).to_u8()]
 }
 
-priv fn layer_neighbors8(coverage: [u8], width: u64, p: u64) -> [bool; 2] {
+priv fn layer_neighborhood8(coverage: [u8], width: u64, p: u64, radius: u64) -> [bool; 2] {
     let x = p % width
     let y = p / width
     let height = coverage.len() / width
     let clear = x == 0 || y == 0 || x + 1 == width || y + 1 == height
     let full = false
-    for row in (std.num.max(y, 1) - 1)..std.num.min(y + 2, height) {
-        for col in (std.num.max(x, 1) - 1)..std.num.min(x + 2, width) {
+    for row in (std.num.max(y, radius) - radius)..std.num.min(y + radius + 1, height) {
+        for col in (std.num.max(x, radius) - radius)..std.num.min(x + radius + 1, width) {
             let value = coverage[row * width + col]
             if value == 0 { clear = true }
             if value == 255 { full = true }
         }
     }
     [clear, full]
+}
+
+priv fn layer_neighbors8(coverage: [u8], width: u64, p: u64) -> [bool; 2] {
+    layer_neighborhood8(coverage, width, p, 1)
 }
 
 // A fractional coverage needs to be part of a witnessed vector edge.
@@ -236,7 +240,8 @@ priv fn flat_layer_paint8(pixels: [u8], width: u64, points: [u32]) -> Option<[f6
     if paint[3] < 0.1 { .None } else { .Some(paint) }
 }
 
-priv fn flat_layer_coverage8(pixels: [u8], width: u64, points: [u32], paint: [f64; 4], mut plane: [u8]) -> bool {
+priv fn flat_layer_coverage8(pixels: [u8], width: u64, points: [u32], paint: [f64; 4],
+                            tips: bool, mut plane: [u8]) -> bool {
     let full = layer_premul8(paint)
     for point in points {
         let p = point.to_u64()
@@ -248,7 +253,9 @@ priv fn flat_layer_coverage8(pixels: [u8], width: u64, points: [u32], paint: [f6
     }
     for point in points {
         let p = point.to_u64()
-        if plane[p] != 0 && plane[p] != 255 && !layer_edge8(plane, width, p) { return false }
+        if plane[p] == 0 || plane[p] == 255 { continue }
+        let neighbors = layer_neighbors8(plane, width, p)
+        if !neighbors[0] || (!neighbors[1] && !(tips && paint[3] == 1.0)) { return false }
     }
     true
 }
@@ -265,7 +272,7 @@ priv fn recover_layer_mark8(pixels: [u8], width: u64, points: [u32], mut palette
     } else { count }
     if index == palette.len() { return false }
     let n = pixels.len() / 4
-    if !flat_layer_coverage8(pixels, width, points, paint, mut masks[3 * n..]) { return false }
+    if !flat_layer_coverage8(pixels, width, points, paint, false, mut masks[3 * n..]) { return false }
     if index == count { palette[count] = paint; count += 1 }
     for point in points { masks[2 * n + point.to_u64()] = (index + 1).to_u8() }
     true

@@ -441,9 +441,9 @@ priv fn read_regions8(data: [u8], width: u32, height: u32, mut ids: [u8], mut mo
     let result = fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut no_kinds, false)
     if result == 0 && kinds.len() > 0 {
         if allow_objects && coverage.len() == 3 * size {
-            let detached = fit_detached_radial8(decoded.pixels.view_of(), raster.samples.view_of(), width.to_u64(),
+            let objects = fit_object_components8(decoded.pixels.view_of(), raster.samples.view_of(), width.to_u64(),
                                                 mut ids, mut models, mut coverage, mut profiles, mut kinds)
-            if detached != 0 { return detached }
+            if objects != 0 { return objects }
         }
         return fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut kinds, allow_objects)
     }

@@ -86,10 +86,11 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
     }
     groups.push({ink,axis:flat || radial?null:axis,paint,paths:[],...(radial?{radial}:{}),...(offsets?{offsets}:{})});
   }
-  if(result&1024){
+  if(result&3072){
     let detached;
     try{
-      detached=tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks:labels,coverage:alpha});
+      const masks=result&2048?{layers:alpha,marks:labels,coverage:alpha+2*n}:{marks:labels,coverage:alpha};
+      detached=tracePrecisionLayerContours(precision,{w,h,options},groups,stops,masks);
     }catch{
       // An unusable contour can still go through the regional fitter.
     }
