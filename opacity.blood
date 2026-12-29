@@ -204,6 +204,31 @@ priv fn levels(mut src: [u8], w: u64, mut out: [f64], mut ids: [u8]) -> u32 {
         }
     }
     if count < 2 || covered*100 < total*98 { return 0 }
+
+    // Use the faintest plateau as the mask default only when a distinct
+    // plateau is consistent with source-over. Do this before assigning IDs.
+    let overlap = false
+    for j in 0..count {
+        let a = out[j].to_u64()
+        for k in j..count {
+            let b = out[k].to_u64()
+            let combined = a+b-(a*b+127)/255
+            for l in 0..count {
+                let c = out[l].to_u64()
+                if c <= std.num.max(a,b)+5 { continue }
+                if std.num.max(c,combined)-std.num.min(c,combined) <= 2 { overlap = true }
+            }
+        }
+    }
+    if overlap {
+        let faintest: u64 = 0
+        for j in 1..count {
+            if out[j] < out[faintest] { faintest = j }
+        }
+        let first = out[0]
+        out[0] = out[faintest]
+        out[faintest] = first
+    }
     let tags = Vec.filled<u8>(256,0)
     let strength = Vec.filled<u8>(256,0)
     for a in 1..256 {
@@ -237,20 +262,6 @@ priv fn levels(mut src: [u8], w: u64, mut out: [f64], mut ids: [u8]) -> u32 {
     // A continuous fade or noisy edge needs a different model.
     if active == 0 || cost > 16*(w+n/w) { return 0 }
     if bad*20 > active {
-        // Look for a distinct plateau consistent with source-over.
-        let overlap = false
-        for j in 0..count {
-            let a = out[j].to_u64()
-            for k in j..count {
-                let b = out[k].to_u64()
-                let combined = a+b-(a*b+127)/255
-                for l in 0..count {
-                    let c = out[l].to_u64()
-                    if c <= std.num.max(a,b)+5 { continue }
-                    if std.num.max(c,combined)-std.num.min(c,combined) <= 2 { overlap = true }
-                }
-            }
-        }
         if !overlap { return 0 }
 
         // Keep the original error budget, but do not charge coverage
