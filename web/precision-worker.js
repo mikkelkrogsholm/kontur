@@ -99,7 +99,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
     return detached;
   }
   const solid=stops.length===count;
-  if(solid && (count!==1 || !primitiveBuffer))return;
+  if(solid && !primitiveBuffer)return;
 
   // Underpaint prevents seams where opaque paths meet. Translucent paint
   // needs separate masks to avoid blending one region over another.
@@ -114,6 +114,8 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
   // Leave room for fitting and quantization to move both outlines.
   const exactMixed=mixed && tolerance+options.tolerance+.2>=4;
   const clearance=Math.max(2,Math.ceil(2*tolerance+.2));
+  // Keep the existing overlap treatment for flat colors with shared edges.
+  if(solid && count>1 && precisionContacts(ids,w,h,count,clearance).some(Boolean))return;
   const contacts=separate && (!covered || depth===8) && !exactMixed?precisionContacts(ids,w,h,count,clearance):null;
   engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
   const e=new WebAssembly.Instance(engine).exports;
@@ -149,6 +151,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
   }
   const vertices=[];
   let nodes=0,shapes=0,curves=0,loops=0;
+  let hasPrimitive=false;
   let buffer=0,bufferLength=0;
   for(let pass=0;pass<(separate?count:1);pass++){
     const exact=exactMixed || (separate && ((covered && depth===16) || contacts[pass+1]));
@@ -161,7 +164,6 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
     if(!size || size>ringCapacity)return;
     const {layers,longest,loops:found}=readRings(new Uint32Array(e.memory.buffer,output,size),inks>12);
     if(loops+found>30000 || longest>100000)return;
-    if(solid && found!==1)return;
     loops+=found;
     if(!exact && longest>bufferLength){
       bufferLength=Math.max(longest,Math.min(100000,2*bufferLength));
@@ -178,12 +180,12 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
           const primitive=precisionPrimitive(precision,primitiveBuffer,end,raw,shell,w,labels,n,alpha,coverageSize,ink);
           if(guide.ids.buffer!==precision.memory.buffer)guide=edgeGuide();
           if(primitive){
+            hasPrimitive=true;
             shapes++;
             paths.push(primitive);
             continue;
           }
         }
-        if(solid)return;
         let d='';
         for(const ring of [shell,...shell.children]){
           if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
@@ -200,7 +202,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
       }
     }
   }
-  if(groups.some(group=>!group.paths.length))return;
+  if((solid && !hasPrimitive) || groups.some(group=>!group.paths.length))return;
   let paper=background(guide?.ids??ids,w,h);
   const traced=remainder?.traced;
   if(traced){
