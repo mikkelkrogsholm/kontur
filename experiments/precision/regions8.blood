@@ -113,6 +113,7 @@ priv struct Edge8 {
     error: f64 = 1024.0
     candidates: u64 = 0
     coverage: u8 = 0
+    mixture: bool = false
 }
 
 // A wider search can follow a connected tip, but a paint on the other
@@ -124,6 +125,11 @@ priv fn visible_path8(samples: [u16], width: u64, x: u64, y: u64, col: u64, row:
         if samples[4 * (v * width + u) + 3] == 0 { return false }
     }
     true
+}
+
+priv fn cover8(paint: [f64; 4], alpha: f64) -> [f64; 4] {
+    let coverage = alpha / 255.0
+    [paint[0] * coverage, paint[1] * coverage, paint[2] * coverage, alpha]
 }
 
 // Compare one-pixel mixtures in premultiplied RGBA. A clear candidate uses
@@ -163,6 +169,7 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64,
     }
     let best = Edge8 { candidates: count }
     let score = best.error
+    let exterior = radius > 2 && nearest[0] <= 2
     for i in 0..count {
         let error = error8(paints[i], paints[i], point, 0.0)
         let direct_score = error + 0.3 * (std.num.max(distance[i], 2) - 2).to_f64()
@@ -171,18 +178,36 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64,
             best.ink = candidates[i]
             best.error = error
             best.coverage = if best.ink != 0 { 255 } else { 0 }
+            best.mixture = false
         }
         for j in i + 1..count {
+            if std.num.min(distance[i], distance[j]) > 6 { continue }
             let fraction = fraction8(paints[i], paints[j], point)
             let error = error8(paints[i], paints[j], point, fraction)
             let d = std.num.max(distance[i], distance[j])
             let mixture_score = error + 0.3 * (std.num.max(d, 2) - 2).to_f64()
-            if mixture_score >= score { continue }
-            score = mixture_score
-            best.error = error
-            best.ink = if fraction <= 0.5 { candidates[i] } else { candidates[j] }
-            best.coverage = if candidates[i] == 0 { (fraction * 255.0 + 0.5).to_u8() }
-                else if candidates[j] == 0 { ((1.0 - fraction) * 255.0 + 0.5).to_u8() } else { 255 }
+            if mixture_score < score {
+                score = mixture_score
+                best.error = error
+                best.ink = if fraction <= 0.5 { candidates[i] } else { candidates[j] }
+                best.coverage = if candidates[i] == 0 { (fraction * 255.0 + 0.5).to_u8() }
+                    else if candidates[j] == 0 { ((1.0 - fraction) * 255.0 + 0.5).to_u8() } else { 255 }
+                best.mixture = fraction > 0.04 && fraction < 0.96
+            }
+            // At a shared outer corner, the observed alpha fixes how much
+            // of the opaque pair is painted. Solve its color mix separately.
+            if !exterior || paints[i][3] < 254.99 || paints[j][3] < 254.99 { continue }
+            let a = cover8(paints[i], point[3])
+            let b = cover8(paints[j], point[3])
+            let portion = fraction8(a, b, point)
+            let residual = error8(a, b, point, portion)
+            let exterior_score = residual + 0.3 * (std.num.max(d, 2) - 2).to_f64()
+            if exterior_score >= score { continue }
+            score = exterior_score
+            best.error = residual
+            best.coverage = point[3].to_u8()
+            best.ink = if best.coverage < 128 { 0 } else if portion <= 0.5 { candidates[i] } else { candidates[j] }
+            best.mixture = true
         }
     }
     best
@@ -233,13 +258,13 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
 
     let edge = false
     let estimates: u64 = 0
+    let mixtures: u64 = 0
     let residual = 0.0
     let pixel_budget = std.num.clamp(supported / 160, 4, 1024)
-    let residual_budget = std.num.max(24.0, supported.to_f64() / 12.0)
     let paints = fitted[..count * MODEL_SIZE]
     // Only confirmed seed pixels can supply colors, so estimates cannot
-    // spread. Limit both the number and total error of approximate pixels
-    // relative to the painted area that was actually fitted.
+    // spread. Large fringe errors need either fitted area or evidence of
+    // clean paint mixtures. The number of estimates stays limited by area.
     for p in 0..size {
         let ink = marks[p]
         if ink != PENDING8 {
@@ -251,16 +276,22 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
             let wider = recover8(samples, marks, paints, width, p, 6)
             if wider.error < found.error { found = wider }
         }
+        if found.error > 8.0 || (found.error > EDGE8 && found.candidates < 2) {
+            let tip = recover8(samples, marks, paints, width, p, 12)
+            if tip.error < found.error { found = tip }
+        }
         if found.ink == PENDING8 { return 0 }
         if found.error > EDGE8 {
             if found.candidates == 1 && found.error > 32.0 { return 0 }
             estimates += 1
             residual += found.error - EDGE8
-            if estimates > pixel_budget || residual > residual_budget { return 0 }
-        }
+            if estimates > pixel_budget { return 0 }
+        } else if found.mixture { mixtures += 1 }
         if found.coverage > 0 && found.coverage < 255 { edge = true }
         queue[p] = (found.coverage.to_u32() << 8) | found.ink.to_u32()
     }
+    let residual_budget = std.num.max(24.0, std.num.max(supported.to_f64() / 12.0, 3.0 * mixtures.to_f64()))
+    if residual > residual_budget { return 0 }
     for p in 0..size {
         ids[p] = (queue[p] & 255).to_u8()
         if edge { coverage[p] = (queue[p] >> 8).to_u8() }

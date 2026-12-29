@@ -137,3 +137,57 @@ test "8-bit fringe recovery reaches nearby paints and keeps a bounded residual b
         for value in alpha { assert value == 99 }
     }
 }
+
+test "8-bit outer junction reconstructs two paints at the observed coverage" {
+    let pixels: Vec<u8> = []
+    for y in 0..32u32 {
+        for x in 0..48u32 {
+            let a = gradient8(x, y, 1)
+            let b = gradient8(x, y, 2)
+            let inside = x >= 4 && x < 44 && y >= 4 && y < 28
+            let mix: f64 = if x < 24 { 0.0 } else if x > 24 { 1.0 } else { 0.65 }
+            for c in 0..3u64 { pixels.push(((1.0 - mix) * a[c].to_f64() + mix * b[c].to_f64() + 0.5).to_u8()) }
+            pixels.push(if !inside { 0 } else if x == 24 && y == 4 { 169 }
+                else if x == 24 && y == 27 { 100 } else { 255 })
+        }
+    }
+    let data = image.png_encode(image.Image { w: 48, h: 32, pixels: move pixels })?
+    let ids: [u8; 1536] = [99; 1536]
+    let models: [f64; 24] = [-1.0; 24]
+    let alpha: [u8; 1536] = [99; 1536]
+    assert kontur_precision.outline8(data.view_of(), 48, 32, mut ids, mut models, mut alpha) == 258
+    assert ids[4 * 48 + 24] == 2 && alpha[4 * 48 + 24] == 169
+    assert ids[27 * 48 + 24] == 0 && alpha[27 * 48 + 24] == 100
+}
+
+test "8-bit fringe can follow a connected point but cannot claim a detached mark" {
+    for detached in [false, true] {
+        let pixels: Vec<u8> = []
+        for y in 0..30u32 {
+            for x in 0..28u32 {
+                let a = (40 + 3 * x / 2).to_u8()
+                for color in [a, 110u8, 193u8] { pixels.push(color) }
+                let body = x >= 4 && x < 24 && y >= 4 && y <= 14
+                let tip = x == 13 && y >= 15 && y <= 26 && !(detached && y == 20)
+                let alpha = if body { 255 } else if tip {
+                    if y == 24 { 180 } else if y % 2 == 0 { 103 } else { 96 }
+                } else { 0 }
+                pixels.push(alpha)
+            }
+        }
+        let data = image.png_encode(image.Image { w: 28, h: 30, pixels: move pixels })?
+        let ids: [u8; 840] = [99; 840]
+        let models: [f64; 12] = [-1.0; 12]
+        let alpha: [u8; 840] = [99; 840]
+        let result = kontur_precision.outline8(data.view_of(), 28, 30, mut ids, mut models, mut alpha)
+        if detached {
+            assert result == 0
+            for id in ids { assert id == 99 }
+            for value in alpha { assert value == 99 }
+        } else {
+            assert result == 257
+            assert ids[24 * 28 + 13] == 1 && alpha[24 * 28 + 13] == 180
+            assert ids[26 * 28 + 13] == 0 && alpha[26 * 28 + 13] == 103
+        }
+    }
+}
