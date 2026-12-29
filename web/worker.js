@@ -890,7 +890,7 @@ function forkPoint(poly,t){
   return poly[0];
 }
 
-function forkPlan(d,units,wasm,budget) {
+function forkPlan(d,units,wasm,budget,multiInk) {
   const edges=forkEdges(d);
   if(!edges||edges.length<5)return;
   const pts=edges.flat(), xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
@@ -949,7 +949,7 @@ function forkPlan(d,units,wasm,budget) {
     return {parts:[...cut.parts.filter(p=>p!==trunk[0]),...rest.parts],
       added:[...additions(cut),...additions(rest)],curves:cut.curves+rest.curves};
   }
-  function sector(...args){return sectorGeometry(...args,units,area,length,e,budget,ctx,path,x0,y0,tips.length>3)}
+  function sector(...args){return sectorGeometry(...args,units,area,length,e,budget,ctx,path,x0,y0,multiInk||tips.length>3)}
   return partition(edges,tips,junctions);
 }
 
@@ -994,11 +994,9 @@ function separateForks(result) {
   if(!engine||!result.vertices||result.nodes>4500||!result.groups?.length||
      result.mask||result.clip||result.opacity||result.gradients?.size||typeof OffscreenCanvas==='undefined')return;
   const {precision,groups}=result,units=result.units||1;
-  if(precision){
-    if(!precision.regions||groups.some(g=>g.axis||g.radial||g.paint?.length!==1))return;
-    const paint=precision.stops[groups[0].paint[0]];
-    if(paint[3]!==65535||groups.some(g=>precision.stops[g.paint[0]].some((v,i)=>v!==paint[i])))return;
-  }else if(groups.length!==1)return;
+  if(!forkPaintAllowed(precision,groups))return;
+  const multiInk=precision&&groups.some(g=>precision.stops[g.paint[0]].some(
+    (v,i)=>v!==precision.stops[groups[0].paint[0]][i]));
   const budget={left:1500000,samples:50000},extra=[],changes=[];
   let curves=0,added=0;
   for(const g of groups){
@@ -1006,14 +1004,14 @@ function separateForks(result) {
     const paths=[];
     for(const d of g.paths){
       let plan;
-      try{plan=forkPlan(d,units,engine,budget)}
+      try{plan=forkPlan(d,units,engine,budget,multiInk)}
       catch{return} // Optional refinement. Keep the entire unsplit result.
       if(!plan){paths.push(d);continue}
       const {parts,cuts}=plan;
       for(const [i,part] of parts.entries()){
         paths.push(part.d);
         if(plan.added)continue;
-        extra.push(part.points[0],part.points.at(-1));
+        extra.push(part.points[0],...part.points.slice(-part.cap));
         if(!Number.isInteger(cuts[i]))extra.push(part.points[0]);
       }
       if(plan.added)extra.push(...plan.added);
@@ -1227,3 +1225,24 @@ function jointOverlap(a, b, c, width) {
   ];
 }
 // End jointOverlap
+
+// Begin forkPaintAllowed
+function forkPaintAllowed(precision, groups) {
+  if (precision == null) return groups?.length === 1;
+
+  const { regions, axis, radial, stops } = precision;
+  if (!regions || axis || radial || !stops || !Array.isArray(groups) || groups.length === 0) return false;
+
+  for (const group of groups) {
+    if (!group || group.axis || group.radial) return false;
+
+    const paint = group.paint;
+    if (paint?.length !== 1) return false;
+
+    const index = paint[0];
+    if (!Number.isInteger(index) || index < 0 || !(index < stops.length) || stops[index]?.[3] !== 65535) return false;
+  }
+
+  return true;
+}
+// End forkPaintAllowed
