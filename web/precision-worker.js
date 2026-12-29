@@ -14,7 +14,8 @@ function tracePrecision(input){
     if(!src)return;
     new Uint8Array(e.memory.buffer,src,bytes.byteLength).set(new Uint8Array(bytes));
     if(depth===8)return tracePrecisionRegions(e,src,bytes.byteLength,input,depth) ??
-      tracePrecisionLayers(e,src,bytes.byteLength,input);
+      tracePrecisionLayers(e,src,bytes.byteLength,input) ??
+      tracePrecisionLayers(e,src,bytes.byteLength,input,true);
     const out=e.blood_alloc(12*8,16)>>>0;
     if(!out)return;
     if(e.kt16_fit(src,bytes.byteLength,w,h,out,12)!==12){
@@ -299,28 +300,31 @@ function precisionReflectStrokes(precision,stops,strokes,vertices){
   }
 }
 
-function tracePrecisionLayers(precision,src,length,{id,w,h,options}){
+function tracePrecisionLayers(precision,src,length,{id,w,h,options},isolated=false){
   const n=w*h;
   if(n>4194304 || w>4096 || h>4096 || length<33 || new Uint8Array(precision.memory.buffer,src+25,1)[0]!==6)return;
   const selected=options.auto?'detail':null;
   if(selected)options={...options,...options.profiles[selected],auto:false};
   const capacity=4*Math.min(16,options.limit);
   if(capacity<8)return;
-  const layers=precision.blood_alloc(4*n,16)>>>0;
+  const maskSize=(isolated?2:4)*n;
+  const masks=precision.blood_alloc(maskSize,16)>>>0;
   const paints=precision.blood_alloc(8*capacity,16)>>>0;
-  if(!layers || !paints)return;
-  const count=precision.kt8_layers(src,length,w,h,layers,4*n,paints,capacity);
+  if(!masks || !paints)return;
+  const count=isolated?precision.kt8_isolated_ink(src,length,w,h,masks,maskSize,paints,capacity):
+    precision.kt8_layers(src,length,w,h,masks,maskSize,paints,capacity);
   if(count<2 || 4*count>capacity)return;
   const values=new Float64Array(precision.memory.buffer,paints,4*count);
   const stops=Array.from({length:count},(_,i)=>Array.from(values.subarray(4*i,4*i+4)));
   if(stops.some(stop=>stop.some(value=>!Number.isFinite(value) || value<0 || value>65535)))return;
   const groups=stops.map((_,i)=>({ink:i+1,paint:[i],paths:[]}));
-  const result=tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{layers,marks:layers+2*n,coverage:layers+3*n});
+  const coverage=isolated?{marks:masks,coverage:masks+n}:{layers:masks,marks:masks+2*n,coverage:masks+3*n};
+  const result=tracePrecisionLayerContours(precision,{w,h,options},groups,stops,coverage,isolated);
   if(result && selected)self.postMessage({id,progress:'Detecting colors…',profile:selected});
   return result;
 }
 
-function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks,coverage,layers}){
+function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks,coverage,layers},requireStroke=false){
   const n=w*h;
   const labels=precision.blood_alloc(n,16)>>>0;
   const alpha=precision.blood_alloc(n,16)>>>0;
@@ -340,6 +344,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
   const settings={...options,limit:13,compact:true,tolerance:.2+.5*(options.tolerance-.2)};
   const vertices=[],strokes=[];
   let buffer=0,bufferLength=0,nodes=0,shapes=0,curves=0,loops=0;
+  let hasStroke=false;
   for(let i=0;i<groups.length;i++){
     // Each contour consumes its own unattenuated coverage, so the back
     // paint's path extends under the front paint in the exported SVG.
@@ -375,7 +380,10 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
       if(primitive){
         if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
         nodes+=precisionStrokeVertices(primitive,vertices);
-        if(primitive[0]>=4)loops--;
+        if(primitive[0]>=4){
+          loops--;
+          hasStroke=true;
+        }
         curves+=precisionStrokeCurves(primitive);
         if(nodes>30000)return;
         paths.push(primitive);
@@ -394,6 +402,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
     }
     shapes+=paths.length;
   }
+  if(requireStroke && !hasStroke)return;
   precisionReflectStrokes(precision,stops,strokes,vertices);
   return {nodes,shapes,curves,loops,paper:0,vertices:Uint32Array.from(vertices),units:10,groups,
     precision:{stops,regions:true,bits:8}};
