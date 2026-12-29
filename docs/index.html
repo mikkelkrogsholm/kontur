@@ -4,17 +4,19 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f8f6f1">
-  <title>Kontur 0.7.1 — Image to SVG Vectorizer</title>
-  <meta name="description" content="Turn PNG, JPG and WebP images into editable SVG paths with Kontur. A free image tracer that runs locally in your browser, built with Blood and WebAssembly.">
+  <title>Kontur 0.9.0 — Image to SVG Vectorizer</title>
+  <meta name="description" content="Convert PNG, JPG and WebP to editable SVG with Kontur, a free, local image vectorizer. Version 0.9 can recover radial gradients and overlapping shapes from compatible PNGs.">
   <link rel="canonical" href="https://mikkelkrogsholm.github.io/kontur/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="en_US">
   <meta property="og:site_name" content="Kontur">
-  <meta property="og:title" content="Kontur 0.7.1 — From pixels to curves">
-  <meta property="og:description" content="Trace PNG, JPG and WebP images into editable SVG paths. Free, local and built with Blood and WebAssembly.">
+  <meta property="og:title" content="Kontur 0.9.0 — From pixels to curves">
+  <meta property="og:description" content="Turn PNG, JPG and WebP into editable SVG in your browser. Try the 0.9 demo and lift an orbit off a planet.">
   <meta property="og:url" content="https://mikkelkrogsholm.github.io/kontur/">
-  <meta property="og:image" content="https://mikkelkrogsholm.github.io/kontur/kontur.png">
-  <meta property="og:image:alt" content="Kontur. From pixels to curves. A gradient ribbon with Bézier handles.">
+  <meta property="og:image" content="https://mikkelkrogsholm.github.io/kontur/kontur-0.9.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Kontur 0.9. From pixels to curves. Nova, an orange and violet planet with a translucent blue orbit.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
@@ -25,14 +27,14 @@
     "@type": "WebApplication",
     "name": "Kontur",
     "url": "https://mikkelkrogsholm.github.io/kontur/",
-    "description": "An image tracer built with Blood and WebAssembly that converts PNG, JPG and WebP into editable SVG paths in your browser.",
+    "description": "A free image vectorizer that converts PNG, JPG and WebP into editable SVG shapes, paths and gradients in your browser.",
     "applicationCategory": "DesignApplication",
     "operatingSystem": "Any",
     "browserRequirements": "Requires a web browser with WebAssembly support",
-    "softwareVersion": "0.7.1",
+    "softwareVersion": "0.9.0",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": 0, "priceCurrency": "USD" },
-    "downloadUrl": "https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.1/Kontur.zip"
+    "downloadUrl": "https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur.zip"
   }
   </script>
 </head>
@@ -44,6 +46,7 @@
       Kontur
     </a>
     <nav aria-label="Main navigation">
+      <a href="#whats-new">What’s new</a>
       <a href="#painting">Before &amp; after</a>
       <a href="#how">How it works</a>
       <a href="https://github.com/mikkelkrogsholm/kontur">GitHub <span aria-hidden="true">↗</span></a>
@@ -53,49 +56,58 @@
   <main id="main">
     <section class="hero wrap" aria-labelledby="headline">
       <div class="hero-copy">
-        <p class="eyebrow release"><span aria-hidden="true"></span> Kontur 0.7.1</p>
+        <p class="eyebrow release"><span aria-hidden="true"></span> Kontur 0.9.0</p>
         <h1 id="headline">From pixels<br><em>to curves.</em></h1>
         <p class="lede">Turn a PNG, JPG or WebP into an editable SVG. Kontur traces images in your browser, so your files stay on your device.</p>
         <div class="actions">
           <a class="button primary" href="Kontur.html">Open Kontur <span aria-hidden="true">↗</span></a>
-          <a class="button secondary" href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.1/Kontur.zip">Download 0.7.1 offline ZIP <span aria-hidden="true">↓</span></a>
+          <a class="button secondary" href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur.zip">Download offline ZIP <span aria-hidden="true">↓</span></a>
         </div>
         <p class="hero-note">Free to use <span aria-hidden="true">•</span> One HTML file for offline use</p>
       </div>
       <figure class="specimen">
         <div class="specimen-art">
-          <img src="examples/ribbon.svg" width="1254" height="1254" alt="A looping ribbon shaded from cyan and blue to violet, magenta and coral.">
-          <svg class="curve-overlay" viewBox="0 0 12540 12540" aria-hidden="true" fill="none">
-            <path class="outline" d="M5026 11306l-238 121-291 129-54 18-46 22-54 18c-15 6-31 16-46 22-25 9-52 15-77 25l-42 17-38 12-13 6-57 14c-38 12-74 26-112 36l-68 16-50 17c-66 18-133 30-200 42-61 12-122 27-183 35-66 8-131 12-197 17l-80 8c-92 4-186 2-278-5-68-6-135-20-202-35-36-7-72-14-107-25-19-6-37-16-56-22l-84-28c-26-9-50-24-75-34q-23-8-45-15l-26-13-23-8-36-23-66-35-36-24c-54-32-110-62-163-97-34-22-63-50-96-74l-43-27-28-22-13-7-47-43c-23-20-49-38-72-58-52-44-100-93-148-142l-50-50-22-18c-16-17-30-37-46-54l-24-26q-14-16-28-32l-53-58-7-12-26-34q-17-23-34-46l-73-87-159-231-131-229-26-55c-10-21-24-43-33-65l-8-24c-10-25-24-50-33-75l-7-25-12-26-4-17-10-20-14-47-12-26-15-57c-13-43-28-86-38-130-22-88-32-179-40-270-9-109-15-220-8-330l21-197c8-55 22-110 35-163l5-28 14-42c11-40 18-81 32-120l30-80c5-15 8-32 14-47l13-26q35-109 91-209l25-55c10-19 23-37 33-56 17-31 30-64 48-94l23-36 17-33 152-228c10-14 18-29 28-42l32-38 6-13 27-33 27-34 7-13 50-60 23-27q14-16 28-32l25-25c29-35 55-70 87-103l72-68c30-30 57-63 88-92l32-28 26-24 13-7q76-85 169-151l68-62c16-14 36-25 52-38l48-42c17-13 36-24 53-37l27-23c23-17 49-30 72-48l37-33c13-10 30-17 44-27l46-33 14-6c20-13 37-29 57-43l32-18 17-13 14-6 17-13 38-22 30-20 22-18 13-7c4-4 8-13 10-15-4-5-10-10-14-15l-6-14q-10-20-21-39c-14-26-30-50-44-76l-35-75c-15-29-32-56-45-85-29-57-49-118-73-178-12-30-27-59-38-90-13-35-23-72-34-107-13-42-32-84-43-126l-16-77-14-52-50-250c-9-52-12-104-18-155-7-61-18-122-23-183-7-103-5-207-7-310l-2-60 2-20 5-130q5-89 13-178 4-45 9-92l45-290 4-40c8-34 18-68 24-103l8-54 14-43 16-77 20-80 12-36 4-27c5-20 13-40 19-60l5-27 16-43c11-33 19-67 30-100l17-43c8-29 14-58 24-87 3-11 8-27 12-37l16-33 35-107c10-28 25-55 36-83l21-60q11-28 23-57c10-25 23-51 32-76l7-24 129-272c17-35 37-69 55-103l16-35c6-11 15-29 21-40l12-16 28-54 12-16 27-54 34-46c13-21 23-43 37-63l34-47 36-63c22-34 49-65 73-97l7-13 26-34 27-33 7-13 52-58 7-13 38-42 47-53 46-44 40-40 12-8 78-72 12-8 28-23 40-29 39-31q22-13 44-27c19-13 36-30 56-42l16-5 32-17 55-26c20-10 36-24 56-33l68-24 33-15 130-40 37-6 63-14 67-7q60-5 120-10l20-4 160 1c46 2 94 8 140 13q106 9 210 25c20 3 48 7 67 12l13 5c29 5 58 8 87 15 25 6 51 15 76 22 38 10 76 17 114 28l290 90 76 32 24 8 33 15 17 5q58 26 116 53l45 16 25 13 24 8 140 69c25 14 50 31 75 44l76 35c19 10 36 25 54 36l65 35 217 143q72 47 143 97l26 24q28 21 57 44l136 113c50 43 96 91 142 138q77 78 153 157l45 45c8 8 14 19 22 28l178 222 7 13c15 19 31 36 45 56l6 13c7 12 17 23 25 34l34 57 53 67 6 14c8 14 19 28 28 42 12 19 22 38 33 57l24 36 17 34 12 17 27 53c17 29 38 57 54 86l37 83 23 37 45 95c18 35 38 69 55 105 7 14 11 29 17 44 6 16 15 31 22 47 9 21 16 43 26 64l14 26 27 64 14 25 16 44 27 53c17 41 27 85 44 127l13 26 4 17 15 33 8 24 12 26 18 54 12 26 8 24 15 33 45 137 16 43 4 17 12 26 8 34 6 13q10 30 21 60c11 33 18 67 30 100 12 37 27 73 38 110 8 30 14 60 21 90l19 60 11 50c3 7 9 10 12 17q74 5 148 15c24 4 49 11 73 14l64 8c21 4 42 10 63 13l47 7c28 6 55 17 83 24 36 9 71 16 107 26 24 8 48 18 73 26 35 12 72 20 107 34l26 12q19 7 37 13l47 15 26 13 24 7 46 23 55 25 25 14 44 18 37 22 23 8c22 9 43 23 65 34l35 16c23 12 44 28 67 42 27 16 56 31 82 48l47 33c27 16 57 29 84 46l233 177 43 37 13 7 118 112q24 20 48 42l44 46q48 47 95 95l35 35c15 15 27 33 41 49l29 31 32 38 28 32 8 12 42 48 7 13 14 16 26 34 26 34q12 18 25 35l53 67 6 14c8 11 18 23 26 34l34 56 23 27c18 23 32 49 47 73 11 16 24 30 34 46 14 24 24 50 37 73l133 227c14 27 23 57 37 84 11 22 23 43 34 65l24 56 14 25 17 45 23 45 18 54q10 30 20 60l16 33c9 22 14 45 23 67l13 26 70 220 28 124c41 169 75 340 93 513 5 50 7 100 11 150q10 160 2 320l-3 70-4 20c-5 50-8 100-15 150-5 27-12 54-17 80-8 42-14 85-25 127-9 33-23 63-33 96l-27 94c-6 16-15 31-22 46l-8 24c-9 23-22 44-33 65-13 25-23 51-37 75l-23 36-17 34-12 17-17 33c-22 34-49 64-74 96q-10 15-20 30l-27 33-23 27q-13 17-26 33l-99 102-50 50-42 38-12 8q-92 90-200 160l-78 62-32 18-28 22-32 18-47 33-249 140c-18 10-37 17-55 27l-24 15-77 34c-24 11-48 25-72 36l-17 5c-11 4-22 11-33 16l-57 23-53 26-77 25-26 12-24 8c-21 7-42 18-63 26-25 9-51 16-77 24l-56 22c-35 11-69 18-104 28l-13 7q-26 8-53 16-38 11-77 22l-27 5-36 12-27 5-60 17-260 60-107 16q-160 30-323 49c-30 3-62 10-93 13l-215 18c-100 9-201 19-302 22-307 11-616 0-920-39l-142-23-238-36-290-66-243-68-127-34-63-26-95-27-152-55-17 1-4 6-35 25-237 173c-14 9-30 17-44 26l-46 35c-37 24-76 43-113 66-17 10-31 23-48 32ZM5563 5423l45-16c25-10 50-22 75-33l24-8 33-16 17-4 45-24c31-14 64-22 95-36l46-22 24-8 26-12 24-7 33-16 293-107 257-84c68-23 139-44 209-61v-19l-7-20q-5-25-11-50c-8-32-18-62-27-93l-8-34c-7-24-18-49-26-73l-14-47c-6-16-15-31-22-46l-16-45-14-25-8-24c-6-15-17-30-24-45l-14-36-15-25c-13-24-24-49-37-73-13-24-28-45-42-68-10-17-17-35-28-52l-22-28c-10-14-17-29-27-43l-13-17c-10-13-18-28-28-42-22-31-48-59-72-88l-8-12-19-21-23-27-7-13-151-159-12-8-36-34-42-38-12-7-108-93-36-25-23-17-13-6c-24-16-45-36-68-52-14-9-29-17-43-27l-17-13-52-28c-23-14-44-29-67-42l-75-36c-35-18-69-39-104-56-21-10-43-17-65-25-25-11-50-25-76-34l-47-14q-139-50-283-85l-97-16q-124-21-250-22c-37 0-82-6-117 7q-106 92-180 210l-6 14-13 16-18 33-12 17-16 35c-14 28-32 56-44 85l-17 45-23 56q-20 66-38 133c-49 185-62 382-50 573q3 122 33 240l5 37 13 45 17 75 15 43 5 27c5 21 16 44 23 65l16 55c7 19 17 37 24 56l7 23 139 281 24 36c9 14 16 30 26 44l14 16 26 44 33 47q15 24 32 49 17 26 36 53l22 28c13 17 24 36 38 52l33 37c10 13 17 30 27 43l32 38 54 65l18-2 49-20 25-15 36-15q27-12 54-25l54-26 17-12 24-8c8-3 17-10 25-13l45-17c35-17 69-38 104-55 28-14 57-23 85-35ZM5869 6939l4 18 13 7 30 30 53 47 55 45 13 7 16 14 21 19 13 7 76 64 13 7 27 23q22 13 43 27l38 32 43 27 17 13 32 18 42 28 35 25 14 7 16 12 59 32 15-1c1-1 17-27 19-31l24-46q14-26 27-52l15-36c11-22 25-42 36-64 14-27 23-57 36-85 14-28 29-57 42-86l8-24 22-46c6-15 10-30 17-45l23-45 38-104c10-25 24-49 33-76l16-55 16-42-2-16h-5l-4 4-8 3-68 13-82 18-43 14-27 5q-43 12-87 23c-22 6-44 16-66 23l-64 17c-21 7-42 18-63 25l-88 24c-29 9-56 23-85 33-28 10-56 18-84 28ZM5083 8887l-239-201q-31-25-60-50l-88-82-28-22q-17-13-34-26l-98-92-62-48-216-194-54-46c-74-66-144-135-216-204l-72-68q-19-16-38-32l-35-35-2-7-19 2-5 5-15 5-25 14-17 5-47 22-57 33-63 27c-26 13-51 30-76 43-18 10-37 16-54 27l-17 13-53 27-36 24c-34 20-70 36-104 56-16 10-31 23-47 33l-33 17-47 33-32 18c-17 10-31 23-47 33q-51 34-100 70-23 17-46 34l-44 36-13 7-27 23-13 7-48 42q-19 16-38 32l-42 38-82 78q-79 81-152 168l-28 32-141 189c-13 21-24 43-37 63l-32 47c-32 50-59 103-87 155q-25 49-50 100c-4 7-11 16-13 25l-1 27c-4 75 4 140 24 212 13 50 26 86 49 131 11 20 20 40 32 59l29 41 7 14 23 27q10 14 21 28c8 11 17 24 26 34 13 14 29 25 42 38 29 27 57 57 88 82 13 10 29 18 42 28l28 22c33 21 69 38 104 56 132 66 265 111 415 124q133 10 267-2l88-8c20-3 42-9 62-13 30-6 59-9 88-16 25-6 49-17 74-24 40-11 79-20 118-34 28-10 55-25 83-35 49-18 98-34 145-57l66-33 23-8 16-12 54-27 36-23c31-17 64-30 94-47q16-9 31-19c8-5 16-11 24-16l15-6 16-12 34-17 46-34q28-17 57-33c18-12 39-21 57-33l56-44c16-11 33-20 49-31l25-15 16-14 14-6 136-104q22-13 44-27l66-53 13-7 28-22 13-7 47-43q19-16 38-32l38-31 33-28 13-7 90-80 68-62c11-10 22-17 32-28 5-7 20-20 22-28l1-17ZM8056 7816c-6 16-16 32-22 47l-17 45c-29 62-63 123-95 184l-75 156-139 260-140 240-15 25-24 47 3 8 44 46 26 24q17 13 34 26l107 93c17 13 36 24 53 37q35 26 70 50c20 14 37 30 57 43l34 17 126 72 65 27c27 12 54 27 82 37 28 10 58 16 87 24 25 7 50 16 76 22l37 6q157 30 317 24c55-3 109-16 163-24l47-6c39-8 78-21 116-32l64-17c16-6 31-16 46-23 39-15 78-27 115-46 22-11 43-25 64-36l55-26 51-28 45-35 33-17 17-13c14-9 30-17 44-26l66-54 13-7 38-32 13-7 26-24 13-7 66-64c36-34 74-66 107-103l37-43 7-12 40-41 23-27 7-13 34-36c9-14 17-30 26-44 7-12 17-23 23-37 18-46 21-116 23-166q12-141-16-280-28-143-90-273l-7-23-15-25-15-35-12-18c-32-58-61-117-98-173l-159-210-74-76c-21-23-39-47-61-69l-31-29-25-25-12-8-88-82c-19-17-42-32-62-48-26-21-51-43-78-62l-200-130c-17-10-36-16-54-26l-64-35-56-25-25-14-17-5q-24-10-48-21l-26-14c-40-16-81-26-123-38l-75-22-80-20-67-6c-5 21-8 41-13 62-4 17-11 35-14 52l-8 45-12 36q-23 96-51 189-55 184-117 365l-12 26-15 47c-7 18-18 35-25 54l-7 23-13 26c-13 35-24 70-37 104Z"/>
-            <g class="curve-guides">
-              <path d="M6539 1376L7915 2790M11447 6574L11734 7757M11827 8270L11953 9481M10249 11089L8100 11166M7180 11127L6268 11010M1644 9700L3492 10624"/>
-              <circle cx="6539" cy="1376" r="95"/>
-              <circle cx="7915" cy="2790" r="95"/>
-              <circle cx="11447" cy="6574" r="95"/>
-              <circle cx="11953" cy="9481" r="95"/>
-              <circle cx="10249" cy="11089" r="95"/>
-              <circle cx="6268" cy="11010" r="95"/>
-              <circle cx="1644" cy="9700" r="95"/>
-              <circle cx="3492" cy="10624" r="95"/>
-            </g>
-            <g class="curve-handles">
-              <path d="M7078 1922L7155 2000 7231 2079M11734 7757L11775 7926M11809 8097L11827 8270M8100 11166L7793 11177M7484 11166L7180 11127M2568 10162L2700 10228M2833 10273L2983 10286"/>
-              <circle cx="7155" cy="2000" r="63"/>
-              <circle cx="11775" cy="7926" r="63"/>
-              <circle cx="11809" cy="8097" r="63"/>
-              <circle cx="7793" cy="11177" r="63"/>
-              <circle cx="7484" cy="11166" r="63"/>
-              <circle cx="2700" cy="10228" r="63"/>
-              <circle cx="2833" cy="10273" r="63"/>
-              <path class="curve-anchors" d="M7011 1855h134v134h-134zM7164 2012h134v134h-134zM11667 7690h134v134h-134zM11760 8203h134v134h-134zM8033 11099h134v134h-134zM7113 11060h134v134h-134zM2501 10095h134v134h-134zM2916 10219h134v134h-134z"/>
-            </g>
-          </svg>
+          <img class="nova-original" src="examples/nova.svg" width="512" height="448" alt="Nova, an orange and violet planet with a translucent blue orbit crossing its face.">
+          <img class="nova-edited" src="examples/nova-edited.svg" width="512" height="448" alt="Nova with the orbit hidden, revealing the planet’s uninterrupted radial shading.">
         </div>
         <figcaption class="specimen-caption">
-          <span><strong>Gradient ribbon</strong><small>Kontur export with Bézier control points</small></span>
-          <a href="examples/ribbon.svg">SVG <span aria-hidden="true">↗</span></a>
+          <div class="specimen-assets">
+            <strong>Nova</strong>
+            <a href="examples/nova.png">Source PNG <span aria-hidden="true">↗</span></a>
+            <a href="examples/nova.svg">SVG export <span aria-hidden="true">↗</span></a>
+          </div>
+          <fieldset class="orbit-controls">
+            <legend class="sr-only">Nova orbit</legend>
+            <label><input id="nova-visible" type="radio" name="nova-orbit" checked><span>With orbit</span></label>
+            <label><input id="nova-hidden" type="radio" name="nova-orbit"><span>Orbit hidden</span></label>
+          </fieldset>
         </figcaption>
       </figure>
+    </section>
+
+    <section class="release-notes" id="whats-new" aria-labelledby="release-title">
+      <div class="wrap release-layout">
+        <div>
+          <h2 id="release-title">Edit what’s underneath.</h2>
+          <p>Hide Nova’s orbit to reveal the shading below. Kontur 0.9 can recover separate objects and their paints from compatible PNGs, so you can edit them individually in the SVG.</p>
+          <a class="button primary" href="Compare.html">Try the interactive comparison <span aria-hidden="true">↗</span></a>
+          <a class="bundle-link" href="Kontur-0.9.zip" download>Download the app and six examples <span aria-hidden="true">↓</span></a>
+        </div>
+        <dl class="release-features">
+          <div>
+            <dt>Native shapes</dt>
+            <dd>Resize circles, ellipses and rounded rectangles with their usual controls.</dd>
+          </div>
+          <div>
+            <dt>Radial gradients</dt>
+            <dd>Adjust the highlight and its color stops independently of the outline.</dd>
+          </div>
+          <div>
+            <dt>Translucent layers</dt>
+            <dd>Move overlapping shapes apart or hide a fading band, as you can with Nova’s orbit.</dd>
+          </div>
+        </dl>
+      </div>
     </section>
 
     <section class="painting" id="painting" aria-labelledby="painting-title">
@@ -155,7 +167,7 @@
     <section class="wrap examples" aria-labelledby="examples-title">
       <div class="section-head">
         <h2 id="examples-title">What else can it trace?</h2>
-        <p>Look at the spokes on the bicycle and the flat color shapes in the puffin illustration. Both are actual SVG exports from Kontur 0.7.1.</p>
+        <p>Look at the spokes on the bicycle and the flat color shapes in the puffin illustration. Both are actual SVG exports from Kontur.</p>
       </div>
       <div class="sample-spread">
         <figure class="sample">
@@ -171,7 +183,7 @@
           <figcaption><a href="examples/bicycle.svg">Bicycle <span aria-hidden="true">↗</span></a><span>3,106 nodes</span></figcaption>
         </figure>
       </div>
-      <p class="more-examples">More SVG exports <a href="examples/harbor.svg">Harbor ↗</a><a href="examples/coffee.svg">Coffee ↗</a></p>
+      <p class="more-examples">More SVG exports <a href="examples/harbor.svg">Harbor ↗</a><a href="examples/coffee.svg">Coffee ↗</a><a href="examples/ribbon.svg">Ribbon ↗</a></p>
     </section>
 
     <section class="how" id="how" aria-labelledby="how-title">
@@ -179,13 +191,13 @@
         <div>
           <p class="eyebrow">Using Kontur</p>
           <h2 id="how-title">From image to SVG.</h2>
-          <p>Kontur picks a profile for your image. Change it in the <strong>Profile</strong> menu to adjust the amount of detail. <a href="https://github.com/mikkelkrogsholm/kontur/blob/v0.7.1/GUIDE.md">Read the guide</a>.</p>
+          <p>Kontur picks a profile for your image. Change it in the <strong>Profile</strong> menu to adjust the amount of detail. <a href="https://github.com/mikkelkrogsholm/kontur/blob/v0.9.0/GUIDE.md">Read the guide</a>.</p>
           <a class="button primary" href="Kontur.html">Open Kontur <span aria-hidden="true">↗</span></a>
         </div>
         <ol class="steps">
           <li><strong>Open image</strong><span>Pick a PNG, JPG or WebP, or drag a file into the app.</span></li>
-          <li><strong>Compare</strong><span>Drag the divider and zoom in to check edges and fine detail.</span></li>
-          <li><strong>Save SVG</strong><span>Download the editable shapes and curves.</span></li>
+          <li><strong>Compare</strong><span>Drag the divider to check the trace and select a color swatch to edit a paint.</span></li>
+          <li><strong>Save SVG</strong><span>Open the SVG in a vector editor to adjust shapes, curves and gradients.</span></li>
         </ol>
       </div>
     </section>
