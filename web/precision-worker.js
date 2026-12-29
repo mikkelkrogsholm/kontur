@@ -110,7 +110,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
   if(mixed && (!remainder || count+remainder.traced.shapes>maxRegions))return;
   if(depth===8 && remainder && count+remainder.traced.groups.length>options.limit)return;
   if(remainder)options=remainder.options;
-  const tolerance=.2+.5*(options.tolerance-.2);
+  const tolerance=(solid && count>1?.5:.2)+.5*(options.tolerance-.2);
   // Leave room for fitting and quantization to move both outlines.
   const exactMixed=mixed && tolerance+options.tolerance+.2>=4;
   const clearance=Math.max(2,Math.ceil(2*tolerance+.2));
