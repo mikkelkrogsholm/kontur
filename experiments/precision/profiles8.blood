@@ -10,6 +10,19 @@ priv struct Profile8 {
     paints: [[f64; 4]; 6] = [[0.0; 4]; 6]
 }
 
+priv fn write_model8(model: [f64], mut output: [f64]) {
+    for i in 0..MODEL_SIZE { output[i] = if i < 4 { model[i] } else { model[i] * 257.0 } }
+}
+
+priv fn write_profile8(profile: view Profile8, mut output: [f64]) {
+    output[0] = profile.count.to_f64()
+    for i in 0..profile.count {
+        let k = 1 + 5 * i
+        output[k] = profile.offsets[i]
+        for c in 0..4 { output[k + 1 + c] = profile.paints[i][c] * 257.0 }
+    }
+}
+
 @derive(Copy)
 priv struct ProfileBin8 {
     count: u64 = 0

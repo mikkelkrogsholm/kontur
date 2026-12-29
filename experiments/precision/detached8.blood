@@ -1,0 +1,102 @@
+namespace kontur_precision
+
+priv const DETACHED_RADIAL8: u32 = 1024
+
+priv fn detached_radial_paint8(samples: [u16], width: u64, points: [u32], mut marks: [u8],
+                              mut coverage: [u8], mut model: [f64], mut profile: Profile8) -> bool {
+    let core = Vec.with_capacity<u32>(points.len())
+    let n = marks.len()
+    for point in points {
+        let p = point.to_u64()
+        if samples[4 * p + 3] != 255 { continue }
+        marks[p] = SEED8
+        let interior = for dir in 0..4 {
+            let q = region_neighbor(p, dir, width, n)
+            if q >= n || samples[4 * q + 3] != 255 { break false }
+        } else { true }
+        if interior { core.push(point) }
+    }
+    let fit = fit_radial8(samples, marks, width, core.view_of(), mut model, mut profile)
+    for point in points { marks[point.to_u64()] = 0 }
+    if !fit { return false }
+    profile.radial = true
+    model[7] = 255.0
+    model[11] = 255.0
+    for i in 0..profile.count { profile.paints[i][3] = 255.0 }
+    for point in points {
+        let p = point.to_u64()
+        let actual = read8(samples, p)
+        let paint = paint8(model, profile, (p % width).to_f64() + 0.5, (p / width).to_f64() + 0.5)
+        let predicted = cover8(paint, actual[3])
+        if layer_error8(premultiply8(actual), predicted) > EDGE8 { return false }
+        coverage[p] = actual[3].to_u8()
+    }
+    for point in points {
+        let p = point.to_u64()
+        if coverage[p] != 255 && !layer_edge8(coverage, width, p) { return false }
+    }
+    true
+}
+
+// A connected visible part has one paint and one normalized coverage plane.
+// This pass is for opaque radial paint alongside detached translucent ink.
+priv fn fit_detached_radial8(pixels: [u8], samples: [u16], width: u64, mut ids: [u8], mut models: [f64],
+                            mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
+    let n = ids.len()
+    let has_partial = false
+    let has_opaque = false
+    for p in 0..n {
+        let a = pixels[4 * p + 3]
+        if a == 255 { has_opaque = true } else if a > 0 { has_partial = true }
+        if has_partial && has_opaque { break }
+    }
+    if !has_partial || !has_opaque { return 0 }
+    let points = Vec.filled<u32>(n, 0)
+    let parts = layer_parts8(pixels, width, mut points)
+    let count = parts.len()
+    if count < 2 || count > kinds.len() || count * MODEL_SIZE > models.len() ||
+        count * PROFILE_WORDS8 > profiles.len() { return 0 }
+    let translucent = for part in parts.view_of() {
+        let opaque = for point in points[part.start..part.end] {
+            if pixels[4 * point.to_u64() + 3] == 255 { break true }
+        } else { false }
+        if !opaque { break true }
+    } else { false }
+    if !translucent { return 0 }
+    let marks = Vec.filled<u8>(n, 0)
+    let normalized = Vec.filled<u8>(n, 0)
+    let fitted = Vec.with_capacity<[f64; 12]>(count)
+    let fitted_profiles = Vec.with_capacity<Profile8>(count)
+    let radial = false
+    for part in parts.view_of() {
+        let component = points[part.start..part.end]
+        let model: [f64; 12] = [0.0; 12]
+        let profile = Profile8 {}
+        let flat = match flat_layer_paint8(pixels, width, component) {
+            .Some(paint) => {
+                let valid = flat_layer_coverage8(pixels, width, component, paint, mut normalized)
+                let rgba = [paint[0], paint[1], paint[2], 255.0 * paint[3]]
+                fit_colors(4, true, rgba, rgba, mut model)
+                valid
+            },
+            .None => false,
+        }
+        if !flat {
+            if !detached_radial_paint8(samples, width, component, mut marks, mut normalized, mut model, mut profile) { return 0 }
+            radial = true
+        }
+        fitted.push(model)
+        fitted_profiles.push(move profile)
+    }
+    if !radial { return 0 }
+    for p in 0..n { ids[p] = 0; coverage[p] = normalized[p] }
+    for i in 0..count {
+        let part = parts[i]
+        for point in points[part.start..part.end] { ids[point.to_u64()] = (i + 1).to_u8() }
+        write_model8(fitted[i], mut models[i * MODEL_SIZE..(i + 1) * MODEL_SIZE])
+        let profile = fitted_profiles[i]
+        kinds[i] = if profile.radial { 1 } else { 0 }
+        write_profile8(profile, mut profiles[i * PROFILE_WORDS8..(i + 1) * PROFILE_WORDS8])
+    }
+    DETACHED_RADIAL8 + count.to_u32()
+}

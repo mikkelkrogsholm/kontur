@@ -369,17 +369,15 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
             coverage[2 * size + p] = (queue[p] >> 24).to_u8()
         }
     }
-    for i in 0..count * MODEL_SIZE { models[i] = if i % MODEL_SIZE < 4 { fitted[i] } else { fitted[i] * 257.0 } }
+    for ink in 0..count {
+        let base = ink * MODEL_SIZE
+        write_model8(fitted[base..base + MODEL_SIZE], mut models[base..base + MODEL_SIZE])
+    }
     for ink in 0..std.num.min(count, profiles.len() / PROFILE_WORDS8) {
         let profile = fitted_profiles[ink]
         if ink < kinds.len() { kinds[ink] = if profile.radial { 1 } else { 0 } }
         let base = ink * PROFILE_WORDS8
-        profiles[base] = profile.count.to_f64()
-        for i in 0..profile.count {
-            let k = base + 1 + 5 * i
-            profiles[k] = profile.offsets[i]
-            for c in 0..4 { profiles[k + 1 + c] = profile.paints[i][c] * 257.0 }
-        }
+        write_profile8(profile, mut profiles[base..base + PROFILE_WORDS8])
     }
     count.to_u32() + (if edge { 256 } else { 0 })
 }
@@ -424,7 +422,7 @@ pub fn outline_objects8(data: [u8], width: u32, height: u32, mut ids: [u8], mut 
 }
 
 priv fn read_regions8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64],
-                      mut coverage: [u8], mut profiles: [f64], mut kinds: [u8], allow_solid: bool) -> u32 {
+                      mut coverage: [u8], mut profiles: [f64], mut kinds: [u8], allow_objects: bool) -> u32 {
     let size = width.to_u64() * height.to_u64()
     if width < 3 || height < 3 || size > MAX_PIXELS || ids.len() != size ||
         (coverage.len() != size && coverage.len() != 3 * size) ||
@@ -442,7 +440,12 @@ priv fn read_regions8(data: [u8], width: u32, height: u32, mut ids: [u8], mut mo
     let no_kinds: [u8; 0] = []
     let result = fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut no_kinds, false)
     if result == 0 && kinds.len() > 0 {
-        return fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut kinds, allow_solid)
+        if allow_objects && coverage.len() == 3 * size {
+            let detached = fit_detached_radial8(decoded.pixels.view_of(), raster.samples.view_of(), width.to_u64(),
+                                                mut ids, mut models, mut coverage, mut profiles, mut kinds)
+            if detached != 0 { return detached }
+        }
+        return fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut kinds, allow_objects)
     }
     for ink in 0..std.num.min(kinds.len(), (result & 255).to_u64()) { kinds[ink] = 0 }
     result

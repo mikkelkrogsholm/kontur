@@ -225,23 +225,18 @@ priv fn recover_layer_pair8(pixels: [u8], width: u64, core: [u32], palette: [[f6
     true
 }
 
-priv fn recover_layer_mark8(pixels: [u8], width: u64, points: [u32], mut palette: [[f64; 4]],
-                           mut count: u64, mut masks: [u8]) -> bool {
+priv fn flat_layer_paint8(pixels: [u8], width: u64, points: [u32]) -> Option<[f64; 4]> {
     let modes = layer_modes8(pixels, width, points)
     let best = LayerMode8 { rgba: 0 }
     for mode in modes.view_of() {
         if mode.support > best.support { best = mode }
     }
-    if best.support < 4 { return false }
+    if best.support < 4 { return .None }
     let paint = layer_color8(best.rgba)
-    if paint[3] < 0.1 { return false }
-    let index = for i in 2..count {
-        let equal = for c in 0..4 { if palette[i][c] != paint[c] { break false } } else { true }
-        if equal { break i }
-    } else { count }
-    if index == palette.len() { return false }
-    if index == count { palette[count] = paint; count += 1 }
-    let n = pixels.len() / 4
+    if paint[3] < 0.1 { .None } else { .Some(paint) }
+}
+
+priv fn flat_layer_coverage8(pixels: [u8], width: u64, points: [u32], paint: [f64; 4], mut plane: [u8]) -> bool {
     let full = layer_premul8(paint)
     for point in points {
         let p = point.to_u64()
@@ -249,14 +244,30 @@ priv fn recover_layer_mark8(pixels: [u8], width: u64, points: [u32], mut palette
         let fraction = std.num.min(color[3] / paint[3], 1.0)
         let value = (fraction * 255.0 + 0.5).to_u8()
         if error8([0.0; 4], full, layer_premul8(color), value.to_f64() / 255.0) > EDGE8 { return false }
-        masks[2 * n + p] = (index + 1).to_u8()
-        masks[3 * n + p] = value
+        plane[p] = value
     }
     for point in points {
         let p = point.to_u64()
-        let plane = masks[3 * n..]
         if plane[p] != 0 && plane[p] != 255 && !layer_edge8(plane, width, p) { return false }
     }
+    true
+}
+
+priv fn recover_layer_mark8(pixels: [u8], width: u64, points: [u32], mut palette: [[f64; 4]],
+                           mut count: u64, mut masks: [u8]) -> bool {
+    let paint = match flat_layer_paint8(pixels, width, points) {
+        .Some(value) => value,
+        .None => return false,
+    }
+    let index = for i in 2..count {
+        let equal = for c in 0..4 { if palette[i][c] != paint[c] { break false } } else { true }
+        if equal { break i }
+    } else { count }
+    if index == palette.len() { return false }
+    let n = pixels.len() / 4
+    if !flat_layer_coverage8(pixels, width, points, paint, mut masks[3 * n..]) { return false }
+    if index == count { palette[count] = paint; count += 1 }
+    for point in points { masks[2 * n + point.to_u64()] = (index + 1).to_u8() }
     true
 }
 

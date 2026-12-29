@@ -1,0 +1,71 @@
+namespace kontur_precision.tests
+
+priv fn detached_fixture8(col: u32, row: u32, mode: u64) -> [u8; 4] {
+    let x = col.to_f64() + 0.5
+    let y = row.to_f64() + 0.5
+    let left = x < 54.0
+    let dx = x - (if left { 28.3 } else { 77.2 })
+    let dy = y - (if left { 23.8 } else { 26.1 })
+    let d = std.f64.sqrt(dx * dx + dy * dy)
+    let coverage = std.num.clamp((if left { 18.7 } else { 16.8 }) - d, 0.0, 1.0)
+    if coverage > 0.0 {
+        let t = std.num.min(d / (if left { 16.1 } else { 24.7 }), 1.0)
+        let change = if mode == 2 && left && x > 21.0 && x < 26.0 && y > 24.0 && y < 28.0 { 14.0 } else { 0.0 }
+        return [(225.0 - 57.0 * t + change + 0.5).to_u8(), (182.0 - 31.0 * t + 0.5).to_u8(),
+                (138.0 + 29.0 * t + 0.5).to_u8(), (255.0 * coverage + 0.5).to_u8()]
+    }
+    let sx = x - 49.4
+    let sy = (y - 55.8) * 2.4
+    let shadow = std.num.clamp(22.8 - std.f64.sqrt(sx * sx + sy * sy), 0.0, 1.0)
+    let color = if mode == 1 { (40.0 + 1.5 * x).to_u8() } else { 64 }
+    [color, 49, 108, (89.0 * shadow + 0.5).to_u8()]
+}
+
+test "8-bit detached radial objects each retain their core paint and share no coverage with a translucent mark" {
+    let pixels = Vec.with_capacity<u8>(108 * 70 * 4)
+    for y in 0..70u32 {
+        for x in 0..108u32 { for v in detached_fixture8(x, y, 0) { pixels.push(v) } }
+    }
+    let input = image.png_encode(image.Image { w: 108, h: 70, pixels: move pixels })?
+    let labels: [u8; 7560] = [99; 7560]
+    let models: [f64; 36] = [-1.0; 36]
+    let coverage: [u8; 22680] = [99; 22680]
+    let profiles: [f64; 93] = [-1.0; 93]
+    let kinds: [u8; 3] = [99; 3]
+    assert kontur_precision.outline_objects8(input.view_of(), 108, 70, mut labels, mut models, mut coverage,
+                                             mut profiles, mut kinds) == 1027
+    assert kinds[0] == 1 && kinds[1] == 1 && kinds[2] == 0
+    assert models[0] > 28.1 && models[0] < 28.5 && models[1] > 23.6 && models[1] < 24.0
+    assert models[12] > 77.0 && models[12] < 77.4 && models[13] > 25.9 && models[13] < 26.3
+    assert models[31] > 88.99 * 257.0 && models[31] < 89.01 * 257.0
+    for y in 0..70u32 {
+        for x in 0..108u32 {
+            let p = (y * 108 + x).to_u64()
+            let alpha = detached_fixture8(x, y, 0)[3]
+            let ink: u8 = if alpha == 0 { 0 } else if y > 45 { 3 } else if x < 54 { 1 } else { 2 }
+            assert labels[p] == ink
+            if ink == 3 {
+                let expected = alpha.to_f64() / 89.0 * 255.0
+                assert coverage[p].to_f64() >= expected - 0.51 && coverage[p].to_f64() <= expected + 0.51
+            } else { assert coverage[p] == alpha }
+        }
+    }
+}
+
+test "8-bit detached radial recovery declines a varying translucent mark and a corrupted radial core" {
+    for mode in 1..3u64 {
+        let pixels = Vec.with_capacity<u8>(108 * 70 * 4)
+        for y in 0..70u32 {
+            for x in 0..108u32 { for v in detached_fixture8(x, y, mode) { pixels.push(v) } }
+        }
+        let input = image.png_encode(image.Image { w: 108, h: 70, pixels: move pixels })?
+        let labels: [u8; 7560] = [99; 7560]
+        let models: [f64; 36] = [-1.0; 36]
+        let coverage: [u8; 22680] = [99; 22680]
+        let profiles: [f64; 93] = [-1.0; 93]
+        let kinds: [u8; 3] = [99; 3]
+        let status = kontur_precision.outline_objects8(input.view_of(), 108, 70, mut labels, mut models, mut coverage,
+                                                       mut profiles, mut kinds)
+        assert (status & 1024) == 0
+    }
+}

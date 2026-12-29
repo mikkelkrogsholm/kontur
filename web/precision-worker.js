@@ -31,7 +31,8 @@ function tracePrecision(input){
   }
 }
 
-function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},depth){
+function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
+  let {id,w,h,pixels,options}=input;
   const n=w*h,maxRegions=48,capacity=maxRegions*12;
   if(n>4194304 || w>4096 || h>4096)return;
   const labels=precision.blood_alloc(n,16)>>>0;
@@ -43,7 +44,8 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   const kinds=depth===8?precision.blood_alloc(maxRegions,16)>>>0:0;
   if(!labels || !models || !alpha || (depth===8 && (!profiles || !kinds)))return;
   const args=[src,length,w,h,labels,n,models,capacity,alpha,coverageSize];
-  const result=depth===8?precision.kt8_outline_objects(...args,profiles,profileCapacity,kinds,maxRegions):precision.kt16_outline_alpha(...args);
+  const result=depth===8?(objects?precision.kt8_outline_objects:precision.kt8_outline_gradients)(
+    ...args,profiles,profileCapacity,kinds,maxRegions):precision.kt16_outline_alpha(...args);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
   const primitiveCapacity=2*(w+h);
@@ -83,6 +85,17 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
       stops.push(model.slice(8));
     }
     groups.push({ink,axis:flat || radial?null:axis,paint,paths:[],...(radial?{radial}:{}),...(offsets?{offsets}:{})});
+  }
+  if(result&1024){
+    let detached;
+    try{
+      detached=tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks:labels,coverage:alpha});
+    }catch{
+      // An unusable contour can still go through the regional fitter.
+    }
+    if(!detached)return tracePrecisionRegions(precision,src,length,input,depth,false);
+    if(profile)self.postMessage({id,progress:'Detecting colors…',profile});
+    return detached;
   }
   const solid=stops.length===count;
   if(solid && (count!==1 || !primitiveBuffer))return;
@@ -231,7 +244,14 @@ function tracePrecisionLayers(precision,src,length,{id,w,h,options}){
   const values=new Float64Array(precision.memory.buffer,paints,4*count);
   const stops=Array.from({length:count},(_,i)=>Array.from(values.subarray(4*i,4*i+4)));
   if(stops.some(stop=>stop.some(value=>!Number.isFinite(value) || value<0 || value>65535)))return;
+  const groups=stops.map((_,i)=>({ink:i+1,paint:[i],paths:[]}));
+  const result=tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{layers,marks:layers+2*n,coverage:layers+3*n});
+  if(result && selected)self.postMessage({id,progress:'Detecting colors…',profile:selected});
+  return result;
+}
 
+function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks,coverage,layers}){
+  const n=w*h;
   const labels=precision.blood_alloc(n,16)>>>0;
   const alpha=precision.blood_alloc(n,16)>>>0;
   const primitiveCapacity=2*(w+h);
@@ -248,19 +268,20 @@ function tracePrecisionLayers(precision,src,length,{id,w,h,options}){
   if(!map || !source || !inks || !output)return;
   const image=[source,4*n,map,n,inks,2,w,0];
   const settings={...options,limit:13,compact:true,tolerance:.2+.5*(options.tolerance-.2)};
-  const groups=[],vertices=[];
+  const vertices=[];
   let buffer=0,bufferLength=0,nodes=0,shapes=0,curves=0,loops=0;
-  for(let i=0;i<count;i++){
+  for(let i=0;i<groups.length;i++){
     // Each contour consumes its own unattenuated coverage, so the back
     // paint's path extends under the front paint in the exported SVG.
-    const coverage=new Uint8Array(precision.memory.buffer,layers+(i<2?i:3)*n,n);
-    const marks=i<2?null:new Uint8Array(precision.memory.buffer,layers+2*n,n);
+    const independent=layers && i<2;
+    const plane=new Uint8Array(precision.memory.buffer,independent?layers+i*n:coverage,n);
+    const marksIds=independent?null:new Uint8Array(precision.memory.buffer,marks,n);
     const shapeIds=new Uint8Array(precision.memory.buffer,labels,n);
     const shapeAlpha=new Uint8Array(precision.memory.buffer,alpha,n);
     const mapIds=new Uint8Array(e.memory.buffer,map,n);
     const rgba=new Uint8Array(e.memory.buffer,source,4*n);
     for(let p=0;p<n;p++){
-      const a=!marks || marks[p]===i+1?coverage[p]:0;
+      const a=!marksIds || marksIds[p]===i+1?plane[p]:0;
       shapeAlpha[p]=rgba[4*p+3]=a;
       shapeIds[p]=mapIds[p]=+(a>=128);
     }
@@ -269,14 +290,14 @@ function tracePrecisionLayers(precision,src,length,{id,w,h,options}){
     let raw=new Uint32Array(e.memory.buffer,output,size);
     const {layers:rings,longest,loops:found}=readRings(raw,false);
     const shells=rings.get(1)?.shells;
-    if(!shells?.length || (i<2 && shells.length!==1) || loops+found>30000 || longest>100000)return;
+    if(!shells?.length || ((!layers || independent) && shells.length!==1) || loops+found>30000 || longest>100000)return;
     loops+=found;
     if(longest>bufferLength){
       bufferLength=Math.max(longest,Math.min(100000,2*bufferLength));
       buffer=e.blood_alloc((7*bufferLength+2)*8,16)>>>0;
       if(!buffer)return;
     }
-    const paths=[];
+    const {paths}=groups[i];
     for(const shell of shells){
       if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
       const primitive=!shell.children.length && shell.len<=primitiveCapacity &&
@@ -295,9 +316,7 @@ function tracePrecisionLayers(precision,src,length,{id,w,h,options}){
       }
     }
     shapes+=paths.length;
-    groups.push({ink:i+1,paint:[i],paths});
   }
-  if(selected)self.postMessage({id,progress:'Detecting colors…',profile:selected});
   return {nodes,shapes,curves,loops,paper:0,vertices:Uint32Array.from(vertices),units:10,groups,
     precision:{stops,regions:true,bits:8}};
 }
