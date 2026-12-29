@@ -123,3 +123,40 @@ test "8-bit strongly attenuated quantization leakage cannot create a back fringe
     let overlap: u64 = 20 * 64 + 30
     assert masks[overlap] == 255 && masks[3072 + overlap] == 255
 }
+
+test "8-bit solid overlaps keep opaque pointed marks with supported edge coverage" {
+    for variant in 0..4u64 {
+        let pixels = layer_source8(0)
+        for y in 41..46u64 {
+            for x in 9..25u64 {
+                let a: u8 = if x <= 19 {
+                    if variant == 1 && x == 14 && y == 43 { 128 } else if variant == 3 { 190 } else { 255 }
+                } else if y == 43 { (179 - 30 * (x - 20)).to_u8() } else { 0 }
+                if a == 0 { continue }
+                let p = 4 * (64 * y + x)
+                let r: u8 = if variant == 2 && x == 23 { 211 } else { 91 }
+                pixels[p] = r
+                pixels[p + 1] = 118
+                pixels[p + 2] = 142
+                pixels[p + 3] = a
+            }
+        }
+        let input = image.png_encode(image.Image { w: 64, h: 48, pixels: move pixels })?
+        let masks: [u8; 12288] = [77; 12288]
+        let paints: [f64; 12] = [-1.0; 12]
+        let count = kontur_precision.layers8(input.view_of(), 64, 48, mut masks, mut paints)
+        if variant != 0 {
+            assert count == 0
+            for value in masks { assert value == 77 }
+            for value in paints { assert value == -1.0 }
+            continue
+        }
+        assert count == 3 && paints[11] == 65535.0
+        let overlap: u64 = 20 * 64 + 31
+        let tip: u64 = 43 * 64 + 23
+        assert masks[overlap] == 255 && masks[3072 + overlap] == 255
+        assert masks[tip] == 0 && masks[3072 + tip] == 0
+        assert masks[6144 + tip] == 3 && masks[9216 + tip] == 89
+        assert masks[6144 + tip - 64] == 0 && masks[9216 + tip - 64] == 0
+    }
+}

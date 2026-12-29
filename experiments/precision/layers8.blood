@@ -272,7 +272,9 @@ priv fn recover_layer_mark8(pixels: [u8], width: u64, points: [u32], mut palette
     } else { count }
     if index == palette.len() { return false }
     let n = pixels.len() / 4
-    if !flat_layer_coverage8(pixels, width, points, paint, false, mut masks[3 * n..]) { return false }
+    // A disconnected opaque mark can narrow to a tip with only partial
+    // pixels. Its normalized coverage still needs a witnessed clear edge.
+    if !flat_layer_coverage8(pixels, width, points, paint, true, mut masks[3 * n..]) { return false }
     if index == count { palette[count] = paint; count += 1 }
     for point in points { masks[2 * n + point.to_u64()] = (index + 1).to_u8() }
     true
