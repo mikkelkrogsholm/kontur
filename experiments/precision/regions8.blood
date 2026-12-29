@@ -54,11 +54,10 @@ priv fn interior8(marks: [u8], width: u64, mut queue: [u32]) -> u64 {
     let core: u64 = 0
     for i in 0..queue.len() {
         let p = queue[i].to_u64()
-        let inside = true
-        for dir in 0..4 {
+        let inside = for dir in 0..4 {
             let q = region_neighbor(p, dir, width, marks.len())
-            if q < marks.len() && marks[q] != SEED8 { inside = false; break }
-        }
+            if q < marks.len() && marks[q] != SEED8 { break false }
+        } else { true }
         if inside {
             queue[i] = queue[core]
             queue[core] = p.to_u32()
@@ -116,35 +115,59 @@ priv struct Edge8 {
     coverage: u8 = 0
 }
 
+// A wider search can follow a connected tip, but a paint on the other
+// side of a clear gap cannot explain its color.
+priv fn visible_path8(samples: [u16], width: u64, x: u64, y: u64, col: u64, row: u64, distance: u64) -> bool {
+    for i in 1..distance {
+        let u = (x * (distance - i) + col * i + distance / 2) / distance
+        let v = (y * (distance - i) + row * i + distance / 2) / distance
+        if samples[4 * (v * width + u) + 3] == 0 { return false }
+    }
+    true
+}
+
 // Compare one-pixel mixtures in premultiplied RGBA. A clear candidate uses
 // the same color-free comparison as a meeting between two opaque shapes.
-priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64) -> Edge8 {
+priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64, radius: u64) -> Edge8 {
     let height = marks.len() / width
     let x = p % width
     let y = p / width
     let point = premultiply8(read8(samples, p))
-    let candidates: [u8; 24] = [0; 24]
-    let paints: [[f64; 4]; 24] = [[0.0; 4]; 24]
+    let candidates: [u8; 49] = [0; 49]
+    let paints: [[f64; 4]; 49] = [[0.0; 4]; 49]
+    let distance: [u64; 49] = [0; 49]
     let count: u64 = 0
-    let seen: [bool; 49] = [false; 49]
-    for row in (std.num.max(y, 2) - 2)..std.num.min(y + 3, height) {
-        for col in (std.num.max(x, 2) - 2)..std.num.min(x + 3, width) {
+    let nearest: [u64; 49] = [255; 49]
+    for row in (std.num.max(y, radius) - radius)..std.num.min(y + radius + 1, height) {
+        let dy = std.num.max(y, row) - std.num.min(y, row)
+        for col in (std.num.max(x, radius) - radius)..std.num.min(x + radius + 1, width) {
             let label = marks[row * width + col]
-            if label == PENDING8 || seen[label.to_u64()] { continue }
-            seen[label.to_u64()] = true
-            candidates[count] = label
-            if label != 0 {
-                let offset = (label.to_u64() - 1) * MODEL_SIZE
-                let paint = paint8(models[offset..offset + MODEL_SIZE], x.to_f64() + 0.5, y.to_f64() + 0.5)
-                paints[count] = premultiply8(paint)
-            }
-            count += 1
+            if label == PENDING8 || (label == 0 && point[3] == 255.0) { continue }
+            let d = std.num.max(dy, std.num.max(x, col) - std.num.min(x, col))
+            if d >= nearest[label.to_u64()] { continue }
+            if label != 0 && d > 2 && !visible_path8(samples, width, x, y, col, row, d) { continue }
+            nearest[label.to_u64()] = d
         }
     }
+    for label in 0..49u64 {
+        let d = nearest[label]
+        if d > radius { continue }
+        candidates[count] = label.to_u8()
+        distance[count] = d
+        if label != 0 {
+            let offset = (label - 1) * MODEL_SIZE
+            let paint = paint8(models[offset..offset + MODEL_SIZE], x.to_f64() + 0.5, y.to_f64() + 0.5)
+            paints[count] = premultiply8(paint)
+        }
+        count += 1
+    }
     let best = Edge8 { candidates: count }
+    let score = best.error
     for i in 0..count {
         let error = error8(paints[i], paints[i], point, 0.0)
-        if error < best.error {
+        let direct_score = error + 0.3 * (std.num.max(distance[i], 2) - 2).to_f64()
+        if direct_score < score {
+            score = direct_score
             best.ink = candidates[i]
             best.error = error
             best.coverage = if best.ink != 0 { 255 } else { 0 }
@@ -152,7 +175,10 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64)
         for j in i + 1..count {
             let fraction = fraction8(paints[i], paints[j], point)
             let error = error8(paints[i], paints[j], point, fraction)
-            if error >= best.error { continue }
+            let d = std.num.max(distance[i], distance[j])
+            let mixture_score = error + 0.3 * (std.num.max(d, 2) - 2).to_f64()
+            if mixture_score >= score { continue }
+            score = mixture_score
             best.error = error
             best.ink = if fraction <= 0.5 { candidates[i] } else { candidates[j] }
             best.coverage = if candidates[i] == 0 { (fraction * 255.0 + 0.5).to_u8() }
@@ -173,6 +199,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
     let limit = std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE)
     let count: u64 = 0
     let gradients: u64 = 0
+    let supported: u64 = 0
     for p in 0..size {
         if marks[p] != 0 || samples[4 * p + 3] == 0 { continue }
         let length = collect8(samples, width, p, mut marks, mut queue)
@@ -197,6 +224,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
             if keep { retained += 1 }
         }
         if retained == 0 { continue }
+        supported += retained
         if model[0] != model[2] || model[1] != model[3] { gradients += 1 }
         for i in 0..MODEL_SIZE { fitted[count * MODEL_SIZE + i] = model[i] }
         count += 1
@@ -204,19 +232,31 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
     if gradients == 0 { return 0 }
 
     let edge = false
-    let junctions: u64 = 0
-    // Hold resolved ownership in the queue. Only confirmed seed pixels
-    // can supply paints, so a sequence of guesses cannot spread across art.
+    let estimates: u64 = 0
+    let residual = 0.0
+    let pixel_budget = std.num.clamp(supported / 160, 4, 1024)
+    let residual_budget = std.num.max(24.0, supported.to_f64() / 12.0)
+    let paints = fitted[..count * MODEL_SIZE]
+    // Only confirmed seed pixels can supply colors, so estimates cannot
+    // spread. Limit both the number and total error of approximate pixels
+    // relative to the painted area that was actually fitted.
     for p in 0..size {
         let ink = marks[p]
         if ink != PENDING8 {
             queue[p] = if ink == 0 { 0 } else { 65280 + ink.to_u32() }
             continue
         }
-        let found = recover8(samples, marks, fitted[..count * MODEL_SIZE], width, p)
+        let found = recover8(samples, marks, paints, width, p, 2)
         if found.error > EDGE8 {
-            if found.candidates < 3 || found.error > 12.0 || junctions >= std.num.max(4, size / 1500) { return 0 }
-            junctions += 1
+            let wider = recover8(samples, marks, paints, width, p, 6)
+            if wider.error < found.error { found = wider }
+        }
+        if found.ink == PENDING8 { return 0 }
+        if found.error > EDGE8 {
+            if found.candidates == 1 && found.error > 32.0 { return 0 }
+            estimates += 1
+            residual += found.error - EDGE8
+            if estimates > pixel_budget || residual > residual_budget { return 0 }
         }
         if found.coverage > 0 && found.coverage < 255 { edge = true }
         queue[p] = (found.coverage.to_u32() << 8) | found.ink.to_u32()

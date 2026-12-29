@@ -96,3 +96,44 @@ test "8-bit non-affine texture leaves caller buffers intact" {
     for model in models { assert model == -1.0 }
     for value in alpha { assert value == 99 }
 }
+
+test "8-bit fringe recovery reaches nearby paints and keeps a bounded residual budget" {
+    for corrupted in [false, true] {
+        let pixels: Vec<u8> = []
+        for y in 0..32u32 {
+            for x in 0..64u32 {
+                let a = gradient8(x, y, 1)
+                let b = gradient8(x, y, 2)
+                let mix = if x < 30 { 0.0 } else if x > 34 { 1.0 } else {
+                    let fractions: [f64; 5] = if y % 2 == 0 { [0.15, 0.42, 0.49, 0.79, 0.87] }
+                        else { [0.05, 0.30, 0.57, 0.60, 0.94] }
+                    fractions[(x - 30).to_u64()]
+                }
+                for c in 0..4u64 {
+                    let base = ((1.0 - mix) * a[c].to_f64() + mix * b[c].to_f64() + 0.5).to_u8()
+                    let bad_strip = corrupted && x >= 31 && x < 34 && y >= 9 && y <= 21 && c == 1
+                    let outlier = x == 32 && y == 15 && c == 1
+                    let value = if bad_strip { (31 + (x * 53 + y * 31) % 192).to_u8() }
+                        else if outlier { base + 7 } else { base }
+                    pixels.push(value)
+                }
+            }
+        }
+        let data = image.png_encode(image.Image { w: 64, h: 32, pixels: move pixels })?
+        let ids: [u8; 2048] = [99; 2048]
+        let models: [f64; 24] = [-1.0; 24]
+        let alpha: [u8; 2048] = [99; 2048]
+        let result = kontur_precision.outline8(data.view_of(), 64, 32, mut ids, mut models, mut alpha)
+        if corrupted {
+            assert result == 0
+            for id in ids { assert id == 99 }
+            for model in models { assert model == -1.0 }
+        } else {
+            assert result == 2
+            for y in 0..32u64 {
+                assert ids[y * 64 + 32] == (if y % 2 == 0 { 1 } else { 2 })
+            }
+        }
+        for value in alpha { assert value == 99 }
+    }
+}
