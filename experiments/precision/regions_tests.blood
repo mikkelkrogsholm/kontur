@@ -45,6 +45,9 @@ test "separate 16-bit ramps and fills fit true irregular masks, holes and straig
     let outline_labels: [u8; 460] = [99; 460]
     let outline_models: [f64; 60] = [-1.0; 60]
     assert kontur_precision.outline_regions(png.view_of(), 23, 20, mut outline_labels, mut outline_models) == 4
+    let alpha: [u8; 460] = [99; 460]
+    assert kontur_precision.outline_alpha(png.view_of(), 23, 20, mut outline_labels, mut outline_models, mut alpha) == 4
+    for value in alpha { assert value == 99 }
     for i in 0..460 { assert labels[i] == outline_labels[i] }
     for i in 0..60 { assert models[i] == outline_models[i] }
 

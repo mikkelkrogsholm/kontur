@@ -40,12 +40,15 @@ test "opaque cores recover separate native gradients through antialiased outline
     let models: [f64; 36] = [-1.0; 36]
     assert kontur_precision.regions(png.view_of(), 42, 24, mut labels, mut models) == 0
     assert kontur_precision.outline_regions(png.view_of(), 42, 24, mut labels, mut models) == 258
+    let alpha: [u8; 1008] = [99; 1008]
+    assert kontur_precision.outline_alpha(png.view_of(), 42, 24, mut labels, mut models, mut alpha) == 258
     let low: u64 = 0
     let high: u64 = 0
     for y in 0..24 {
         for x in 0..42 {
             let (label, values) = coverage_pixel(x, y)
             assert labels[y * 42 + x] == (if values[3] >= 32768 { label } else { 0 })
+            assert alpha[y * 42 + x] == ((values[3].to_u32() + 128) / 257).to_u8()
             if label == 0 { continue }
             if values[3] < 32768 { low += 1 }
             else if values[3] < 65535 { high += 1 }
@@ -81,8 +84,51 @@ test "coverage rejects embedded opacity, detached pixels and edge RGB defects at
         let png = image.png_encode_16(raster)?
         let labels: [u8; 1008] = [99; 1008]
         let models: [f64; 24] = [-1.0; 24]
-        assert kontur_precision.outline_regions(png.view_of(), 42, 24, mut labels, mut models) == 0
+        let alpha: [u8; 1008] = [99; 1008]
+        assert kontur_precision.outline_alpha(png.view_of(), 42, 24, mut labels, mut models, mut alpha) == 0
+        for value in alpha { assert value == 99 }
         for value in labels { assert value == 99 }
         for value in models { assert value == -1.0 }
+    }
+}
+
+test "gray-alpha coverage rounds native samples at byte and contour thresholds" {
+    let samples: Vec<u16> = []
+    let positions: [u64; 4] = [0; 4]
+    let below: u64 = 0
+    let above = false
+    for y in 0..24 {
+        for x in 0..42 {
+            let (_, values) = coverage_pixel(x, y)
+            let alpha = values[3]
+            if alpha > 0 && alpha < 32768 && below < 3 {
+                let samples_at_threshold: [u16; 3] = [128, 129, 32767]
+                alpha = samples_at_threshold[below]
+                positions[below] = y * 42 + x
+                below += 1
+            } else if alpha >= 32768 && alpha < 65535 && !above {
+                alpha = 32768
+                positions[3] = y * 42 + x
+                above = true
+            }
+            samples.push(values[0])
+            samples.push(alpha)
+        }
+    }
+    assert below == 3 && above
+    let raster = image.Image16 { width: 42, height: 24, color: .GrayAlpha, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let labels: [u8; 1008] = [99; 1008]
+    let alpha: [u8; 1008] = [99; 1008]
+    let models: [f64; 24] = [-1.0; 24]
+    assert kontur_precision.outline_alpha(png.view_of(), 42, 24, mut labels, mut models, mut alpha[..1007]) == 0
+    for value in labels { assert value == 99 }
+    for value in models { assert value == -1.0 }
+    for value in alpha { assert value == 99 }
+    assert kontur_precision.outline_alpha(png.view_of(), 42, 24, mut labels, mut models, mut alpha) == 258
+    let expected: [u8; 4] = [0, 1, 127, 128]
+    for i in 0..4 {
+        assert alpha[positions[i]] == expected[i]
+        assert (labels[positions[i]] != 0) == (expected[i] >= 128)
     }
 }

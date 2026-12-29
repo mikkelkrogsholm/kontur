@@ -31,6 +31,9 @@ test "mixed tracing labels only the whole native gradient islands" {
     let models: [f64; 36] = [-1.0; 36]
     assert kontur_precision.regions(png.view_of(), 42, 19, mut labels, mut models) == 0
     assert kontur_precision.outline_regions(png.view_of(), 42, 19, mut labels, mut models) == 514
+    let alpha: [u8; 798] = [99; 798]
+    assert kontur_precision.outline_alpha(png.view_of(), 42, 19, mut labels, mut models, mut alpha) == 514
+    for value in alpha { assert value == 99 }
     for y in 0..19 {
         for x in 0..42 {
             let (label, values) = mixed_art_sample(x, y, 0)

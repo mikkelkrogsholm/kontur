@@ -31,8 +31,9 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options}){
   if(n>4194304 || w>4096 || h>4096)return;
   const labels=precision.blood_alloc(n,16)>>>0;
   const models=precision.blood_alloc(capacity*8,16)>>>0;
-  if(!labels || !models)return;
-  const result=precision.kt16_outline_regions(src,length,w,h,labels,n,models,capacity);
+  const alpha=precision.blood_alloc(n,16)>>>0;
+  if(!labels || !models || !alpha)return;
+  const result=precision.kt16_outline_alpha(src,length,w,h,labels,n,models,capacity,alpha,n);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
   const values=new Float64Array(precision.memory.buffer,models,count*12);
@@ -78,17 +79,15 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options}){
   const settings={...options,limit:13,compact:true,tolerance};
   let image=[map,0,map,0,map,0,0,0];
   if(covered){
-    if(pixels?.byteLength!==4*n)return;
     const source=e.blood_alloc(4*n,16)>>>0;
     const inks=e.blood_alloc(4*(count+1),16)>>>0;
     if(!source || !inks)return;
     const rgba=new Uint8Array(e.memory.buffer,source,4*n);
-    rgba.set(new Uint8Array(pixels));
-    // Keep quantized source alpha on the same side of 50% as the native mask.
-    for(let p=0;p<n;p++){
-      const at=4*p+3;
-      rgba[at]=ids[p]?Math.max(rgba[at],128):Math.min(rgba[at],127);
-    }
+    rgba.fill(0);
+    new Uint32Array(e.memory.buffer,inks,count+1).fill(0);
+    // Edge shifts use source coverage, including outside pixels below 50%.
+    const sourceAlpha=new Uint8Array(precision.memory.buffer,alpha,n);
+    for(let p=0;p<n;p++)rgba[4*p+3]=sourceAlpha[p];
     image=[source,4*n,map,n,inks,count+1,w,0];
   }
   const vertices=[];

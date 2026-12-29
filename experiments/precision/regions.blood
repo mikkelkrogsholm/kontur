@@ -210,17 +210,27 @@ priv fn fit_region(raster: view image.Image16, points: [u32], core: u64, coverag
 // No caller buffer is written unless the entire image qualifies.
 @export("kt16_regions")
 pub fn regions(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64]) -> u32 {
-    read_regions(data, width, height, false, mut ids, mut models)
+    let edge_alpha: [u8; 0] = []
+    read_regions(data, width, height, false, mut ids, mut models, mut edge_alpha)
 }
 
 // Same buffers as kt16_regions. Bit 8 selects a coverage mask. Bit 9
 // identifies a mixed fit whose zero labels also include the stock artwork.
 @export("kt16_outline_regions")
 pub fn outline_regions(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64]) -> u32 {
-    read_regions(data, width, height, true, mut ids, mut models)
+    let edge_alpha: [u8; 0] = []
+    read_regions(data, width, height, true, mut ids, mut models, mut edge_alpha)
 }
 
-priv fn read_regions(data: [u8], width: u32, height: u32, coverage: bool, mut ids: [u8], mut models: [f64]) -> u32 {
+// The extra buffer receives quantized source alpha only for coverage fits.
+@export("kt16_outline_alpha")
+pub fn outline_alpha(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64], mut edge_alpha: [u8]) -> u32 {
+    if edge_alpha.len() != ids.len() { return 0 }
+    read_regions(data, width, height, true, mut ids, mut models, mut edge_alpha)
+}
+
+priv fn read_regions(data: [u8], width: u32, height: u32, coverage: bool, mut ids: [u8], mut models: [f64],
+                     mut edge_alpha: [u8]) -> u32 {
     let size = width.to_u64() * height.to_u64()
     if size != ids.len() || models.len() < MODEL_SIZE || !valid_png16_header(data, width, height) { return 0 }
     let raster = match try image.png_decode_16(data, image.Caps { max_pixels: MAX_PIXELS }) {
@@ -231,7 +241,14 @@ priv fn read_regions(data: [u8], width: u32, height: u32, coverage: bool, mut id
     if count != 0 || !coverage || !raster.color.has_alpha() { return count }
 
     let covered = fit_coverage(raster, mut ids, mut models)
-    if covered != 0 { return 256 + covered }
+    if covered != 0 {
+        let samples = raster.samples.view_of()
+        let channels = raster.color.channels().to_u64()
+        for p in 0..edge_alpha.len() {
+            edge_alpha[p] = ((alpha_at(samples, channels, p).to_u32() + 128) / 257).to_u8()
+        }
+        return 256 + covered
+    }
 
     let mixed = fit_mixed(raster, mut ids, mut models)
     if mixed == 0 { 0 } else { 512 + mixed }
