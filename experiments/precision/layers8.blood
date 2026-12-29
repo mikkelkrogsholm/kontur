@@ -1,0 +1,298 @@
+namespace kontur_precision
+
+priv const LAYER_MIN_CORE8: u64 = 12
+priv const LAYER_LIMIT8: u64 = 16
+priv const LAYER_ERROR8: f64 = 3.0
+
+@derive(Copy)
+priv struct LayerPart8 { start: u64, end: u64 }
+
+@derive(Copy)
+priv struct LayerMode8 { rgba: u32, support: u64 = 0 }
+
+priv fn layer_color8(rgba: u32) -> [f64; 4] {
+    [(rgba & 255).to_f64(), ((rgba >> 8) & 255).to_f64(), ((rgba >> 16) & 255).to_f64(),
+     (rgba >> 24).to_f64() / 255.0]
+}
+
+priv fn layer_parts8(pixels: [u8], width: u64, mut points: [u32]) -> Vec<LayerPart8> {
+    let size = points.len()
+    let seen = Vec.filled<u8>(size, 0)
+    let parts = Vec.with_capacity<LayerPart8>(LAYER_LIMIT8)
+    let tail: u64 = 0
+    for p in 0..size {
+        if seen[p] != 0 || pixels[4 * p + 3] == 0 { continue }
+        if parts.len() == LAYER_LIMIT8 { return Vec.with_capacity<LayerPart8>(0) }
+        let start = tail
+        let head = start
+        seen[p] = 1
+        points[tail] = p.to_u32()
+        tail += 1
+        while head < tail {
+            let at = points[head].to_u64()
+            head += 1
+            for dir in 0..4 {
+                let other = region_neighbor(at, dir, width, size)
+                if other == size || seen[other] != 0 || pixels[4 * other + 3] == 0 { continue }
+                seen[other] = 1
+                points[tail] = other.to_u32()
+                tail += 1
+            }
+        }
+        parts.push(LayerPart8 { start, end: tail })
+    }
+    move parts
+}
+
+// A flat sample needs support from a 2-by-2 block. A single-pixel fringe
+// can contribute to the coverage fit but cannot supply a paint color.
+priv fn layer_modes8(pixels: [u8], width: u64, points: [u32]) -> Vec<LayerMode8> {
+    let size = pixels.len() / 4
+    let modes = Vec.with_capacity<LayerMode8>(12)
+    for point in points {
+        let p = point.to_u64()
+        if p % width == width - 1 || p + width >= size { continue }
+        let rgba = std.bytes.load_u32_le(pixels, 4 * p)
+        if std.bytes.load_u32_le(pixels, 4 * (p + 1)) != rgba ||
+            std.bytes.load_u32_le(pixels, 4 * (p + width)) != rgba ||
+            std.bytes.load_u32_le(pixels, 4 * (p + width + 1)) != rgba { continue }
+        let existing = for i in 0..modes.len() {
+            if modes[i].rgba == rgba { break i }
+        } else { modes.len() }
+        if existing < modes.len() { modes[existing].support += 1 } else {
+            if modes.len() == 12 { return Vec.with_capacity<LayerMode8>(0) }
+            modes.push(LayerMode8 { rgba, support: 1 })
+        }
+    }
+    move modes
+}
+
+priv fn layer_over8(back: [f64; 4], front: [f64; 4], cb: f64, cf: f64) -> [f64; 4] {
+    let f = cf * front[3]
+    let b = cb * back[3] * (1.0 - f)
+    [f * front[0] + b * back[0], f * front[1] + b * back[1], f * front[2] + b * back[2], 255.0 * (f + b)]
+}
+
+priv fn layer_premul8(color: [f64; 4]) -> [f64; 4] {
+    [color[0] * color[3], color[1] * color[3], color[2] * color[3], 255.0 * color[3]]
+}
+
+priv fn layer_error8(observed: [f64; 4], fitted: [f64; 4]) -> f64 {
+    error8(fitted, fitted, observed, 0.0)
+}
+
+priv fn layer_pair8(pixels: [u8], width: u64, core: [u32], mut palette: [[f64; 4]]) -> bool {
+    let modes = layer_modes8(pixels, width, core)
+    let count: u64 = 0
+    let candidates: [[f64; 4]; 3] = [[0.0; 4]; 3]
+    let support = std.num.max(LAYER_MIN_CORE8, core.len() / 500)
+    for mode in modes.view_of() {
+        if mode.support < support { continue }
+        if count == 3 { return false }
+        candidates[count] = layer_color8(mode.rgba)
+        count += 1
+    }
+    if count != 3 { return false }
+    let highest = for i in 0..3 {
+        if candidates[i][3] > candidates[(i + 1) % 3][3] && candidates[i][3] > candidates[(i + 2) % 3][3] { break i }
+    } else { 3 }
+    if highest == 3 { return false }
+    let composite = layer_premul8(candidates[highest])
+    let a = candidates[(highest + 1) % 3]
+    let b = candidates[(highest + 2) % 3]
+    if std.num.min(a[3], b[3]) < 0.1 || std.num.max(a[3], b[3]) > 0.95 ||
+        candidates[highest][3] - std.num.max(a[3], b[3]) < 0.025 { return false }
+    let delta = 0.0
+    for c in 0..3 { delta = std.num.max(delta, magnitude(a[c] - b[c])) }
+    if delta < 28.0 { return false }
+    let first = layer_error8(composite, layer_over8(a, b, 1.0, 1.0)) <= 2.0
+    let second = layer_error8(composite, layer_over8(b, a, 1.0, 1.0)) <= 2.0
+    if first == second { return false }
+    palette[0] = if first { a } else { b }
+    palette[1] = if first { b } else { a }
+    true
+}
+
+priv fn layer_snap8(value: u8) -> u8 {
+    if value <= 4 { 0 } else if value >= 251 { 255 } else { value }
+}
+
+// The top paint and attenuated bottom paint have independent coefficients
+// whose sum is the observed alpha. Undo attenuation after bounding them.
+priv fn layer_coverage8(observed: [f64; 4], back: [f64; 4], front: [f64; 4], axis: [f64; 3]) -> [u8; 2] {
+    let alpha = std.num.min(observed[3] / 255.0, front[3] + back[3] * (1.0 - front[3]))
+    let top = 0.0
+    for c in 0..3 { top += (observed[c] - alpha * back[c]) * axis[c] }
+    let low = std.num.max(0.0, (alpha - back[3]) / (1.0 - back[3]))
+    let high = std.num.min(alpha, front[3])
+    let f = std.num.min(high, std.num.max(low, top))
+    let b = std.num.clamp((alpha - f) / (1.0 - f), 0.0, back[3])
+    let cb = (b / back[3] * 255.0 + 0.5).to_u8()
+    let cf = (f / front[3] * 255.0 + 0.5).to_u8()
+    let sb = layer_snap8(cb)
+    let sf = layer_snap8(cf)
+    if layer_error8(observed, layer_over8(back, front, sb.to_f64() / 255.0, sf.to_f64() / 255.0)) <= LAYER_ERROR8 {
+        [sb, sf]
+    } else { [cb, cf] }
+}
+
+// Quantization can leak a small coefficient into the other paint. When
+// there is no edge to support it, fix that layer at its nearest endpoint
+// and solve the remaining coverage using the observed alpha.
+priv fn layer_reproject8(observed: [f64; 4], back: [f64; 4], front: [f64; 4], pair: [u8; 2],
+                         fix_back: bool, fix_front: bool) -> [u8; 2] {
+    let cb = if pair[0] < 128 { 0.0 } else { 1.0 }
+    let cf = if pair[1] < 128 { 0.0 } else { 1.0 }
+    let alpha = observed[3] / 255.0
+    let b = back[3] * cb
+    let f = front[3] * cf
+    let back_coverage = if fix_back { cb } else { std.num.clamp((alpha - f) / ((1.0 - f) * back[3]), 0.0, 1.0) }
+    let front_coverage = if fix_front { cf } else { std.num.clamp((alpha - b) / ((1.0 - b) * front[3]), 0.0, 1.0) }
+    [(back_coverage * 255.0 + 0.5).to_u8(), (front_coverage * 255.0 + 0.5).to_u8()]
+}
+
+// A fractional coverage needs to be part of a witnessed vector edge.
+priv fn layer_edge8(coverage: [u8], width: u64, p: u64) -> bool {
+    let x = p % width
+    let y = p / width
+    let height = coverage.len() / width
+    let clear = x == 0 || y == 0 || x + 1 == width || y + 1 == height
+    let full = false
+    for row in (std.num.max(y, 1) - 1)..std.num.min(y + 2, height) {
+        for col in (std.num.max(x, 1) - 1)..std.num.min(x + 2, width) {
+            let value = coverage[row * width + col]
+            if value == 0 { clear = true }
+            if value == 255 { full = true }
+        }
+    }
+    clear && full
+}
+
+priv fn recover_layer_pair8(pixels: [u8], width: u64, core: [u32], palette: [[f64; 4]], mut masks: [u8]) -> bool {
+    let n = pixels.len() / 4
+    let back = palette[0]
+    let front = palette[1]
+    let delta: [f64; 3] = [front[0] - back[0], front[1] - back[1], front[2] - back[2]]
+    let norm = delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]
+    let axis = [delta[0] / norm, delta[1] / norm, delta[2] / norm]
+    for point in core {
+        let p = point.to_u64()
+        let observed = layer_premul8(layer_color8(std.bytes.load_u32_le(pixels, 4 * p)))
+        let pair = layer_coverage8(observed, back, front, axis)
+        let fitted = layer_over8(back, front, pair[0].to_f64() / 255.0, pair[1].to_f64() / 255.0)
+        if layer_error8(observed, fitted) > LAYER_ERROR8 { return false }
+        masks[p] = pair[0]
+        masks[n + p] = pair[1]
+    }
+    for point in core {
+        let p = point.to_u64()
+        let a = masks[p]
+        let b = masks[n + p]
+        let fix_back = a != 0 && a != 255 && !layer_edge8(masks[..n], width, p)
+        let fix_front = b != 0 && b != 255 && !layer_edge8(masks[n..2 * n], width, p)
+        if !fix_back && !fix_front { continue }
+        if (fix_back && a > 12 && a < 243) || (fix_front && b > 12 && b < 243) { return false }
+        // A confirmed endpoint stays fixed while repairing the other one.
+        let observed = layer_premul8(layer_color8(std.bytes.load_u32_le(pixels, 4 * p)))
+        let pair = layer_reproject8(observed, back, front, [a, b], fix_back || a == 0 || a == 255,
+                                    fix_front || b == 0 || b == 255)
+        let fitted = layer_over8(back, front, pair[0].to_f64() / 255.0, pair[1].to_f64() / 255.0)
+        if layer_error8(observed, fitted) > LAYER_ERROR8 { return false }
+        masks[p] = pair[0]
+        masks[n + p] = pair[1]
+    }
+    for point in core {
+        let p = point.to_u64()
+        for i in 0..2 {
+            let plane = masks[i * n..(i + 1) * n]
+            if plane[p] != 0 && plane[p] != 255 && !layer_edge8(plane, width, p) { return false }
+        }
+    }
+    true
+}
+
+priv fn recover_layer_mark8(pixels: [u8], width: u64, points: [u32], mut palette: [[f64; 4]],
+                           mut count: u64, mut masks: [u8]) -> bool {
+    let modes = layer_modes8(pixels, width, points)
+    let best = LayerMode8 { rgba: 0 }
+    for mode in modes.view_of() {
+        if mode.support > best.support { best = mode }
+    }
+    if best.support < 4 { return false }
+    let paint = layer_color8(best.rgba)
+    if paint[3] < 0.1 { return false }
+    let index = for i in 2..count {
+        let equal = for c in 0..4 { if palette[i][c] != paint[c] { break false } } else { true }
+        if equal { break i }
+    } else { count }
+    if index == palette.len() { return false }
+    if index == count { palette[count] = paint; count += 1 }
+    let n = pixels.len() / 4
+    let full = layer_premul8(paint)
+    for point in points {
+        let p = point.to_u64()
+        let color = layer_color8(std.bytes.load_u32_le(pixels, 4 * p))
+        let fraction = std.num.min(color[3] / paint[3], 1.0)
+        let value = (fraction * 255.0 + 0.5).to_u8()
+        if error8([0.0; 4], full, layer_premul8(color), value.to_f64() / 255.0) > EDGE8 { return false }
+        masks[2 * n + p] = (index + 1).to_u8()
+        masks[3 * n + p] = value
+    }
+    for point in points {
+        let p = point.to_u64()
+        let plane = masks[3 * n..]
+        if plane[p] != 0 && plane[p] != 255 && !layer_edge8(plane, width, p) { return false }
+    }
+    true
+}
+
+// Back and front coverage planes followed by the paint labels and coverage
+// of disconnected marks. Outputs are written only after validating all pixels.
+@export("kt8_layers")
+pub fn layers8(data: [u8], w: u32, h: u32, mut output: [u8], mut paints: [f64]) -> u32 {
+    let width = w.to_u64()
+    let n = width * h.to_u64()
+    if w < 3 || h < 3 || w > 4096 || h > 4096 || n > MAX_PIXELS || output.len() != 4 * n ||
+        paints.len() < 8 || paints.len() > 4 * LAYER_LIMIT8 || paints.len() % 4 != 0 ||
+        data.len() < 33 || data.len() > MAX_INPUT_BYTES { return 0 }
+    if !data[..8].eq(b"\x89PNG\r\n\x1a\n") || !data[12..16].eq(b"IHDR") || data[24] != 8 || data[25] != 6 ||
+        std.bytes.load_u32_be(data, 16) != w || std.bytes.load_u32_be(data, 20) != h { return 0 }
+    let decoded = match try image.png_decode(data, image.Caps { max_pixels: MAX_PIXELS }, .Libpng) {
+        .Ok(raster) => move raster,
+        .Err(_) => return 0,
+    }
+    let pixels = decoded.pixels.view_of()
+    let clear = false
+    let translucent = false
+    for p in 0..n {
+        let a = pixels[4 * p + 3]
+        if a == 0 { clear = true }
+        else if a < 255 { translucent = true }
+        if clear && translucent { break }
+    }
+    if !clear || !translucent { return 0 }
+    let points = Vec.filled<u32>(n, 0)
+    let parts = layer_parts8(pixels, width, mut points)
+    if parts.len() == 0 { return 0 }
+    let largest: u64 = 0
+    for i in 1..parts.len() {
+        if parts[i].end - parts[i].start > parts[largest].end - parts[largest].start { largest = i }
+    }
+    let main = points[parts[largest].start..parts[largest].end]
+    let palette = Vec.filled<[f64; 4]>(paints.len() / 4, [0.0; 4])
+    if !layer_pair8(pixels, width, main, mut palette) { return 0 }
+    let masks = Vec.filled<u8>(4 * n, 0)
+    if !recover_layer_pair8(pixels, width, main, palette.view_of(), mut masks) { return 0 }
+    let count: u64 = 2
+    for i in 0..parts.len() {
+        if i == largest { continue }
+        let part = points[parts[i].start..parts[i].end]
+        if !recover_layer_mark8(pixels, width, part, mut palette, mut count, mut masks) { return 0 }
+    }
+    for p in 0..output.len() { output[p] = masks[p] }
+    for i in 0..count {
+        for c in 0..3 { paints[4 * i + c] = palette[i][c] * 257.0 }
+        paints[4 * i + 3] = palette[i][3] * 65535.0
+    }
+    count.to_u32()
+}

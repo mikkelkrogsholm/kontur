@@ -11,7 +11,8 @@ function tracePrecision(input){
     const src=e.blood_alloc(bytes.byteLength,16)>>>0;
     if(!src)return;
     new Uint8Array(e.memory.buffer,src,bytes.byteLength).set(new Uint8Array(bytes));
-    if(depth===8)return tracePrecisionRegions(e,src,bytes.byteLength,input,depth);
+    if(depth===8)return tracePrecisionRegions(e,src,bytes.byteLength,input,depth) ??
+      tracePrecisionLayers(e,src,bytes.byteLength,input);
     const out=e.blood_alloc(12*8,16)>>>0;
     if(!out)return;
     if(e.kt16_fit(src,bytes.byteLength,w,h,out,12)!==12){
@@ -213,6 +214,92 @@ function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alph
   if(type<1 || type>3)return;
   const values=Array.from(new Float64Array(precision.memory.buffer,out,6));
   if(values.every(Number.isFinite))return [type,...values];
+}
+
+function tracePrecisionLayers(precision,src,length,{id,w,h,options}){
+  const n=w*h;
+  if(n>4194304 || w>4096 || h>4096 || length<33 || new Uint8Array(precision.memory.buffer,src+25,1)[0]!==6)return;
+  const selected=options.auto?'detail':null;
+  if(selected)options={...options,...options.profiles[selected],auto:false};
+  const capacity=4*Math.min(16,options.limit);
+  if(capacity<8)return;
+  const layers=precision.blood_alloc(4*n,16)>>>0;
+  const paints=precision.blood_alloc(8*capacity,16)>>>0;
+  if(!layers || !paints)return;
+  const count=precision.kt8_layers(src,length,w,h,layers,4*n,paints,capacity);
+  if(count<2 || 4*count>capacity)return;
+  const values=new Float64Array(precision.memory.buffer,paints,4*count);
+  const stops=Array.from({length:count},(_,i)=>Array.from(values.subarray(4*i,4*i+4)));
+  if(stops.some(stop=>stop.some(value=>!Number.isFinite(value) || value<0 || value>65535)))return;
+
+  const labels=precision.blood_alloc(n,16)>>>0;
+  const alpha=precision.blood_alloc(n,16)>>>0;
+  const primitiveCapacity=2*(w+h);
+  const primitiveBuffer=precision.blood_alloc(4*primitiveCapacity+6*8,16)>>>0;
+  if(!labels || !alpha || !primitiveBuffer)return;
+  engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
+  const e=new WebAssembly.Instance(engine).exports;
+  e.__wasm_call_ctors?.();
+  const map=e.blood_alloc(n,16)>>>0;
+  const source=e.blood_alloc(4*n,16)>>>0;
+  const inks=e.blood_alloc(8,16)>>>0;
+  const ringCapacity=Math.min(1600000,Math.max(8192,n*8));
+  const output=e.blood_alloc(4*ringCapacity,16)>>>0;
+  if(!map || !source || !inks || !output)return;
+  const image=[source,4*n,map,n,inks,2,w,0];
+  const settings={...options,limit:13,compact:true,tolerance:.2+.5*(options.tolerance-.2)};
+  const groups=[],vertices=[];
+  let buffer=0,bufferLength=0,nodes=0,shapes=0,curves=0,loops=0;
+  for(let i=0;i<count;i++){
+    // Each contour consumes its own unattenuated coverage, so the back
+    // paint's path extends under the front paint in the exported SVG.
+    const coverage=new Uint8Array(precision.memory.buffer,layers+(i<2?i:3)*n,n);
+    const marks=i<2?null:new Uint8Array(precision.memory.buffer,layers+2*n,n);
+    const shapeIds=new Uint8Array(precision.memory.buffer,labels,n);
+    const shapeAlpha=new Uint8Array(precision.memory.buffer,alpha,n);
+    const mapIds=new Uint8Array(e.memory.buffer,map,n);
+    const rgba=new Uint8Array(e.memory.buffer,source,4*n);
+    for(let p=0;p<n;p++){
+      const a=!marks || marks[p]===i+1?coverage[p]:0;
+      shapeAlpha[p]=rgba[4*p+3]=a;
+      shapeIds[p]=mapIds[p]=+(a>=128);
+    }
+    const size=e.kt_rings(map,n,w,1,1,0,output,ringCapacity,0,0)>>>0;
+    if(!size || size>ringCapacity)return;
+    let raw=new Uint32Array(e.memory.buffer,output,size);
+    const {layers:rings,longest,loops:found}=readRings(raw,false);
+    const shells=rings.get(1)?.shells;
+    if(!shells?.length || (i<2 && shells.length!==1) || loops+found>30000 || longest>100000)return;
+    loops+=found;
+    if(longest>bufferLength){
+      bufferLength=Math.max(longest,Math.min(100000,2*bufferLength));
+      buffer=e.blood_alloc((7*bufferLength+2)*8,16)>>>0;
+      if(!buffer)return;
+    }
+    const paths=[];
+    for(const shell of shells){
+      if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
+      const primitive=!shell.children.length && shell.len<=primitiveCapacity &&
+        precisionPrimitive(precision,primitiveBuffer,primitiveBuffer+4*primitiveCapacity,raw,shell,w,labels,n,alpha,n,1);
+      if(primitive)paths.push(primitive);
+      else{
+        let d='';
+        for(const ring of [shell,...shell.children]){
+          const part=fitRing(e,output+4*ring.index,ring.len,buffer,settings,image,vertices);
+          d+=part.d;
+          nodes+=part.nodes;
+          curves+=part.curves;
+          if(nodes>30000)return;
+        }
+        paths.push(d);
+      }
+    }
+    shapes+=paths.length;
+    groups.push({ink:i+1,paint:[i],paths});
+  }
+  if(selected)self.postMessage({id,progress:'Detecting colors…',profile:selected});
+  return {nodes,shapes,curves,loops,paper:0,vertices:Uint32Array.from(vertices),units:10,groups,
+    precision:{stops,regions:true,bits:8}};
 }
 
 function traceMixedRemainder(id,w,h,pixels,options,ids){

@@ -1,0 +1,84 @@
+namespace kontur_precision.tests
+
+priv fn layer_fixture8(x: u32, y: u32, mode: u64) -> [u8; 3] {
+    let a: u8 = if x < 6 || x > 40 || y < 5 || y > 32 { 0 }
+        else if x == 6 { 107 } else if x == 40 { 176 } else { 255 }
+    let b: u8 = if x < 24 || x > 57 || y < 13 || y > 38 || (mode == 5 && x <= 40) { 0 }
+        else if y == 13 { 136 } else if y == 38 { 79 } else { 255 }
+    let mark: u8 = if mode == 1 && x >= 9 && x <= 19 && y >= 41 && y <= 45 { 255 } else { 0 }
+    [a, b, mark]
+}
+
+priv fn layer_source8(mode: u64) -> Vec<u8> {
+    let pixels = Vec.with_capacity<u8>(64 * 48 * 4)
+    let a: [u8; 4] = [234, 83, 49, 185]
+    let b: [u8; 4] = if mode == 2 { [234, 83, 49, 151] } else { [36, 110, 229, 151] }
+    let back = if mode == 1 { b } else { a }
+    let front = if mode == 1 { a } else { b }
+    for y in 0..48u32 {
+        for x in 0..64u32 {
+            let shape = layer_fixture8(x, y, mode)
+            if shape[2] == 255 {
+                for value in [91u8, 118, 142, 255] { pixels.push(value) }
+                continue
+            }
+            if mode == 3 && x >= 28 && x < 31 && y >= 19 && y < 22 {
+                for value in [75u8, 231, 15, 229] { pixels.push(value) }
+                continue
+            }
+            let a = shape[if mode == 1 { 1 } else { 0 }].to_f64() / 255.0
+            let b = shape[if mode == 1 { 0 } else { 1 }].to_f64() / 255.0
+            if mode == 4 && x >= 28 && x < 31 && y >= 19 && y < 22 { b = 0.63 }
+            let top = b * front[3].to_f64() / 255.0
+            let bottom = a * back[3].to_f64() * (1.0 - top) / 255.0
+            let alpha = top + bottom
+            for c in 0..3 {
+                let rgb = if alpha == 0.0 { 0 } else {
+                    ((front[c].to_f64() * top + back[c].to_f64() * bottom) / alpha + 0.5).to_u8()
+                }
+                pixels.push(rgb)
+            }
+            pixels.push((alpha * 255.0 + 0.5).to_u8())
+        }
+    }
+    move pixels
+}
+
+test "8-bit source-over fitting recovers independent whole layers in both orders and keeps disconnected paint" {
+    for mode in 0..2u64 {
+        let source = image.png_encode(image.Image { w: 64, h: 48, pixels: layer_source8(mode) })?
+        let masks: [u8; 12288] = [77; 12288]
+        let paints: [f64; 16] = [-1.0; 16]
+        assert kontur_precision.layers8(source.view_of(), 64, 48, mut masks, mut paints) == (2 + mode).to_u32()
+        let first = if mode == 0 { 185.0 } else { 151.0 }
+        let second = if mode == 0 { 151.0 } else { 185.0 }
+        assert paints[3] / 257.0 >= first - 0.01 && paints[3] / 257.0 <= first + 0.01
+        assert paints[7] / 257.0 >= second - 0.01 && paints[7] / 257.0 <= second + 0.01
+        for y in 0..48u32 {
+            for x in 0..64u32 {
+                let p = (y * 64 + x).to_u64()
+                let expected = layer_fixture8(x, y, mode)
+                let lower = expected[mode].to_i64()
+                let upper = expected[1 - mode].to_i64()
+                let back = masks[p].to_i64()
+                let front = masks[3072 + p].to_i64()
+                assert back >= lower - 5 && back <= lower + 5
+                assert front >= upper - 5 && front <= upper + 5
+                assert masks[6144 + p] == (if expected[2] > 0 { 3 } else { 0 })
+                assert masks[9216 + p] == expected[2]
+            }
+        }
+        assert masks[20 * 64 + 31] == 255 && masks[3072 + 20 * 64 + 31] == 255
+    }
+}
+
+test "8-bit source-over fitting rejects ambiguous, incompatible, soft interior and nonoverlapping paints" {
+    for mode in 2..6u64 {
+        let source = image.png_encode(image.Image { w: 64, h: 48, pixels: layer_source8(mode) })?
+        let masks: [u8; 12288] = [77; 12288]
+        let paints: [f64; 16] = [-1.0; 16]
+        assert kontur_precision.layers8(source.view_of(), 64, 48, mut masks, mut paints) == 0
+        for mask in masks { assert mask == 77 }
+        for paint in paints { assert paint == -1.0 }
+    }
+}
