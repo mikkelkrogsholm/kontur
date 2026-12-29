@@ -42,9 +42,11 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   const kinds=depth===8?precision.blood_alloc(maxRegions,16)>>>0:0;
   if(!labels || !models || !alpha || (depth===8 && (!profiles || !kinds)))return;
   const args=[src,length,w,h,labels,n,models,capacity,alpha,coverageSize];
-  const result=depth===8?precision.kt8_outline_gradients(...args,profiles,profileCapacity,kinds,maxRegions):precision.kt16_outline_alpha(...args);
+  const result=depth===8?precision.kt8_outline_objects(...args,profiles,profileCapacity,kinds,maxRegions):precision.kt16_outline_alpha(...args);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
+  const primitiveCapacity=2*(w+h);
+  const primitiveBuffer=depth===8?precision.blood_alloc(4*primitiveCapacity+6*8,16)>>>0:0;
   const profile=depth===8 && options.auto?'detail':null;
   if(profile)options={...options,...options.profiles[profile],auto:false};
   if(depth===8 && count>options.limit)return;
@@ -81,7 +83,8 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
     }
     groups.push({ink,axis:flat || radial?null:axis,paint,paths:[],...(radial?{radial}:{}),...(offsets?{offsets}:{})});
   }
-  if(stops.length===count)return;
+  const solid=stops.length===count;
+  if(solid && (count!==1 || !primitiveBuffer))return;
 
   // Underpaint prevents seams where opaque paths meet. Translucent paint
   // needs separate masks to avoid blending one region over another.
@@ -106,12 +109,12 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   if(!map || !output)return;
   const settings={...options,limit:13,compact:true,tolerance};
   const rounded={...settings,corners:false};
-  const guide=depth===8 && !separate?{
-    ids,w,h,
+  const edgeGuide=()=>({ids:new Uint8Array(precision.memory.buffer,labels,n),w,h,
     alpha:new Uint8Array(precision.memory.buffer,alpha,n),
     other:new Uint8Array(precision.memory.buffer,alpha+n,n),
-    weights:new Uint8Array(precision.memory.buffer,alpha+2*n,n)
-  }:null;
+    weights:new Uint8Array(precision.memory.buffer,alpha+2*n,n)});
+  let guide=depth===8 && !separate?edgeGuide():null;
+  if(solid && !guide)return;
   let image=[map,0,map,0,map,0,0,0];
   if(covered || guide){
     const source=e.blood_alloc(4*n,16)>>>0;
@@ -143,6 +146,7 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
     if(!size || size>ringCapacity)return;
     const {layers,longest,loops:found}=readRings(new Uint32Array(e.memory.buffer,output,size),inks>12);
     if(loops+found>30000 || longest>100000)return;
+    if(solid && found!==1)return;
     loops+=found;
     if(!exact && longest>bufferLength){
       bufferLength=Math.max(longest,Math.min(100000,2*bufferLength));
@@ -153,6 +157,18 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
     for(const [ink,{shells}] of layers){
       const {paths}=groups[separate?pass:ink-1];
       for(const shell of shells){
+        if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
+        if(guide && primitiveBuffer && !shell.children.length && shell.len<=primitiveCapacity){
+          const end=primitiveBuffer+4*primitiveCapacity;
+          const primitive=precisionPrimitive(precision,primitiveBuffer,end,raw,shell,w,labels,n,alpha,coverageSize,ink);
+          if(guide.ids.buffer!==precision.memory.buffer)guide=edgeGuide();
+          if(primitive){
+            shapes++;
+            paths.push(primitive);
+            continue;
+          }
+        }
+        if(solid)return;
         let d='';
         for(const ring of [shell,...shell.children]){
           if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
@@ -170,7 +186,7 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
     }
   }
   if(groups.some(group=>!group.paths.length))return;
-  let paper=background(ids,w,h);
+  let paper=background(guide?.ids??ids,w,h);
   const traced=remainder?.traced;
   if(traced){
     if(nodes+traced.nodes>30000 || loops+traced.loops>30000)return;
@@ -189,6 +205,14 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   if(selected)self.postMessage({id,progress:'Detecting colors…',profile:selected});
   return {nodes:combined.length,shapes:shapes+(traced?.shapes??0),curves:curves+(traced?.curves??0),
     loops:loops+(traced?.loops??0),paper,vertices:combined,units:10,groups,precision:{stops,regions:true,...(depth===8?{bits:8}:{})}};
+}
+
+function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alpha,coverageSize,ink){
+  new Uint32Array(precision.memory.buffer,buffer,len).set(raw.subarray(index,index+len));
+  const type=precision.kt8_primitive(buffer,len,w,labels,n,alpha,coverageSize,ink,out,6);
+  if(type<1 || type>3)return;
+  const values=Array.from(new Float64Array(precision.memory.buffer,out,6));
+  if(values.every(Number.isFinite))return [type,...values];
 }
 
 function traceMixedRemainder(id,w,h,pixels,options,ids){

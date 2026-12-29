@@ -1,0 +1,107 @@
+namespace kontur_precision.tests
+
+priv fn test_mask8(mode: u64, x: f64, y: f64) -> bool {
+    let dx = x - 46.3
+    let dy = y - 36.8
+    if mode == 2 || mode == 5 {
+        let u = if mode == 5 { 0.8 * dx + 0.6 * dy } else { dx }
+        let v = if mode == 5 { 0.8 * dy - 0.6 * dx } else { dy }
+        return (u / 34.1) * (u / 34.1) + (v / 19.2) * (v / 19.2) < 1.0
+    }
+    if mode == 3 || mode == 6 {
+        if mode == 6 && x + y < 28.0 { return false }
+        let u = std.num.max(0.0, std.num.max(dx, -dx) - 24.7) / 12.2
+        let v = std.num.max(0.0, std.num.max(dy, -dy) - 16.4) / 9.5
+        return u * u + v * v < 1.0
+    }
+    if mode == 4 && dx > 17.0 && dy > -2.0 && dy < 3.0 { return false }
+    dx * dx + dy * dy < 27.1 * 27.1
+}
+
+// Follow the mask's directed pixel edges with filled cells on the right.
+priv fn test_mask_ring8(labels: [u8], width: u64) -> Vec<u32> {
+    let height = labels.len() / width
+    let pitch = width + 1
+    let next = Vec.filled<u64>(pitch * (height + 1), 0)
+    let start = 0u64
+    for y in 1..height - 1 {
+        for x in 1..width - 1 {
+            let p = y * width + x
+            if labels[p] == 0 { continue }
+            let a = y * pitch + x
+            if labels[p - width] == 0 { next[a] = a + 1; if start == 0 { start = a } }
+            if labels[p + 1] == 0 { next[a + 1] = a + 1 + pitch }
+            if labels[p + width] == 0 { next[a + 1 + pitch] = a + pitch }
+            if labels[p - 1] == 0 { next[a + pitch] = a }
+        }
+    }
+    let ring = Vec.with_capacity<u32>(2 * (width + height))
+    let i = start
+    while i != 0 && ring.len() < 4 * (width + height) {
+        ring.push(((i / pitch) << 16 | (i % pitch)).to_u32())
+        i = next[i]
+        if i == start { break }
+    }
+    move ring
+}
+
+test "8-bit primitive recovery fits off-grid circles, binary ellipses and independently rounded corners" {
+    for mode in 1..4u64 {
+        let labels: [u8; 7200] = [0; 7200]
+        let alpha: [u8; 7200] = [0; 7200]
+        for y in 0..80u64 {
+            for x in 0..90u64 {
+                let pixels: u64 = 0
+                if mode == 2 {
+                    if test_mask8(mode, x.to_f64() + 0.5, y.to_f64() + 0.5) { pixels = 64 }
+                } else {
+                    for v in 0..8u64 {
+                        for u in 0..8u64 {
+                            if test_mask8(mode, x.to_f64() + (u.to_f64() + 0.5) / 8.0,
+                                          y.to_f64() + (v.to_f64() + 0.5) / 8.0) { pixels += 1 }
+                        }
+                    }
+                }
+                let p = y * 90 + x
+                alpha[p] = ((255 * pixels + 32) / 64).to_u8()
+                if pixels >= 32 { labels[p] = 1 }
+            }
+        }
+        let ring = test_mask_ring8(labels, 90)
+        let out: [f64; 6] = [-1.0; 6]
+        assert kontur_precision.primitive8(ring.view_of(), 90, labels, alpha, 1, mut out) == mode.to_u32()
+        if mode == 3 {
+            assert out[0] > 9.1 && out[0] < 9.7 && out[1] > 10.6 && out[1] < 11.2
+            assert out[2] > 73.5 && out[2] < 74.1 && out[3] > 51.5 && out[3] < 52.1
+            assert out[4] > 11.5 && out[4] < 12.9 && out[5] > 8.8 && out[5] < 10.2
+        } else {
+            assert out[0] > 46.0 && out[0] < 46.6 && out[1] > 36.5 && out[1] < 37.1
+            if mode == 1 { assert out[2] > 26.8 && out[2] < 27.4 && out[3] == 0.0 }
+            else { assert out[2] > 33.6 && out[2] < 34.6 && out[3] > 18.7 && out[3] < 19.7 }
+        }
+    }
+}
+
+test "8-bit primitive recovery rejects a notch, rotation, clipped corner and soft silhouette" {
+    for mode in 4..8u64 {
+        let labels: [u8; 7200] = [0; 7200]
+        let alpha: [u8; 7200] = [0; 7200]
+        for y in 0..80u64 {
+            for x in 0..90u64 {
+                let p = y * 90 + x
+                let dx = x.to_f64() + 0.5 - 46.3
+                let dy = y.to_f64() + 0.5 - 36.8
+                let inside = test_mask8(mode, x.to_f64() + 0.5, y.to_f64() + 0.5)
+                if inside { labels[p] = 1; alpha[p] = 255 }
+                if mode == 7 {
+                    let d = std.f64.sqrt(dx * dx + dy * dy)
+                    alpha[p] = (255.0 * std.num.clamp(0.5 + (27.1 - d) / 5.0, 0.0, 1.0) + 0.5).to_u8()
+                }
+            }
+        }
+        let ring = test_mask_ring8(labels, 90)
+        let out: [f64; 6] = [-1.0; 6]
+        assert kontur_precision.primitive8(ring.view_of(), 90, labels, alpha, 1, mut out) == 0
+        for value in out { assert value == -1.0 }
+    }
+}

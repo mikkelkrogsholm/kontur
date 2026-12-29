@@ -1,0 +1,236 @@
+namespace kontur_precision
+
+priv const CIRCLE8: u32 = 1
+priv const ELLIPSE8: u32 = 2
+priv const ROUNDED_RECT8: u32 = 3
+
+@derive(Copy)
+priv struct PrimitiveEdge8 {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    nx: f64 = 0.0
+    ny: f64 = 0.0
+    inside: f64 = 0.0
+    outside: f64 = 0.0
+}
+
+// Signed near-boundary distance and outward normal from the ellipse's
+// implicit equation. The length correction is exact for a circle.
+priv fn ellipse_edge8(x: f64, y: f64, rx: f64, ry: f64) -> [f64; 3] {
+    let dx = x / rx
+    let dy = y / ry
+    let radius = std.f64.sqrt(dx * dx + dy * dy)
+    let nx = dx / rx
+    let ny = dy / ry
+    let length = std.f64.sqrt(nx * nx + ny * ny)
+    if length <= 1e-12 { return [-std.num.min(rx, ry), 1.0, 0.0] }
+    [(radius - 1.0) * radius / length, nx / length, ny / length]
+}
+
+priv fn primitive_edge8(kind: u32, geom: [f64; 6], x: f64, y: f64) -> [f64; 3] {
+    let dx = x - geom[0]
+    let dy = y - geom[1]
+    if kind != ROUNDED_RECT8 { return ellipse_edge8(dx, dy, geom[2], geom[3]) }
+    let x_side = magnitude(dx) - geom[2]
+    let y_side = magnitude(dy) - geom[3]
+    let u = x_side + geom[4]
+    let v = y_side + geom[5]
+    let sx = if dx < 0.0 { -1.0 } else { 1.0 }
+    let sy = if dy < 0.0 { -1.0 } else { 1.0 }
+    if u <= 0.0 || v <= 0.0 {
+        return if x_side > y_side { [x_side, sx, 0.0] } else { [y_side, 0.0, sy] }
+    }
+    let arc = ellipse_edge8(u, v, geom[4], geom[5])
+    [arc[0], sx * arc[1], sy * arc[2]]
+}
+
+// The alpha sum in the two pixels across a step locates the edge within
+// their strip. With a binary mask the unshifted midpoint is the seed.
+priv fn primitive_error8(edges: [PrimitiveEdge8], kind: u32, geom: [f64; 6], stride: u64) -> f64 {
+    if geom[2] < 5.0 || geom[3] < 5.0 || (kind == ROUNDED_RECT8 &&
+        (geom[4] < 2.0 || geom[5] < 2.0 || geom[4] > geom[2] || geom[5] > geom[3])) { return 1e30 }
+    let error = 0.0
+    let i: u64 = 0
+    while i < edges.len() {
+        let edge = edges[i]
+        i += stride
+        let shift = edge.inside + edge.outside - 1.0
+        let d = primitive_edge8(kind, geom, edge.x + edge.nx * shift, edge.y + edge.ny * shift)[0]
+        error += d * d
+    }
+    error
+}
+
+priv fn refine_primitive8(edges: [PrimitiveEdge8], kind: u32, seed: [f64; 6], scale: f64) -> [f64; 6] {
+    let stride = (edges.len() + 511) / 512
+    let geom = seed
+    let error = primitive_error8(edges, kind, geom, stride)
+    let axes: u64 = if kind == CIRCLE8 { 3 } else if kind == ELLIPSE8 { 4 } else { 6 }
+    let step = scale
+    while step >= 0.015625 {
+        for _ in 0..4 {
+            let previous = error
+            for axis in 0..axes {
+                let base = geom
+                for sign in [-1.0f64, 1.0] {
+                    let candidate = base
+                    candidate[axis] += sign * step
+                    if kind == CIRCLE8 { candidate[3] = candidate[2] }
+                    let score = primitive_error8(edges, kind, candidate, stride)
+                    if score < error { geom = candidate; error = score }
+                }
+            }
+            if error >= previous { break }
+        }
+        step *= 0.5
+    }
+    geom
+}
+
+// Coverage of the pixel square cut by the candidate's local tangent.
+// This also catches soft edges that have the right 50% contour but a
+// different alpha profile. Hard-edged masks use the sample centers alone.
+priv fn tangent_coverage8(edge: [f64; 3]) -> f64 {
+    let u = magnitude(edge[1])
+    let v = magnitude(edge[2])
+    let a = std.num.max(u, v)
+    let b = std.num.min(u, v)
+    let t = (a + b) * 0.5 - edge[0]
+    if t <= 0.0 { return 0.0 }
+    if t >= a + b { return 1.0 }
+    if t < b { return t * t / (2.0 * a * b) }
+    if t <= a { return (t - b * 0.5) / a }
+    let rest = a + b - t
+    1.0 - rest * rest / (2.0 * a * b)
+}
+
+priv fn validate_primitive8(edges: [PrimitiveEdge8], kind: u32, geom: [f64; 6], antialias: bool) -> bool {
+    let error = 0.0
+    for edge in edges {
+        let inside = primitive_edge8(kind, geom, edge.x - 0.5 * edge.nx, edge.y - 0.5 * edge.ny)
+        let outside = primitive_edge8(kind, geom, edge.x + 0.5 * edge.nx, edge.y + 0.5 * edge.ny)
+        if inside[0] > 0.11 || outside[0] < -0.11 { return false }
+        if !antialias { continue }
+        let a = tangent_coverage8(inside) - edge.inside
+        let b = tangent_coverage8(outside) - edge.outside
+        if magnitude(a) > 0.25 || magnitude(b) > 0.25 { return false }
+        error += a * a + b * b
+    }
+    error <= 0.021 * edges.len().to_f64()
+}
+
+// The positive loop has filled pixels on the right of each directed step.
+// All steps must still describe this ink, including shared regional edges.
+priv fn primitive_edges8(points: [u32], width: u64, labels: [u8], coverage: [u8], ink: u8,
+                        mut edges: Vec<PrimitiveEdge8>) -> bool {
+    let size = labels.len()
+    let height = size / width
+    let extended = coverage.len() == 3 * size
+    let a = points[points.len() - 1]
+    for b in points {
+        let ax = (a & 65535).to_i64()
+        let ay = (a >> 16).to_i64()
+        let bx = (b & 65535).to_i64()
+        let by = (b >> 16).to_i64()
+        let dx = bx - ax
+        let dy = by - ay
+        if dx * dx + dy * dy != 1 { return false }
+        let ix = (ax + bx - 1 - dy) / 2
+        let iy = (ay + by - 1 + dx) / 2
+        let ox = ix + dy
+        let oy = iy - dx
+        if ix < 0 || ox < 0 || iy < 0 || oy < 0 || ix.to_u64() >= width || ox.to_u64() >= width ||
+            iy.to_u64() >= height || oy.to_u64() >= height { return false }
+        let p = iy.to_u64() * width + ix.to_u64()
+        let q = oy.to_u64() * width + ox.to_u64()
+        if labels[p] != ink || labels[q] == ink { return false }
+        let inside = coverage[p].to_f64() / 255.0
+        let outside = if labels[q] == 0 { coverage[q].to_f64() / 255.0 } else { 0.0 }
+        if extended && labels[q] != 0 {
+            if coverage[size + p] == labels[q] { inside *= 1.0 - coverage[2 * size + p].to_f64() / 255.0 }
+            if coverage[size + q] == ink { outside = coverage[2 * size + q].to_f64() / 255.0 }
+        }
+        if inside < 0.49 || outside > 0.51 { return false }
+        edges.push(PrimitiveEdge8 {
+            x: (ax + bx).to_f64() * 0.5, y: (ay + by).to_f64() * 0.5,
+            nx: dy.to_f64(), ny: -dx.to_f64(), inside, outside,
+        })
+        a = b
+    }
+    true
+}
+
+// The caller supplies one closed unit-step shell with no child rings. The
+// outputs are native SVG coordinates in pixels, and are written on success.
+@export("kt8_primitive")
+pub fn primitive8(points: [u32], w: u32, labels: [u8], coverage: [u8], ink: u32, mut output: [f64]) -> u32 {
+    let width = w.to_u64()
+    let size = labels.len()
+    if width < 3 || width > 4096 || size == 0 || size > MAX_PIXELS || size % width != 0 ||
+        size / width > 4096 || points.len() < 40 || points.len() > 2 * (width + size / width) ||
+        (coverage.len() != size && coverage.len() != 3 * size) || ink == 0 || ink > 254 || output.len() != 6 { return 0 }
+    let left = width
+    let right: u64 = 0
+    let top = size / width
+    let bottom: u64 = 0
+    let area: i64 = 0
+    let prev = points[points.len() - 1]
+    for point in points {
+        let x = (point & 65535).to_u64()
+        let y = (point >> 16).to_u64()
+        left = std.num.min(left, x)
+        right = std.num.max(right, x)
+        top = std.num.min(top, y)
+        bottom = std.num.max(bottom, y)
+        area += (prev & 65535).to_i64() * (y.to_i64() - (prev >> 16).to_i64())
+        prev = point
+    }
+    if left == 0 || top == 0 || right >= width || bottom >= size / width || right - left < 10 ||
+        bottom - top < 10 || area <= 0 || points.len() != 2 * (right - left + bottom - top) { return 0 }
+    let edges = Vec.with_capacity<PrimitiveEdge8>(points.len())
+    if !primitive_edges8(points, width, labels, coverage, ink.to_u8(), mut edges) { return 0 }
+    let samples = edges.view_of()
+    let transitions: u64 = 0
+    for edge in samples { if edge.inside < 1.0 || edge.outside > 0.0 { transitions += 1 } }
+    let antialias = 8 * transitions >= samples.len()
+    let cx = (left + right).to_f64() * 0.5
+    let cy = (top + bottom).to_f64() * 0.5
+    let hx = (right - left).to_f64() * 0.5
+    let hy = (bottom - top).to_f64() * 0.5
+    let half = std.num.min(hx, hy)
+    for kind in [CIRCLE8, ELLIPSE8, ROUNDED_RECT8] {
+        let seed = [cx, cy, hx, hy, 0.0, 0.0]
+        let step = 0.5
+        if kind == CIRCLE8 {
+            if magnitude(hx - hy) > 1.0 { continue }
+            seed[2] = (hx + hy) * 0.5
+            seed[3] = seed[2]
+        } else if kind == ROUNDED_RECT8 {
+            let deficit = 4.0 * hx * hy - area.to_f64()
+            if deficit < 4.0 { continue }
+            let radius = std.num.clamp(std.f64.sqrt(deficit / 0.8584073464102069), 2.0, half)
+            seed[4] = radius
+            seed[5] = radius
+            step = std.num.max(1.0, radius / 4.0)
+        }
+        let geom = refine_primitive8(samples, kind, seed, step)
+        if !validate_primitive8(samples, kind, geom, antialias) { continue }
+        if kind == ROUNDED_RECT8 {
+            output[0] = geom[0] - geom[2]
+            output[1] = geom[1] - geom[3]
+            output[2] = 2.0 * geom[2]
+            output[3] = 2.0 * geom[3]
+            output[4] = geom[4]
+            output[5] = geom[5]
+        } else {
+            output[0] = geom[0]
+            output[1] = geom[1]
+            output[2] = geom[2]
+            output[3] = if kind == CIRCLE8 { 0.0 } else { geom[3] }
+            output[4] = 0.0
+            output[5] = 0.0
+        }
+        return kind
+    }
+    0
+}

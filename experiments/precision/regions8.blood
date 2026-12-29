@@ -247,7 +247,7 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], profiles: [Profile8
 }
 
 priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64], mut coverage: [u8],
-                     mut profiles: [f64], mut kinds: [u8]) -> u32 {
+                     mut profiles: [f64], mut kinds: [u8], allow_solid: bool) -> u32 {
     let size = ids.len()
     let samples = raster.samples.view_of()
     let width = raster.width.to_u64()
@@ -305,7 +305,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
         fitted_profiles.push(move profile)
         count += 1
     }
-    if gradients == 0 { return 0 }
+    if gradients == 0 && (!allow_solid || count != 1) { return 0 }
 
     let edge = false
     let estimates: u64 = 0
@@ -390,7 +390,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
 pub fn outline8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64], mut coverage: [u8]) -> u32 {
     let profiles: [f64; 0] = []
     let kinds: [u8; 0] = []
-    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds)
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds, false)
 }
 
 // Each region receives a stop count followed by up to six interior stops
@@ -400,7 +400,7 @@ pub fn outline_profiles8(data: [u8], width: u32, height: u32, mut ids: [u8], mut
                          mut coverage: [u8], mut profiles: [f64]) -> u32 {
     if profiles.len() < PROFILE_WORDS8 * std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE) { return 0 }
     let kinds: [u8; 0] = []
-    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds)
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds, false)
 }
 
 // Kinds tag the geometry of each model. Circular radial paint uses center
@@ -410,11 +410,21 @@ pub fn outline_gradients8(data: [u8], width: u32, height: u32, mut ids: [u8], mu
                           mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
     let limit = std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE)
     if profiles.len() < PROFILE_WORDS8 * limit || kinds.len() < limit { return 0 }
-    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds)
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds, false)
+}
+
+// The shape bridge can also inspect a single flat ink. The worker keeps it
+// only when its one closed contour is accepted as a native SVG primitive.
+@export("kt8_outline_objects")
+pub fn outline_objects8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64],
+                        mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
+    let limit = std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE)
+    if profiles.len() < PROFILE_WORDS8 * limit || kinds.len() < limit { return 0 }
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds, true)
 }
 
 priv fn read_regions8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64],
-                      mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
+                      mut coverage: [u8], mut profiles: [f64], mut kinds: [u8], allow_solid: bool) -> u32 {
     let size = width.to_u64() * height.to_u64()
     if width < 3 || height < 3 || size > MAX_PIXELS || ids.len() != size ||
         (coverage.len() != size && coverage.len() != 3 * size) ||
@@ -430,9 +440,9 @@ priv fn read_regions8(data: [u8], width: u32, height: u32, mut ids: [u8], mut mo
     let raster = image.Image16 { width, height, color: .Rgba, samples: move samples }
     // Keep an already accepted solid or linear export byte for byte.
     let no_kinds: [u8; 0] = []
-    let result = fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut no_kinds)
+    let result = fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut no_kinds, false)
     if result == 0 && kinds.len() > 0 {
-        return fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut kinds)
+        return fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut kinds, allow_solid)
     }
     for ink in 0..std.num.min(kinds.len(), (result & 255).to_u64()) { kinds[ink] = 0 }
     result
