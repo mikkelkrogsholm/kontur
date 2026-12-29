@@ -274,6 +274,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
             fit = fit_profile8(raster, queue[..fit_count], true, mut model, mut profile) ||
                   fit_profile8(raster, queue[..fit_count], false, mut model, mut profile)
         }
+        if !fit { fit = fit_clamped8(raster, queue[..length], fit_count, limits, mut model) }
         if !fit {
             for i in 0..length { marks[queue[i].to_u64()] = PENDING8 }
             continue

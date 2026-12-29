@@ -1,0 +1,60 @@
+namespace kontur_precision.tests
+
+priv fn diagonal_stops8(x: u32, y: u32, both: bool) -> [u8; 3] {
+    let projection = (2 * x + y).to_f64()
+    let t = if both { std.num.clamp((projection - 46.0) / 100.0, 0.0, 1.0) }
+        else { std.num.clamp((projection + 15.0) / 130.0, 0.0, 1.0) }
+    [(41.5 + 45.0 * t).to_u8(), (51.5 + 29.0 * t).to_u8(), (170.5 - 39.0 * t).to_u8()]
+}
+
+test "8-bit oblique two-stop gradients retain one or both plateaus" {
+    for variant in 0..3 {
+        let both = variant != 0
+        let damaged = variant == 2
+        let pixels: Vec<u8> = []
+        for y in 0..42u32 {
+            for x in 0..64u32 {
+                let expected = diagonal_stops8(x, y, both)
+                let hole = x >= 23 && x < 35 && y >= 14 && y < 22
+                let visible = x >= 3 && x < 62 && y >= 4 && y < 39 && !hole
+                pixels.push(expected[0])
+                pixels.push(expected[1])
+                pixels.push(if damaged { expected[2] + (y / 3).to_u8() } else { expected[2] })
+                pixels.push(if visible { 255 } else { 0 })
+            }
+        }
+        let data = image.png_encode(image.Image { w: 64, h: 42, pixels: move pixels })?
+        let ids: [u8; 2688] = [99; 2688]
+        let models: [f64; 12] = [-1.0; 12]
+        let coverage: [u8; 2688] = [99; 2688]
+        let profiles: [f64; 31] = [-1.0; 31]
+        let result = kontur_precision.outline_profiles8(data.view_of(), 64, 42, mut ids, mut models, mut coverage, mut profiles)
+        if damaged {
+            assert result == 0
+            for id in ids { assert id == 99 }
+            for value in models { assert value == -1.0 }
+            for value in profiles { assert value == -1.0 }
+        } else {
+            assert result == 1 && profiles[0] == 0.0
+            let dx = models[2] - models[0]
+            let dy = models[3] - models[1]
+            let slope_error = dx - 2.0 * dy
+            assert slope_error > -0.5 && slope_error < 0.5
+            for y in 0..42u32 {
+                for x in 0..64u32 {
+                    let hole = x >= 23 && x < 35 && y >= 14 && y < 22
+                    let visible = x >= 3 && x < 62 && y >= 4 && y < 39 && !hole
+                    assert ids[(y * 64 + x).to_u64()] == (if visible { 1 } else { 0 })
+                    if !visible { continue }
+                    let expected = diagonal_stops8(x, y, both)
+                    for c in 0..3 {
+                        let actual = region_sample(models, x.to_f64() + 0.5, y.to_f64() + 0.5, c) / 257.0
+                        let error = actual - expected[c].to_f64()
+                        assert error >= -1.35 && error <= 1.35
+                    }
+                }
+            }
+        }
+        for value in coverage { assert value == 99 }
+    }
+}

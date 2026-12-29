@@ -1,0 +1,96 @@
+namespace kontur_precision
+
+// Fit the changing portion first. The extrema of its strongest channel
+// locate the two end stops even when the shape extends beyond either stop.
+priv fn fit_clamped8(raster: view image.Image16, points: [u32], core_length: u64,
+                    limits: RegionLimits, mut model: [f64]) -> bool {
+    if core_length < 36 { return false }
+    let core = points[..core_length]
+    let width = raster.width.to_u64()
+    let samples = raster.samples.view_of()
+    let low: [u8; 4] = [255; 4]
+    let high: [u8; 4] = [0; 4]
+    for point in core {
+        let p = point.to_u64()
+        for c in 0..4 {
+            let v = samples[4 * p + c].to_u8()
+            low[c] = std.num.min(low[c], v)
+            high[c] = std.num.max(high[c], v)
+        }
+    }
+    let channel: u64 = 0
+    let range: u8 = 0
+    for c in 0..4 {
+        if high[c] - low[c] > range { channel = c; range = high[c] - low[c] }
+    }
+    if range < 8 { return false }
+    let margin: u8 = if range < 16 { 0 } else { 1 }
+    let middle = Vec.with_capacity<u32>(core.len())
+    for point in core {
+        let value = samples[4 * point.to_u64() + channel].to_u8()
+        if value > low[channel] + margin && value < high[channel] - margin { middle.push(point) }
+    }
+    if middle.len() < MIN_RAMP_PIXELS { return false }
+    match fit_region(raster, middle.view_of(), middle.len(), false, limits, mut model) {
+        .Paint => {},
+        _ => return false,
+    }
+
+    let first = model[4 + channel]
+    let spread = model[8 + channel] - first
+    if magnitude(spread) < 4.0 { return false }
+    let a = (low[channel].to_f64() - first) / spread
+    let b = (high[channel].to_f64() - first) / spread
+    let start = std.num.min(a, b)
+    let end = std.num.max(a, b)
+    if start < -0.75 || end > 1.75 { return false }
+    let dx = model[2] - model[0]
+    let dy = model[3] - model[1]
+    let length2 = dx * dx + dy * dy
+    if length2 < 1.0 { return false }
+    let outside = 1.0 / std.f64.sqrt(length2)
+    let count: [u64; 2] = [0; 2]
+    let paint: [[f64; 4]; 2] = [[0.0; 4]; 2]
+    for point in core {
+        let p = point.to_u64()
+        let x = (p % width).to_f64() + 0.5 - model[0]
+        let y = (p / width).to_f64() + 0.5 - model[1]
+        let t = (x * dx + y * dy) / length2
+        let side: u64 = if t < start - outside { 0 } else if t > end + outside { 1 } else { 2 }
+        if side == 2 { continue }
+        count[side] += 1
+        for c in 0..4 { paint[side][c] += samples[4 * p + c].to_f64() }
+    }
+    let support = std.num.max(4, core.len() / 80)
+    if count[0] < support && count[1] < support { return false }
+
+    // With no plateau on one side, keep that part affine to the outline.
+    for point in points[core_length..] {
+        let p = point.to_u64()
+        let x = (p % width).to_f64() + 0.5 - model[0]
+        let y = (p / width).to_f64() + 0.5 - model[1]
+        let t = (x * dx + y * dy) / length2
+        if count[0] < support { start = std.num.min(start, t) }
+        if count[1] < support { end = std.num.max(end, t) }
+    }
+    if start < -1.0 || end > 2.0 { return false }
+    model[2] = model[0] + end * dx
+    model[3] = model[1] + end * dy
+    model[0] += start * dx
+    model[1] += start * dy
+    for c in 0..4 {
+        let color = model[4 + c]
+        let change = model[8 + c] - color
+        model[4 + c] = if count[0] >= support { paint[0][c] / count[0].to_f64() }
+            else { std.num.clamp(color + start * change, 0.0, 255.0) }
+        model[8 + c] = if count[1] >= support { paint[1][c] / count[1].to_f64() }
+            else { std.num.clamp(color + end * change, 0.0, 255.0) }
+    }
+    let no_profile = Profile8 {}
+    for point in core {
+        let p = point.to_u64()
+        let fitted = paint8(model, no_profile, (p % width).to_f64() + 0.5, (p / width).to_f64() + 0.5)
+        if error8(fitted, fitted, read8(samples, p), 0.0) > limits.error { return false }
+    }
+    true
+}
