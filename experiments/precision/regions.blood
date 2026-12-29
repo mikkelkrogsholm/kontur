@@ -213,7 +213,8 @@ pub fn regions(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [
     read_regions(data, width, height, false, mut ids, mut models)
 }
 
-// Same buffers as kt16_regions. Bit 8 identifies a successful coverage mask.
+// Same buffers as kt16_regions. Bit 8 selects a coverage mask. Bit 9
+// identifies a mixed fit whose zero labels also include the stock artwork.
 @export("kt16_outline_regions")
 pub fn outline_regions(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64]) -> u32 {
     read_regions(data, width, height, true, mut ids, mut models)
@@ -230,7 +231,10 @@ priv fn read_regions(data: [u8], width: u32, height: u32, coverage: bool, mut id
     if count != 0 || !coverage || !raster.color.has_alpha() { return count }
 
     let covered = fit_coverage(raster, mut ids, mut models)
-    if covered == 0 { 0 } else { 256 + covered }
+    if covered != 0 { return 256 + covered }
+
+    let mixed = fit_mixed(raster, mut ids, mut models)
+    if mixed == 0 { 0 } else { 512 + mixed }
 }
 
 // A single row or column can also be a fragment of a curved ramp. Keep

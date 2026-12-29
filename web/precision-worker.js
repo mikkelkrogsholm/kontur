@@ -1,17 +1,17 @@
 let precisionModule;
-function tracePrecision({w,h,pixels,options}){
-  const input=options.png16;
-  if(!input)return;
+function tracePrecision(input){
+  const {w,h,options}=input,bytes=options.png16;
+  if(!bytes)return;
   try{
     precisionModule ??= new WebAssembly.Module(Uint8Array.from(atob(self.precisionWasm),ch=>ch.charCodeAt(0)));
     const e=new WebAssembly.Instance(precisionModule).exports;
     e.__wasm_call_ctors?.();
-    const src=e.blood_alloc(input.byteLength,16)>>>0;
+    const src=e.blood_alloc(bytes.byteLength,16)>>>0;
     const out=e.blood_alloc(12*8,16)>>>0;
     if(!src || !out)return;
-    new Uint8Array(e.memory.buffer,src,input.byteLength).set(new Uint8Array(input));
-    if(e.kt16_fit(src,input.byteLength,w,h,out,12)!==12){
-      return tracePrecisionRegions(e,src,input.byteLength,w,h,pixels,options);
+    new Uint8Array(e.memory.buffer,src,bytes.byteLength).set(new Uint8Array(bytes));
+    if(e.kt16_fit(src,bytes.byteLength,w,h,out,12)!==12){
+      return tracePrecisionRegions(e,src,bytes.byteLength,input);
     }
     const values=Array.from(new Float64Array(e.memory.buffer,out,12));
     if(!values.every(Number.isFinite) || values.slice(4).some(v=>v<0 || v>65535))return;
@@ -26,14 +26,14 @@ function tracePrecision({w,h,pixels,options}){
   }
 }
 
-function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
+function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options}){
   const n=w*h,capacity=48*12;
   if(n>4194304 || w>4096 || h>4096)return;
   const labels=precision.blood_alloc(n,16)>>>0;
   const models=precision.blood_alloc(capacity*8,16)>>>0;
   if(!labels || !models)return;
   const result=precision.kt16_outline_regions(src,length,w,h,labels,n,models,capacity);
-  const covered=!!(result&256),count=result&255;
+  const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>48)return;
   const values=new Float64Array(precision.memory.buffer,models,count*12);
   const groups=[],stops=[];
@@ -60,10 +60,13 @@ function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
   const separate=stops.some(stop=>stop[3]<65535);
   if(separate && n*count>64*1024*1024)return;
   const ids=new Uint8Array(precision.memory.buffer,labels,n);
+  const remainder=mixed?traceMixedRemainder(id,w,h,pixels,options,ids):null;
+  if(mixed && !remainder)return;
+  if(remainder)options=remainder.options;
   const tolerance=.2+.5*(options.tolerance-.2);
   // Leave room for fitting and quantization to move both outlines.
   const clearance=Math.max(2,Math.ceil(2*tolerance+.2));
-  const contacts=separate && !covered?precisionContacts(ids,w,h,count,clearance):null;
+  const contacts=separate && !covered && !mixed?precisionContacts(ids,w,h,count,clearance):null;
   engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
   const e=new WebAssembly.Instance(engine).exports;
   e.__wasm_call_ctors?.();
@@ -91,7 +94,7 @@ function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
   let nodes=0,shapes=0,curves=0,loops=0;
   let buffer=0,bufferLength=0;
   for(let pass=0;pass<(separate?count:1);pass++){
-    const exact=separate && (covered || contacts[pass+1]);
+    const exact=mixed || (separate && (covered || contacts[pass+1]));
     const mask=new Uint8Array(e.memory.buffer,map,n);
     if(separate){
       for(let p=0;p<n;p++)mask[p]=+(ids[p]===pass+1);
@@ -127,8 +130,50 @@ function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
     }
   }
   if(groups.some(group=>!group.paths.length))return;
-  return {nodes,shapes,curves,loops,paper:background(ids,w,h),vertices:Uint32Array.from(vertices),
-    units:10,groups,precision:{stops,regions:true}};
+  let paper=background(ids,w,h);
+  const traced=remainder?.traced;
+  if(traced){
+    if(nodes+traced.nodes>30000 || loops+traced.loops>30000)return;
+    for(const group of traced.groups){
+      const ink=groups.length+1,paint=[stops.length];
+      const color=parseInt(group.color.slice(1),16);
+      stops.push([257*(color>>>16),257*((color>>>8)&255),257*(color&255),65535]);
+      groups.push({ink,axis:null,paint,paths:group.paths});
+      if(!paper && group.ink===traced.paper)paper=ink;
+    }
+  }
+  const combined=new Uint32Array(nodes+(traced?.nodes??0));
+  combined.set(vertices);
+  if(traced)combined.set(traced.vertices,nodes);
+  if(remainder?.profile)self.postMessage({id,progress:'Detecting colors…',profile:remainder.profile});
+  return {nodes:combined.length,shapes:shapes+(traced?.shapes??0),curves:curves+(traced?.curves??0),
+    loops:loops+(traced?.loops??0),paper,vertices:combined,units:10,groups,precision:{stops,regions:true}};
+}
+
+function traceMixedRemainder(id,w,h,pixels,options,ids){
+  if(pixels?.byteLength!==4*ids.length)return;
+  const copy=pixels.slice(0),rgba=new Uint32Array(copy);
+  for(let p=0;p<ids.length;p++)if(ids[p])rgba[p]=0;
+  const settings={...options};
+  let profile;
+  if(settings.auto && settings.limit<=12 && settings.profiles?.compact){
+    // Compact uses the regional SVG coordinate units and can persist on Reset.
+    Object.assign(settings,settings.profiles.compact,{auto:false});
+    profile='compact';
+  }
+  const traced=trace({id,w,h,pixels:copy,options:settings},(_,selected)=>{if(selected)profile=selected});
+  if(traced.units!==10 || traced.vertices?.length!==traced.nodes || !traced.shapes ||
+    traced.nodes>30000 || traced.gradients?.size || traced.mask || traced.clip || traced.opacity!==undefined)return;
+  let shapes=0;
+  for(const group of traced.groups){
+    const color=group.shades?.[0]??group.color;
+    if(!/^#[0-9a-f]{6}$/i.test(color) || !group.paths.length || group.rows || group.field!==undefined ||
+      group.paths.some((_,i)=>(group.shades?.[i]??group.color)!==color))return;
+    group.color=color;
+    shapes+=group.paths.length;
+  }
+  if(shapes!==traced.shapes)return;
+  return {traced,options:settings,profile};
 }
 
 function precisionContacts(ids,w,h,count,clearance){

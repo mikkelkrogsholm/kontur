@@ -20,8 +20,8 @@ priv fn supported_coverage(samples: [u16], channels: u64, p: u64, width: u64, si
     false
 }
 
-priv fn opaque_core(samples: [u16], channels: u64, width: u64, start: u64, label: u8,
-                    mut labels: [u8], mut queue: [u32]) -> u64 {
+priv fn collect_component(samples: [u16], channels: u64, width: u64, start: u64, label: u8,
+                          opaque_only: bool, mut labels: [u8], mut queue: [u32]) -> u64 {
     let size = labels.len()
     let head: u64 = 0
     let tail: u64 = 1
@@ -32,7 +32,9 @@ priv fn opaque_core(samples: [u16], channels: u64, width: u64, start: u64, label
         head += 1
         for direction in 0..4 {
             let q = region_neighbor(p, direction, width, size)
-            if q >= size || labels[q] != 0 || alpha_at(samples, channels, q) != ALPHA_FULL { continue }
+            if q >= size || labels[q] != 0 { continue }
+            let alpha = alpha_at(samples, channels, q)
+            if alpha == 0 || (opaque_only && alpha != ALPHA_FULL) { continue }
             labels[q] = label
             queue[tail] = q.to_u32()
             tail += 1
@@ -113,7 +115,7 @@ priv fn fit_coverage(raster: view image.Image16, mut ids: [u8], mut models: [f64
         if labels[p] != 0 || alpha_at(samples, channels, p) != ALPHA_FULL { continue }
         if count == limit { return 0 }
         let label = (count + 1).to_u8()
-        let core = opaque_core(samples, channels, width, p, label, mut labels, mut queue)
+        let core = collect_component(samples, channels, width, p, label, true, mut labels, mut queue)
         if core < MIN_REGION_PIXELS { return 0 }
         let length = extend_coverage(samples, channels, width, core, label, mut labels, mut queue)
         if length == 0 { return 0 }

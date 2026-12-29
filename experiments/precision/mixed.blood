@@ -1,0 +1,69 @@
+namespace kontur_precision
+
+priv const REMAINDER_LABEL: u8 = 255
+priv const MIXED_GAP: u64 = 4
+
+// Leave a clear band between the two tracers' contours. Inspect only points
+// along the edge of a native mask to keep the neighborhood search bounded.
+priv fn mixed_clearance(labels: [u8], width: u64) -> bool {
+    let height = labels.len() / width
+    for p in 0..labels.len() {
+        let label = labels[p]
+        if label == 0 || label == REMAINDER_LABEL { continue }
+        let x = p % width
+        let y = p / width
+        if x > 0 && x + 1 < width && y > 0 && y + 1 < height &&
+            labels[p - 1] == label && labels[p + 1] == label &&
+            labels[p - width] == label && labels[p + width] == label { continue }
+        for row in (std.num.max(y, MIXED_GAP) - MIXED_GAP)..std.num.min(y + MIXED_GAP + 1, height) {
+            for column in (std.num.max(x, MIXED_GAP) - MIXED_GAP)..std.num.min(x + MIXED_GAP + 1, width) {
+                if labels[row * width + column] == REMAINDER_LABEL { return false }
+            }
+        }
+    }
+    true
+}
+
+priv fn fit_mixed(raster: view image.Image16, mut ids: [u8], mut models: [f64]) -> u32 {
+    let size = ids.len()
+    let width = raster.width.to_u64()
+    let samples = raster.samples.view_of()
+    let channels = raster.color.channels().to_u64()
+    let clear = for p in 0..size {
+        if alpha_at(samples, channels, p) == 0 { break true }
+    } else { false }
+    if !clear { return 0 }
+    let labels = Vec.filled<u8>(size, 0)
+    let queue = Vec.filled<u32>(size, 0)
+    let fitted: [f64; 576] = [0.0; 576]
+    let limit = std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE)
+    let count: u64 = 0
+    let has_remainder = false
+    for p in 0..size {
+        if labels[p] != 0 || alpha_at(samples, channels, p) == 0 { continue }
+        let length = collect_component(samples, channels, width, p, REMAINDER_LABEL, false, mut labels, mut queue)
+        if length < MIN_REGION_PIXELS { return 0 }
+        let model: [f64; 12] = [0.0; 12]
+        let native = match fit_region(raster, queue[..length], length, false, mut model) {
+            .Paint => model[0] != model[2] || model[1] != model[3],
+            _ => false,
+        }
+        if native {
+            if count == limit { return 0 }
+            for i in 0..length { labels[queue[i].to_u64()] = (count + 1).to_u8() }
+            for i in 0..MODEL_SIZE { fitted[count * MODEL_SIZE + i] = model[i] }
+            count += 1
+        } else {
+            for i in 0..length {
+                if alpha_at(samples, channels, queue[i].to_u64()) != ALPHA_FULL { return 0 }
+            }
+            has_remainder = true
+        }
+    }
+    if count == 0 || !has_remainder || !mixed_clearance(labels, width) { return 0 }
+    for p in 0..size {
+        ids[p] = if labels[p] == REMAINDER_LABEL { 0 } else { labels[p] }
+    }
+    for i in 0..count * MODEL_SIZE { models[i] = fitted[i] }
+    count.to_u32()
+}

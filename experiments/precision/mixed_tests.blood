@@ -1,0 +1,67 @@
+namespace kontur_precision.tests
+
+priv fn mixed_art_sample(x: u64, y: u64, mode: u64) -> (u8, [u16; 2]) {
+    if x >= 2 && x < 10 && y >= 2 && y < 13 {
+        return (1, [(19001 + 23 * x + 17 * y).to_u16(), 65535])
+    }
+    if mode == 0 && x >= 33 && x < 40 && y >= 5 && y < 15 {
+        return (2, [(39903 - 113 * x + 27 * y).to_u16(), 65535])
+    }
+    let left: u64 = if mode == 4 { 12 } else { 16 }
+    if x >= left && x < left + 11 && y >= 3 && y < 14 {
+        let opacity: u16 = if mode == 3 && x == 20 && y == 8 { 45000 } else { 65535 }
+        return (0, [(30103 + 2700 * ((x + y) % 2)).to_u16(), opacity])
+    }
+    if mode == 1 && x >= 10 && x < 16 && y == 6 { return (0, [33005, 65535]) }
+    if mode == 2 && x == 3 && y == 18 { return (0, [52000, 65535]) }
+    (0, [53100, 0])
+}
+
+test "mixed tracing labels only the whole native gradient islands" {
+    let samples: Vec<u16> = []
+    for y in 0..19 {
+        for x in 0..42 {
+            let (_, values) = mixed_art_sample(x, y, 0)
+            for value in values { samples.push(value) }
+        }
+    }
+    let raster = image.Image16 { width: 42, height: 19, color: .GrayAlpha, samples: move samples }
+    let png = image.png_encode_16(raster)?
+    let labels: [u8; 798] = [99; 798]
+    let models: [f64; 36] = [-1.0; 36]
+    assert kontur_precision.regions(png.view_of(), 42, 19, mut labels, mut models) == 0
+    assert kontur_precision.outline_regions(png.view_of(), 42, 19, mut labels, mut models) == 514
+    for y in 0..19 {
+        for x in 0..42 {
+            let (label, values) = mixed_art_sample(x, y, 0)
+            assert labels[y * 42 + x] == label
+            if label == 0 { continue }
+            let start = (label.to_u64() - 1) * 12
+            for c in 0..3 {
+                assert_close(region_sample(models[start..start + 12], x.to_f64() + 0.5, y.to_f64() + 0.5, c),
+                             values[0].to_f64())
+            }
+            assert models[start + 7] == 65535.0 && models[start + 11] == 65535.0
+        }
+    }
+    for i in 24..36 { assert models[i] == -1.0 }
+}
+
+test "mixed tracing declines connected texture, specks, partial opacity and narrow gaps" {
+    for mode in 1..5 {
+        let samples: Vec<u16> = []
+        for y in 0..19 {
+            for x in 0..42 {
+                let (_, values) = mixed_art_sample(x, y, mode)
+                for value in values { samples.push(value) }
+            }
+        }
+        let raster = image.Image16 { width: 42, height: 19, color: .GrayAlpha, samples: move samples }
+        let png = image.png_encode_16(raster)?
+        let labels: [u8; 798] = [99; 798]
+        let models: [f64; 24] = [-1.0; 24]
+        assert kontur_precision.outline_regions(png.view_of(), 42, 19, mut labels, mut models) == 0
+        for label in labels { assert label == 99 }
+        for value in models { assert value == -1.0 }
+    }
+}
