@@ -165,6 +165,8 @@ function precisionBrushShape(contour,color,opacity,units){
 }
 
 function precisionShape(contour,color,opacity,units){
+  if(contour[0]===8)return precisionShape([4,...contour.slice(1,6),0],color,opacity,units)+
+    precisionShape([4,...contour.slice(6),0],color,opacity,units);
   if(contour[0]===7)return precisionBrushShape(contour,color,opacity,units);
   if(contour[0]===6){
     const [width,x,y,...controls]=contour.slice(1).map(value=>precisionDecimal(value*units,4));

@@ -241,7 +241,7 @@ priv fn flat_layer_paint8(pixels: [u8], width: u64, points: [u32]) -> Option<[f6
 }
 
 priv fn flat_layer_coverage8(pixels: [u8], width: u64, points: [u32], paint: [f64; 4],
-                            tips: bool, mut plane: [u8]) -> bool {
+                            tips: bool, fringe: u64, mut plane: [u8]) -> bool {
     let full = layer_premul8(paint)
     for point in points {
         let p = point.to_u64()
@@ -254,7 +254,7 @@ priv fn flat_layer_coverage8(pixels: [u8], width: u64, points: [u32], paint: [f6
     for point in points {
         let p = point.to_u64()
         if plane[p] == 0 || plane[p] == 255 { continue }
-        let neighbors = layer_neighbors8(plane, width, p)
+        let neighbors = layer_neighborhood8(plane, width, p, fringe)
         if !neighbors[0] || (!neighbors[1] && !(tips && paint[3] == 1.0)) { return false }
     }
     true
@@ -274,7 +274,7 @@ priv fn recover_layer_mark8(pixels: [u8], width: u64, points: [u32], mut palette
     let n = pixels.len() / 4
     // A disconnected opaque mark can narrow to a tip with only partial
     // pixels. Its normalized coverage still needs a witnessed clear edge.
-    if !flat_layer_coverage8(pixels, width, points, paint, true, mut masks[3 * n..]) { return false }
+    if !flat_layer_coverage8(pixels, width, points, paint, true, 1, mut masks[3 * n..]) { return false }
     if index == count { palette[count] = paint; count += 1 }
     for point in points { masks[2 * n + point.to_u64()] = (index + 1).to_u8() }
     true

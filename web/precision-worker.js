@@ -182,14 +182,14 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
         if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
         if(guide && primitiveBuffer && !shell.children.length && shell.len<=primitiveCapacity){
           const end=primitiveBuffer+4*primitiveCapacity;
-          const primitive=precisionPrimitive(precision,primitiveBuffer,end,raw,shell,w,labels,n,alpha,coverageSize,ink,paint.length===1);
+          const primitive=precisionPrimitive(precision,primitiveBuffer,end,raw,shell,w,labels,n,alpha,coverageSize,ink,paint.length===1,stops[paint[0]][3]===65535);
           if(guide.ids.buffer!==precision.memory.buffer)guide=edgeGuide();
           if(primitive){
             hasPrimitive=true;
-            shapes++;
+            shapes+=primitive[0]===8?2:1;
             if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
             nodes+=precisionStrokeVertices(primitive,vertices);
-            if(primitive[0]>=4 && primitive[0]<7)loops--;
+            if(primitive[0]>=4 && primitive[0]!==7)loops--;
             curves+=precisionStrokeCurves(primitive);
             if(nodes>30000)return;
             paths.push(primitive);
@@ -235,7 +235,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
     loops:loops+(traced?.loops??0),paper,vertices:combined,units:10,groups,precision:{stops,regions:true,...(depth===8?{bits:8}:{})}};
 }
 
-function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alpha,coverageSize,ink,flat){
+function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alpha,coverageSize,ink,flat,opaque){
   new Uint32Array(precision.memory.buffer,buffer,len).set(raw.subarray(index,index+len));
   const args=[buffer,len,w,labels,n,alpha,coverageSize,ink,out,6];
   const type=(flat && precision.kt8_straight_stroke(...args)) || precision.kt8_primitive(...args) ||
@@ -246,6 +246,10 @@ function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alph
     return;
   }
   if(!flat)return;
+  if(opaque && precision.kt8_line_crossing(...args.slice(0,-1),10)===2){
+    const values=Array.from(new Float64Array(precision.memory.buffer,out,10));
+    if(values.every(Number.isFinite))return [8,...values];
+  }
   const segments=precision.kt8_organic_stroke(...args.slice(0,-1),organicStrokeWords);
   if(segments>=1 && segments<=organicStrokeSegments){
     const values=Array.from(new Float64Array(precision.memory.buffer,out,3+6*segments));
@@ -264,6 +268,11 @@ function precisionStrokeCurves(contour){
 
 function precisionStrokeVertices(contour,vertices,index=vertices.length){
   if(contour[0]<4)return 0;
+  if(contour[0]===8){
+    precisionStrokeVertices([4,...contour.slice(1,6)],vertices,index);
+    precisionStrokeVertices([4,...contour.slice(6)],vertices,index+2);
+    return 4;
+  }
   if(contour[0]===7){
     const segments=(contour.length-5)/9;
     const axis=contour[1];
@@ -396,12 +405,13 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
     for(const shell of shells){
       if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
       const primitive=!shell.children.length && shell.len<=primitiveCapacity &&
-        precisionPrimitive(precision,primitiveBuffer,primitiveBuffer+4*primitiveCapacity,raw,shell,w,labels,n,alpha,n,1,paint.length===1);
+        precisionPrimitive(precision,primitiveBuffer,primitiveBuffer+4*primitiveCapacity,raw,shell,w,labels,n,alpha,n,1,paint.length===1,stops[paint[0]][3]===65535);
       if(primitive){
         if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
         nodes+=precisionStrokeVertices(primitive,vertices);
         if(primitive[0]>=4){
-          if(primitive[0]<7)loops--;
+          if(primitive[0]!==7)loops--;
+          if(primitive[0]===8)shapes++;
           hasStroke=true;
         }
         curves+=precisionStrokeCurves(primitive);

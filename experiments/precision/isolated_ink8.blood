@@ -25,7 +25,9 @@ pub fn isolated_ink8(data: [u8], w: u32, h: u32, mut masks: [u8], mut paints: [f
     for part in parts.view_of() {
         let component = points[part.start..part.end]
         let .Some(paint) = flat_layer_paint8(pixels, width, component) else { return 0 }
-        if paint[3] != 1.0 || !flat_layer_coverage8(pixels, width, component, paint, true, mut coverage) {
+        // Acute concave corners can carry partial alpha a few cells
+        // inside the nonzero silhouette.
+        if paint[3] != 1.0 || !flat_layer_coverage8(pixels, width, component, paint, true, 3, mut coverage) {
             return 0
         }
         palette.push(paint)

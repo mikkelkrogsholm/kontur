@@ -39,7 +39,7 @@ priv fn fit_detached_part8(pixels: [u8], samples: [u16], width: u64, component: 
                           mut marks: [u8], mut coverage: [u8], mut model: [f64], mut profile: Profile8) -> bool {
     match flat_layer_paint8(pixels, width, component) {
         .Some(paint) => {
-            if flat_layer_coverage8(pixels, width, component, paint, tips, mut coverage) {
+            if flat_layer_coverage8(pixels, width, component, paint, tips, 1, mut coverage) {
                 let rgba = [paint[0], paint[1], paint[2], 255.0 * paint[3]]
                 fit_colors(4, true, rgba, rgba, mut model)
                 return true

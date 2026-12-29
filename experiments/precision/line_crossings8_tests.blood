@@ -1,0 +1,92 @@
+namespace kontur_precision.tests
+
+priv fn cross_test_coverage8(line: [f64; 5], x: f64, y: f64) -> f64 {
+    let ux = line[2] - line[0]
+    let uy = line[3] - line[1]
+    let t = std.num.clamp(((x - line[0]) * ux + (y - line[1]) * uy) / (ux * ux + uy * uy), 0.0, 1.0)
+    let dx = x - line[0] - t * ux
+    let dy = y - line[1] - t * uy
+    let d = std.f64.sqrt(dx * dx + dy * dy)
+    if d < 1e-8 { return 1.0 }
+    let nx = if dx < 0.0 { -dx / d } else { dx / d }
+    let ny = if dy < 0.0 { -dy / d } else { dy / d }
+    let a = std.num.max(nx, ny)
+    let b = std.num.min(nx, ny)
+    let p = (a + b) * 0.5 - (d - line[4])
+    if p <= 0.0 { return 0.0 }
+    if p >= a + b { return 1.0 }
+    if p < b { return p * p / (2.0 * a * b) }
+    if p <= a { return (p - 0.5 * b) / a }
+    let rest = a + b - p
+    1.0 - rest * rest / (2.0 * a * b)
+}
+
+priv fn cross_test_raster8(a: [f64; 5], b: [f64; 5], mut labels: [u8], mut coverage: [u8]) {
+    for y in 0..96u64 {
+        for x in 0..128u64 {
+            let am = cross_test_coverage8(a, x.to_f64() + 0.5, y.to_f64() + 0.5)
+            let bm = cross_test_coverage8(b, x.to_f64() + 0.5, y.to_f64() + 0.5)
+            let p = y * 128 + x
+            coverage[p] = (255.0 * (am + (1.0 - am) * bm) + 0.5).to_u8()
+            labels[p] = if coverage[p] >= 128 { 1 } else { 0 }
+        }
+    }
+}
+
+priv fn cross_test_shell8(labels: [u8]) -> Vec<u32> {
+    let points = Vec.with_capacity<u32>(768)
+    let start = for i in 0..labels.len() {
+        if labels[i] == 1 { break i }
+    } else { 0 }
+    let x = (start % 128).to_i64()
+    let y = (start / 128).to_i64()
+    let heading = 3u64
+    let dx = [1i64, 0, -1, 0]
+    let dy = [0i64, 1, 0, -1]
+    let offset_x = [0i64, -1, -1, 0]
+    let offset_y = [0i64, 0, -1, -1]
+    for _ in 0..768 {
+        points.push((y.to_u32() << 16) | x.to_u32())
+        let turn = for t in [1u64, 0, 3] {
+            let next = (heading + t) % 4
+            let a = x + offset_x[next]
+            let b = y + offset_y[next]
+            let inside = (b * 128 + a).to_u64()
+            let outside = ((b - dx[next]) * 128 + a + dy[next]).to_u64()
+            if labels[inside] == 1 && labels[outside] == 0 { break next }
+        } else { 4 }
+        if turn == 4 { break }
+        heading = turn
+        x += dx[heading]
+        y += dy[heading]
+        if (y * 128 + x).to_u64() == start { break }
+    }
+    move points
+}
+
+test "line crossing recovers both independently editable widths" {
+    let labels: [u8; 12288] = [0; 12288]
+    let coverage: [u8; 12288] = [0; 12288]
+    cross_test_raster8([14.0, 22.0, 112.0, 73.0, 3.75], [29.0, 80.0, 105.0, 11.0, 5.0],
+        mut labels, mut coverage)
+    let shell = cross_test_shell8(labels)
+    let result: [f64; 10] = [0.0; 10]
+    assert kontur_precision.line_crossing8(shell.view_of(), 128, labels, coverage, 1, mut result) == 2
+    assert result[0] > 13.6 && result[0] < 14.4 && result[2] > 111.6 && result[2] < 112.4
+    assert result[4] > 7.3 && result[4] < 7.7 && result[9] > 9.8 && result[9] < 10.2
+
+    // A unit-step outer shell alone cannot prove the ink is intact.
+    labels[46 * 128 + 65] = 0
+    coverage[46 * 128 + 65] = 0
+    assert kontur_precision.line_crossing8(shell.view_of(), 128, labels, coverage, 1, mut result) == 0
+}
+
+test "line crossing rejects a three-armed junction" {
+    let labels: [u8; 12288] = [0; 12288]
+    let coverage: [u8; 12288] = [0; 12288]
+    cross_test_raster8([14.0, 25.0, 110.0, 58.0, 4.0], [62.0, 41.5, 65.0, 83.0, 4.0],
+        mut labels, mut coverage)
+    let shell = cross_test_shell8(labels)
+    let result: [f64; 10] = [0.0; 10]
+    assert kontur_precision.line_crossing8(shell.view_of(), 128, labels, coverage, 1, mut result) == 0
+}
