@@ -98,3 +98,31 @@ test "8-bit profile rejects color variation across the ramp and keeps caller buf
     for value in coverage { assert value == 99 }
     for value in profile { assert value == -1.0 }
 }
+
+test "8-bit profile retains a narrow crest supported by the slopes on both sides" {
+    let pixels: Vec<u8> = []
+    for y in 0..24u32 {
+        for x in 0..72u32 {
+            let red = (if x < 30 { 70 + 2 * x } else { 128 - 2 * (x - 30) }).to_u8()
+            let alpha: u8 = if y >= 4 && y < 20 { 255 } else { 0 }
+            for channel in [red, 88, 98, alpha] { pixels.push(channel) }
+        }
+    }
+    let data = image.png_encode(image.Image { w: 72, h: 24, pixels: move pixels })?
+    let ids: [u8; 1728] = [99; 1728]
+    let models: [f64; 12] = [-1.0; 12]
+    let coverage: [u8; 1728] = [99; 1728]
+    let profile: [f64; 31] = [-1.0; 31]
+    assert kontur_precision.outline_profiles8(data.view_of(), 72, 24, mut ids, mut models, mut coverage, mut profile) == 1
+    assert profile[0] == 2.0
+    assert_close(profile[1], (29.5 - models[0]) / (models[2] - models[0]))
+    assert_close(profile[6], (30.5 - models[0]) / (models[2] - models[0]))
+    assert_close(profile[2], 128.0 * 257.0)
+    assert_close(profile[7], 128.0 * 257.0)
+    for x in 0..72u64 {
+        let t = (x.to_f64() + 0.5 - models[0]) / (models[2] - models[0])
+        let value = profile_color8(models, profile, t, 0) / 257.0
+        let expected = if x < 30 { 70 + 2 * x } else { 128 - 2 * (x - 30) }
+        assert_close(value, expected.to_f64())
+    }
+}
