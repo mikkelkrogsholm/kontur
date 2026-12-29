@@ -149,7 +149,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
     }
     image=[source,4*n,map,n,inks,count+1,w,0];
   }
-  const vertices=[];
+  const vertices=[],strokes=[];
   let nodes=0,shapes=0,curves=0,loops=0;
   let hasPrimitive=false;
   let buffer=0,bufferLength=0;
@@ -182,6 +182,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
           if(primitive){
             hasPrimitive=true;
             shapes++;
+            if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
             nodes+=precisionStrokeVertices(primitive,vertices);
             if(primitive[0]>=4)loops--;
             if(primitive[0]===5)curves++;
@@ -219,6 +220,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
       if(!paper && group.ink===traced.paper)paper=ink;
     }
   }
+  precisionReflectStrokes(precision,stops,strokes,vertices);
   const combined=new Uint32Array(nodes+(traced?.nodes??0));
   combined.set(vertices);
   if(traced)combined.set(traced.vertices,nodes);
@@ -238,11 +240,41 @@ function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alph
   if(values.every(Number.isFinite))return [type,...values];
 }
 
-function precisionStrokeVertices(contour,vertices){
+function precisionStrokeVertices(contour,vertices,index=vertices.length){
   if(contour[0]<4)return 0;
   const [,x1,y1,x2,y2]=contour;
-  vertices.push(Math.round(10*x1)+(Math.round(10*y1)<<16),Math.round(10*x2)+(Math.round(10*y2)<<16));
+  vertices[index]=Math.round(10*x1)+(Math.round(10*y1)<<16);
+  vertices[index+1]=Math.round(10*x2)+(Math.round(10*y2)<<16);
   return 2;
+}
+
+function precisionReflectStrokes(precision,stops,strokes,vertices){
+  if(strokes.length<2)return;
+  const colors=new Map();
+  for(const stroke of strokes){
+    const color=stops[stroke.paint].join(',');
+    if(!colors.has(color))colors.set(color,[]);
+    colors.get(color).push(stroke);
+  }
+  const stride=6;
+  const capacity=Math.max(...Array.from(colors.values(),group=>group.length));
+  if(capacity<2)return;
+  const buffer=precision.blood_alloc(8*stride*capacity,16)>>>0;
+  if(!buffer)return;
+  for(const group of colors.values()){
+    if(group.length<2)continue;
+    const size=stride*group.length;
+    let data=new Float64Array(precision.memory.buffer,buffer,size);
+    for(const [i,{primitive}] of group.entries())data.set(primitive.slice(1),stride*i);
+    if(!precision.kt8_reflect_strokes(buffer,size))continue;
+    data=new Float64Array(precision.memory.buffer,buffer,size);
+    for(const [i,{primitive,vertex}] of group.entries()){
+      const start=stride*i;
+      if(!data[start+5])continue;
+      for(let j=0;j<stride;j++)primitive[j+1]=data[start+j];
+      precisionStrokeVertices(primitive,vertices,vertex);
+    }
+  }
 }
 
 function tracePrecisionLayers(precision,src,length,{id,w,h,options}){
@@ -284,7 +316,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
   if(!map || !source || !inks || !output)return;
   const image=[source,4*n,map,n,inks,2,w,0];
   const settings={...options,limit:13,compact:true,tolerance:.2+.5*(options.tolerance-.2)};
-  const vertices=[];
+  const vertices=[],strokes=[];
   let buffer=0,bufferLength=0,nodes=0,shapes=0,curves=0,loops=0;
   for(let i=0;i<groups.length;i++){
     // Each contour consumes its own unattenuated coverage, so the back
@@ -319,6 +351,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
       const primitive=!shell.children.length && shell.len<=primitiveCapacity &&
         precisionPrimitive(precision,primitiveBuffer,primitiveBuffer+4*primitiveCapacity,raw,shell,w,labels,n,alpha,n,1,paint.length===1);
       if(primitive){
+        if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
         nodes+=precisionStrokeVertices(primitive,vertices);
         if(primitive[0]>=4)loops--;
         if(primitive[0]===5)curves++;
@@ -339,6 +372,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
     }
     shapes+=paths.length;
   }
+  precisionReflectStrokes(precision,stops,strokes,vertices);
   return {nodes,shapes,curves,loops,paper:0,vertices:Uint32Array.from(vertices),units:10,groups,
     precision:{stops,regions:true,bits:8}};
 }

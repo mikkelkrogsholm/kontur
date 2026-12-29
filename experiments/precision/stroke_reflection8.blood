@@ -1,0 +1,128 @@
+namespace kontur_precision
+
+priv const MIRROR_STRIDE8: u64 = 6
+priv const MIRROR_OFFSET8: f64 = 0.3
+priv const SVG_COORDINATE_SCALE8: f64 = 100000.0
+
+@derive(Copy)
+priv struct StrokeMatch8 {
+    peer: u64 = 0
+    axis: u64 = 0
+    reverse: bool = false
+    count: u64 = 0
+}
+
+priv fn stroke_midpoint8(strokes: [f64], base: u64, axis: u64) -> f64 {
+    0.5 * (strokes[base + axis] + strokes[base + axis + 2])
+}
+
+priv fn matches_reflection8(strokes: [f64], a: u64, b: u64, axis: u64, reverse: bool) -> bool {
+    let cross_axis = 1 - axis
+    let b0 = b + (if reverse { 2u64 } else { 0u64 })
+    let b1 = b + (if reverse { 0u64 } else { 2u64 })
+    let sum0 = strokes[a + axis] + strokes[b0 + axis]
+    let sum1 = strokes[a + axis + 2] + strokes[b1 + axis]
+    if magnitude(sum0 - sum1) > MIRROR_OFFSET8 ||
+        magnitude(strokes[a + cross_axis] - strokes[b0 + cross_axis]) > MIRROR_OFFSET8 ||
+        magnitude(strokes[a + cross_axis + 2] - strokes[b1 + cross_axis]) > MIRROR_OFFSET8 { return false }
+    let center = 0.25 * (sum0 + sum1)
+    let side = if strokes[a + axis] < center { 1.0 } else { -1.0 }
+    let clearance = 0.5 * std.num.max(strokes[a + 4], strokes[b + 4])
+    (center - strokes[a + axis]) * side > clearance &&
+        (center - strokes[a + axis + 2]) * side > clearance &&
+        (strokes[b0 + axis] - center) * side > clearance &&
+        (strokes[b1 + axis] - center) * side > clearance
+}
+
+priv fn find_stroke_matches8(strokes: [f64], mut matches: [StrokeMatch8], axis: u64) {
+    let count = matches.len()
+    let cross_axis = 1 - axis
+    let heads = Vec.filled<u64>(4097, count)
+    let next = Vec.filled<u64>(count, count)
+    // Candidate midpoints must agree along the axis that stays unchanged.
+    for i in 0..count {
+        let bucket = stroke_midpoint8(strokes, MIRROR_STRIDE8 * i, cross_axis).to_u64()
+        next[i] = heads[bucket]
+        heads[bucket] = i
+    }
+    for i in 0..count {
+        let a = MIRROR_STRIDE8 * i
+        let midpoint = stroke_midpoint8(strokes, a, cross_axis)
+        let first = std.num.max(0.0, midpoint - MIRROR_OFFSET8).to_u64()
+        let last = std.num.min(4096.0, midpoint + MIRROR_OFFSET8).to_u64()
+        for bucket in first..last + 1 {
+            let j = heads[bucket]
+            while j > i && j < count {
+                let b = MIRROR_STRIDE8 * j
+                if (matches[i].count < 2 || matches[j].count < 2) &&
+                    magnitude(strokes[a + 4] - strokes[b + 4]) <= 0.15 {
+                    let direct = matches_reflection8(strokes, a, b, axis, false)
+                    let reverse = matches_reflection8(strokes, a, b, axis, true)
+                    let found = if direct { 1u64 } else { 0u64 }
+                    found += if reverse { 1u64 } else { 0u64 }
+                    if found != 0 {
+                        matches[i] = StrokeMatch8 { peer: j, axis, reverse, count: matches[i].count + found }
+                        matches[j] = StrokeMatch8 { peer: i, axis, reverse, count: matches[j].count + found }
+                    }
+                }
+                j = next[j]
+            }
+        }
+    }
+}
+
+// Use the same coordinate precision as the regional SVG. Average the two
+// center estimates before drawing each endpoint on its side of that axis.
+priv fn mirror_units8(value: f64) -> f64 {
+    (value * SVG_COORDINATE_SCALE8 + 0.5).to_u64().to_f64()
+}
+
+priv fn fit_stroke_reflection8(mut strokes: [f64], a: u64, b: u64, pair: StrokeMatch8) {
+    let axis = pair.axis
+    let cross_axis = 1 - axis
+    let twice_center = mirror_units8(stroke_midpoint8(strokes, a, axis) + stroke_midpoint8(strokes, b, axis))
+    for end in [0u64, 2u64] {
+        let pa = a + end
+        let pb = b + (if pair.reverse { 2 - end } else { end })
+        let tangent = 0.5 * (strokes[pa + cross_axis] + strokes[pb + cross_axis])
+        let coordinate = mirror_units8(0.5 * (strokes[pa + axis] + twice_center / SVG_COORDINATE_SCALE8 - strokes[pb + axis]))
+        strokes[pa + axis] = coordinate / SVG_COORDINATE_SCALE8
+        strokes[pb + axis] = (twice_center - coordinate) / SVG_COORDINATE_SCALE8
+        strokes[pa + cross_axis] = tangent
+        strokes[pb + cross_axis] = tangent
+    }
+    let width = 0.5 * (strokes[a + 4] + strokes[b + 4])
+    strokes[a + 4] = width
+    strokes[b + 4] = width
+    strokes[a + 5] = (axis + 1).to_f64()
+    strokes[b + 5] = (axis + 1).to_f64()
+}
+
+// Each input stroke is two endpoints, its width and a zero marker. The
+// caller submits one color at a time. Markers 1 and 2 identify the reflected
+// coordinate. Every unique pair is fitted in place without reordering.
+@export("kt8_reflect_strokes")
+pub fn reflect_strokes8(mut strokes: [f64]) -> u32 {
+    let count = strokes.len() / MIRROR_STRIDE8
+    if count < 2 || count > 15000 || strokes.len() % MIRROR_STRIDE8 != 0 { return 0 }
+    for i in 0..count {
+        let base = i * MIRROR_STRIDE8
+        for j in 0..5u64 {
+            let value = strokes[base + j]
+            if !(value > 0.0 && value <= 4096.0) { return 0 }
+        }
+        if strokes[base + 4] < 2.5 || strokes[base + 5] != 0.0 { return 0 }
+    }
+    let matches = Vec.filled<StrokeMatch8>(count, StrokeMatch8 {})
+    for axis in 0..2u64 {
+        find_stroke_matches8(strokes, mut matches.items.slice_mut(0, count), axis)
+    }
+    let pairs = 0u32
+    for i in 0..count {
+        let pair = matches[i]
+        if pair.count != 1 || pair.peer <= i || matches[pair.peer].count != 1 { continue }
+        fit_stroke_reflection8(mut strokes, i * MIRROR_STRIDE8, pair.peer * MIRROR_STRIDE8, pair)
+        pairs += 1
+    }
+    pairs
+}

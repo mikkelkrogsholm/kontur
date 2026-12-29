@@ -1,0 +1,34 @@
+namespace kontur_precision.tests
+
+test "stroke reflection shares width and coordinates across either axis" {
+    let vertical: [f64; 12] = [35.02, 55.02, 115.98, 171.98, 9.99, 0.0,
+                               285.0, 55.0, 204.0, 172.0, 10.01, 0.0]
+    assert kontur_precision.reflect_strokes8(mut vertical) == 1
+    assert vertical[5] == 1.0 && vertical[11] == 1.0
+    assert vertical[1] == vertical[7] && vertical[3] == vertical[9]
+    assert vertical[0] + vertical[6] == vertical[2] + vertical[8]
+    assert vertical[0] + vertical[6] == 320.0
+    assert vertical[4] == 10.0 && vertical[10] == 10.0
+
+    let horizontal: [f64; 12] = [30.0, 45.0, 100.0, 80.0, 5.0, 0.0,
+                                 100.0, 220.0, 30.0, 255.0, 5.0, 0.0]
+    assert kontur_precision.reflect_strokes8(mut horizontal) == 1
+    assert horizontal[5] == 2.0 && horizontal[11] == 2.0
+    assert horizontal[0] == horizontal[8] && horizontal[2] == horizontal[6]
+    assert horizontal[1] + horizontal[9] == 300.0
+    assert horizontal[3] + horizontal[7] == 300.0
+}
+
+test "stroke reflection retains skewed, unequal, overlapping and ambiguous strokes" {
+    for mode in 0..4u64 {
+        let strokes: [f64; 18] = [35.0, 55.0, 116.0, 172.0, 10.0, 0.0,
+                                  285.0, 55.0, 204.0, 172.0, 10.0, 0.0,
+                                  325.0, 55.0, 244.0, 172.0, 10.0, 0.0]
+        if mode == 0 { strokes[8] = 201.0; strokes[9] = 173.0 }
+        if mode == 1 { strokes[10] = 10.4 }
+        if mode == 2 { strokes[6] = 195.0; strokes[8] = 114.0 }
+        let length = if mode < 3 { 12u64 } else { 18u64 }
+        assert kontur_precision.reflect_strokes8(mut strokes[..length]) == 0
+        assert strokes[5] == 0.0 && strokes[11] == 0.0 && strokes[17] == 0.0
+    }
+}
