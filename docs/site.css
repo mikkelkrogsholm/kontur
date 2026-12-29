@@ -177,3 +177,13 @@ h2 { font-size: clamp(2.6rem, 5.4vw, 5.25rem); }
   .site-header nav { width: 100%; justify-content: space-between; }
   .viewer-tools { padding-inline: .5rem; }
 }
+
+.detail-proof { grid-column:1/-1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1rem; scroll-margin-top:2rem }
+.detail-proof .proof-label { grid-column:span 2; border-top:1px solid #d8cde9; padding-top:1rem }
+.proof-label span { display:block; font-size:.9rem; color:var(--muted) }
+.detail-proof a { font-size:.88rem; font-weight:650; color:var(--accent) }
+.detail-proof img { display:block; width:100%; height:auto; background:white; border-radius:.75rem; margin-bottom:.45rem }
+@media (max-width:680px) {
+  .detail-proof { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .detail-proof .proof-label:nth-child(2) { grid-row:3 }
+}

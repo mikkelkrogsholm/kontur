@@ -1,10 +1,14 @@
-> **Development note for 0.12.0** · Smooth pen strokes in eligible PNGs can now become editable cubic paths. [Freehand examples and limitations](eksempel/0.12/README.md)
+# Kontur 0.13.0 user guide
 
-# Kontur 0.9.0 user guide
+[**Download Kontur 0.13.0**](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.13.0/Kontur.zip) · [App with six examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.13.0/Kontur-0.13.zip) · [Twenty-image test](tests/objects/README.md) · [Development workflow](AGENTS.md) · [Project README](README.md)
 
-[**Download Kontur 0.9.0**](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur.zip) · [App with six examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur-0.9.zip) · [Twenty-image test](tests/objects/README.md) · [Development workflow](AGENTS.md) · [Project README](README.md)
+Kontur converts PNG, JPG and WebP images to SVG with editable curves and strokes. Unzip the download and open `Kontur.html` in a recent browser. Puffin opens automatically. Choose **Harbor** from the **Example** menu or add `#harbor` after the filename in the address bar. You can copy the HTML file to another computer. It contains the entire app and both examples, and all image processing happens on your device.
 
-Kontur converts PNG, JPG and WebP images to SVG with closed, editable curves. Unzip the download and open `Kontur.html` in a recent browser. Puffin opens automatically. Choose **Harbor** from the **Example** menu or add `#harbor` after the filename in the address bar. You can copy the HTML file to another computer. It contains the entire app and both examples, and all image processing happens on your device.
+### Fine marks and strokes
+
+Start with the automatic profile. If a small mark disappears, lower **Remove small specks** to 0 and inspect the result at full size. On a noisy scan, raise it above 10 px² to apply the area filter without the small-mark protection. Dense clusters or soft dust can still look like artwork. Compare the export before saving.
+
+Suitable isolated pen strokes can become editable centerlines. Some three-way junctions export as separate paths. Complex or masked drawings may keep a single outline. See the [examples and measurements](eksempel/0.13/README.md).
 
 ![Harbor in Compare mode, with the original on the left and the SVG on the right.](docs/kontur-app.png)
 

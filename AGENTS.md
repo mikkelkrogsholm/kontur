@@ -34,3 +34,5 @@ For [Kontur 0.10](eksempel/0.10/README.md), follow the [joint run](tests/adaptiv
 For [Kontur 0.11](eksempel/0.11/README.md), follow the [stroke tests](tests/strokes/README.md) after every engine change. Keep the 20 images and five Fontur designs fixed. Compare each candidate with 0.10 and the previous best, then inspect the extra centerline probes and rerender edits. Keep the personal samples outside this repository.
 
 For [Kontur 0.12](eksempel/0.12/README.md), follow the [freehand tests](tests/freehand/README.md) for each engine change. Compare all 25 images and five Fontur designs with the locked 0.11 build and the last accepted trial. Inspect the downloaded SVGs and rerender edits. Keep personal samples outside this repository.
+
+For [Kontur 0.13](eksempel/0.13/README.md), retain all 30 image and five Fontur measurements. Add the [topology panel](tests/topology/README.md) to the 25 freehand controls. Run the [detail checks](tests/details/README.md) on the final offline app. Check the ZIP contents against the measured HTML before publishing.

@@ -1,6 +1,4 @@
-> **Local development build 0.12.0** · [Freehand strokes and measurements](eksempel/0.12/README.md) · [Centerlines and symmetry](eksempel/0.11/README.md). Public links below point to release 0.9.0.
-
-# Kontur 0.9.0
+# Kontur 0.13.0
 
 <p align="center">
   <img src="docs/kontur.png" alt="Kontur. From pixels to curves. PNG, JPG and WebP to SVG." width="100%">
@@ -15,8 +13,16 @@ Kontur converts PNG, JPG and WebP images into editable SVGs. Its image tracer is
 </p>
 
 <p align="center">
-  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.9.0 offline ZIP" width="274" height="50"></a>
+  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.13.0/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.13.0 offline ZIP" width="274" height="50"></a>
 </p>
+
+## Keep the dots. Lose the dust.
+
+A row of small dots can be the scale on a dial. Scattered pixels of the same size can be dust. Kontur 0.13 checks how the edge fades and whether nearby marks repeat before filtering them out. In the [detail tests](tests/details/README.md), it keeps all 29 parts of a dotted drawing and filters 80 stray specks from a separate logo.
+
+This release also adds [editable centerlines and symmetry](eksempel/0.11/README.md), [freehand strokes](eksempel/0.12/README.md) and separate arms on suitable branching paths. It improves overlapping translucent outlines and keeps straight sides on sloping polygons.
+
+[Read the 0.13 measurements](eksempel/0.13/README.md) · [Download the app with six PNG and SVG pairs](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.13.0/Kontur-0.13.zip)
 
 ## What happens if you take the ring off the planet?
 
@@ -24,7 +30,7 @@ Kontur converts PNG, JPG and WebP images into editable SVGs. Its image tracer is
 
 [Open the interactive comparison](https://mikkelkrogsholm.github.io/kontur/Compare.html#nova) and click **Hide the orbit**. The light on the planet continues underneath the ring. Kontur recovered both from one flat PNG. The planet is a circle with a radial gradient. The orbit is a separate path with its own color and opacity stops.
 
-Version **0.9.0** can recover straight and radial gradients, overlapping translucent shapes, circles, ellipses and rounded rectangles from suitable PNGs. It also reads the original samples in supported 16-bit PNGs. Open a file with the default settings, edit a swatch, then move or resize individual shapes in your SVG editor.
+Version **0.13.0** can recover straight and radial gradients, overlapping translucent shapes, circles, ellipses and rounded rectangles from suitable PNGs. It also reads the original samples in supported 16-bit PNGs. Open a file with the default settings, edit a swatch, then move or resize individual shapes in your SVG editor.
 
 | Drawing | SVG in the 0.8 development build | SVG in 0.9.0 |
 | --- | ---: | ---: |
@@ -34,7 +40,7 @@ Version **0.9.0** can recover straight and radial gradients, overlapping translu
 
 Across five new geometric drawings, SVGs used **92.6% fewer bytes**. Across all twenty test images, including the detailed harbor scene, the saving was **1.5%**. The measurements compare uncompressed Chromium downloads with the 0.8 development build. Complex artwork can still produce large files.
 
-[Get the app with six editable examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur-0.9.zip) · [Nova PNG](tests/gradients/art/nova.png) · [SVG with the orbit hidden](eksempel/0.9/nova-edited.svg) · [Full results](eksempel/0.9/README.md)
+[Get the app with six editable examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.13.0/Kontur-0.13.zip) · [Nova PNG](tests/gradients/art/nova.png) · [SVG with the orbit hidden](eksempel/0.9/nova-edited.svg) · [Full results](eksempel/0.9/README.md)
 
 ## From painting to SVG
 
@@ -122,6 +128,7 @@ npm ci
 (cd experiments/precision && blood pkg fetch)
 npx playwright-core install --only-shell chromium
 npm test
+npm run test:details
 ```
 
 `./build.sh` builds the complete offline app in `Kontur.html` and measures the original five pictures. `npm test` exercises both Blood packages, all twenty images, the browser interface and edits to actual SVG downloads. The suite checks appearance on white and black backgrounds, transparency, color steps, shape counts, path anchors and file size.
