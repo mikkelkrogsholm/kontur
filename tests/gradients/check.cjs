@@ -81,3 +81,4 @@ module.exports=async function measure(browser,app,dir,trace,standard,probes,engi
   assert.ok(total(art,'nodes')<=total(old,'nodes')*0.60,'Point target');
   assert.ok(total(art,'steps')<total(old,'steps'),'Banding target');
 };
+module.exports.checkEditor=check;

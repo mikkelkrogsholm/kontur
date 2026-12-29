@@ -4,6 +4,10 @@
 
 Every tracer build with `./build.sh` runs the full set. Check the results for each image. An average can hide missing small letters, thin lines, or transparency.
 
+## 0.9 development build
+
+Run `./build.sh --objects` to test [all twenty images](objects/README.md) against 0.8 and rerender edits to the downloaded SVGs. See [the results](../eksempel/0.9/README.md) and [every measured trial](../eksempel/0.9/measurements.md).
+
 ## 0.8 development build
 
 Run `./build.sh --gradients` for the [fifteen-image suite](gradients/README.md). It adds five native PNG16 controls and five new 8-bit designs. See [the results](../eksempel/0.8/README.md) and [every measured trial](../eksempel/0.8/measurements.md).

@@ -77,6 +77,12 @@ async function run(){
     return {before,after:await read(changed),changed};
    },{t,svg});
    const {before,after,changed}=sample;
+   if(t.op==='orbit'){
+     const disk=await orbit(page,changed,true);
+     results.intersection=disk;
+     assert(disk.hidden>8000 && !disk.clear && disk.recovered>=.95*disk.hidden,
+       'The orbit left marks on the planet '+JSON.stringify(disk));
+   }
    const gap=(u,v)=>Math.max(...u.map((c,i)=>Math.abs(c-v[i])));
    fs.writeFileSync(path.join(edited,name+'.svg'),changed);
    if(t.op==='move'){

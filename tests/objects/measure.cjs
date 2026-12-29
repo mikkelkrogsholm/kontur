@@ -5,9 +5,12 @@ const assert=require('node:assert/strict');
 const {createHash}=require('node:crypto');
 const pw=require('playwright-core');
 const {trace}=require('../../experiments/precision/bench.cjs');
+const {checkEditor}=require('../gradients/check.cjs');
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-const [engine='chromium',app='build/0.9/Kontur.html',folder='build/precision/'+engine+'/objects',custom]=process.argv.slice(2);
-const lines=fs.readFileSync(path.join(__dirname,custom?'holdout.sha256':'art.sha256'),'utf8').trim().split('\n');
+const args=process.argv.slice(2);
+const [engine='chromium',app='build/0.9/Kontur.html',folder='build/precision/'+engine+'/objects',custom]=args.filter(v=>!v.startsWith('--'));
+const manifest=custom?(args.includes('--validation')?'validation.sha256':'holdout.sha256'):'art.sha256';
+const lines=fs.readFileSync(path.join(__dirname,manifest),'utf8').trim().split('\n');
 
 async function run(){
   const browser=await pw[engine].launch({headless:true});
@@ -20,7 +23,8 @@ async function run(){
       const id=path.basename(file,'.png');
       assert.equal(hash(input),sha,id+' changed PNG');
       const row=await trace(browser,path.resolve(app),dir,{input,id,check:async(page,item,svg,metrics)=>{
-        metrics.regional8=await page.evaluate(()=>result.precision?.bits===8);
+        if(args.includes('--editor'))await checkEditor(page,item,svg,metrics);
+        else metrics.regional8=await page.evaluate(()=>result.precision?.bits===8);
       }});
       images[id]={...row,hash:hash(path.join(dir,id+'.svg'))};
     }

@@ -4,8 +4,8 @@
 const fs=require('node:fs');
 const pw=require('playwright-core');
 const png=fs.readFileSync('tests/gradients/art/nova.png').toString('base64');
-async function orbit(page,svg){
-  return page.evaluate(async({png,svg})=>{
+async function orbit(page,svg,edited=false){
+  return page.evaluate(async({png,svg,edited})=>{
     async function pixels(url){
       const image=new Image();
       image.src=url;
@@ -20,6 +20,30 @@ async function orbit(page,svg){
     const a=await pixels('data:image/png;base64,'+png);
     const b=await pixels('data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg));
     if(a.width!==b.width||a.height!==b.height)throw new Error('Different canvas size');
+    if(edited){
+      // Reconstruct the reference disk from the test artwork specification
+      // in ../gradients/drawings.cjs. Only the original PNG goes to Kontur.
+      // The orbit obscures part of the disk, so checking alpha alone after
+      // removing the orbit would also accept a flattened intersection.
+      const ink=[[255,248,206],[249,159,102],[230,46,105],[66,38,159]];
+      let hidden=0,recovered=0,clear=0,total=0;
+      for(let y=0;y<a.height;y++)for(let x=0;x<a.width;x++){
+        if(Math.hypot(x+.5-252,y+.5-227)>142)continue;
+        const i=4*(y*a.width+x);
+        const distance=Math.min(3,Math.hypot(x+.5-205.92,y+.5-166.52)/72);
+        const stop=Math.min(2,Math.floor(distance));
+        const expected=ink[stop].map((v,c)=>v+(distance-stop)*(ink[stop+1][c]-v));
+        const error=r=>Math.max(...expected.map((v,c)=>Math.abs(r.data[i+c]-v)));
+        if(error(a)<32)continue;
+        hidden++;
+        if(b.data[i+3]<252)clear++;
+        const e=error(b);
+        total+=e;
+        if(e<=8)recovered++;
+      }
+      if(!hidden)throw Error('Missing intersection');
+      return {hidden,recovered,clear,meanMaxError:total/hidden};
+    }
     let samples=0,present=0,accurate=0,error=0;
     for(let y=214;y<362;y++)for(let x=23;x<150;x++){
       const i=4*(y*a.width+x)+3,expected=a.data[i],alpha=b.data[i];
@@ -32,7 +56,7 @@ async function orbit(page,svg){
     }
     if(!samples)throw Error('Missing orbit samples');
     return {samples,present,accurate,alphaMAE:error/samples};
-  },{png,svg});
+  },{png,svg,edited});
 }
 module.exports=orbit;
 if(require.main===module)(async()=>{
