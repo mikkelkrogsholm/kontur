@@ -849,6 +849,7 @@ function edited(s,boxes,drops,vertices=null) {
 self.onmessage=({data})=>{
   try {
     const result=/* precision: tracePrecision(data) ||  */trace(data,(progress,profile)=>self.postMessage({id:data.id,progress,profile}));
+    separateForks(result);
     self.postMessage({id:data.id,...result},result.vertices?[result.vertices.buffer]:[]);
   }
   catch(err) {
@@ -856,3 +857,221 @@ self.onmessage=({data})=>{
     self.postMessage({id:data.id,error,tooComplex:err instanceof ComplexityError || err instanceof WebAssembly.RuntimeError});
   }
 };
+
+// Decode only closed, single-ring paths produced by fitRing and encodeRing.
+function forkEdges(d) {
+  if(typeof d!=='string'||d.length>5000||!/^M[\d. ,LlHhVvCcQq-]+Z$/.test(d))return;
+  const tokens=d.slice(1,-1).match(/[A-Za-z]|-?\d*\.?\d+/g);
+  let p=[+tokens[0],+tokens[1]],op;
+  const edges=[],first=p;
+  for(let i=2;i<tokens.length;){
+    if(isNaN(tokens[i]))op=tokens[i++];
+    const key=op?.toLowerCase(), count={h:1,v:1,l:2,q:4,c:6}[key];
+    if(!count||i+count>tokens.length)return;
+    const poly=[p],rel=op===key;
+    if(count===1){
+      const axis=key==='h'?0:1, q=p.slice();
+      q[axis]=+tokens[i++]+(rel?p[axis]:0);
+      poly.push(q);
+    }else for(let j=0;j<count;j+=2){
+      poly.push([+tokens[i++]+(rel?p[0]:0),+tokens[i++]+(rel?p[1]:0)]);
+    }
+    edges.push(poly);
+    p=poly.at(-1);
+  }
+  if(p[0]!==first[0]||p[1]!==first[1])edges.push([p,first]);
+  return edges;
+}
+
+function forkPoint(poly,t){
+  while(poly.length>1)poly=poly.slice(1).map(([x,y],i)=>[
+    poly[i][0]*(1-t)+x*t,poly[i][1]*(1-t)+y*t
+  ]);
+  return poly[0];
+}
+
+function forkPlan(d,units,wasm,budget) {
+  const edges=forkEdges(d);
+  if(!edges||edges.length<5)return;
+  const pts=edges.flat(), xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+  const x0=Math.floor(Math.min(...xs)/units)-2,y0=Math.floor(Math.min(...ys)/units)-2;
+  const w=Math.ceil(Math.max(...xs)/units)-x0+2,h=Math.ceil(Math.max(...ys)/units)-y0+2,n=w*h;
+  if(Math.min(w,h)<20||Math.max(w,h)>1024||n>budget.left)return;
+  budget.left-=n;
+  const ctx=new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});
+  ctx.setTransform(1/units,0,0,1/units,-x0,-y0);
+  const path=new Path2D(d);
+  ctx.fill(path,'evenodd');
+  const rgba=ctx.getImageData(0,0,w,h).data;
+  let area=0;
+  for(let i=3;i<rgba.length;i+=4)area+=+(rgba[i]>=128);
+  if(area>n*.49||area<60)return;
+  const e=new WebAssembly.Instance(wasm).exports;
+  e.__wasm_call_ctors?.();
+  const ptr=e.blood_alloc(n,16);
+  if(!ptr)return;
+  const mask=new Uint8Array(e.memory.buffer,ptr,n);
+  for(let i=0;i<n;i++)mask[i]=+(rgba[4*i+3]>=128);
+  if(!e.kt_thin(ptr,n,w))return;
+  const skeleton=new Uint8Array(e.memory.buffer,ptr,n);
+  const tips=[],junctions=[];
+  let length=0;
+  for(let i=0;i<n;i++)if(skeleton[i]){
+    length++;
+    const runs=e.kt_runs(ptr,n,w,i);
+    if(runs===2||runs===0)continue;
+    const p=[(x0+i%w+.5)*units,(y0+Math.floor(i/w)+.5)*units];
+    (runs===1?tips:junctions).push(p);
+  }
+  if(!junctions.length||tips.length!==3)return;
+  const hub=[0,1].map(k=>junctions.reduce((sum,p)=>sum+p[k],0)/junctions.length);
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const width=units*area/length;
+  if(junctions.some(p=>dist(p,hub)>width)||tips.some(p=>dist(p,hub)<2.5*width))return;
+  const vectors=tips.flatMap(p=>p.map((v,k)=>Math.round((v-hub[k])*10)));
+  const kind=e.kt_joint(...vectors);
+  if(!kind)return;
+  // Each tip occupies one boundary interval. Find the nearest valley between tips.
+  const samples=[];
+  for(const [i,poly] of edges.entries()){
+    const steps=Math.ceil(poly.slice(1).reduce((a,p,j)=>a+dist(poly[j],p),0)/units);
+    if(steps>budget.samples)return;
+    budget.samples-=steps;
+    for(let j=0;j<steps;j++)samples.push({at:i+j/steps,p:forkPoint(poly,j/steps)});
+  }
+  if(!samples.length)return;
+  const nearest=(list,p)=>list.reduce((a,b)=>dist(a.p,p)<dist(b.p,p)?a:b);
+  const ends=tips.map(t=>samples.indexOf(nearest(samples,t))).sort((a,b)=>a-b);
+  if(new Set(ends).size!==3)return;
+  const valleys=ends.map((start,i)=>nearest(i===2?samples.slice(start).concat(samples.slice(0,ends[0])):samples.slice(start,ends[i+1]),hub));
+  if(valleys.some(v=>dist(v.p,hub)>1.65*width))return;
+  const cuts=valleys.map(v=>v.at).sort((a,b)=>a-b);
+  const parts=splitForkEdges(edges,cuts);
+  // Check all six closing chords against the actual rounded outer arcs.
+  const boundary=parts.flatMap(part=>forkEdges(part.d).slice(0,-2));
+  for(const {points} of parts){
+    const c=points.at(-1);
+    if(!ctx.isPointInPath(path,c[0]/units-x0,c[1]/units-y0,'evenodd'))return;
+    if(!clearForkChord(points[0],c,boundary)||!clearForkChord(points.at(-2),c,boundary))return;
+  }
+  return {parts,cuts,kind,curves:parts.reduce((s,p)=>s+(p.d.match(/[CQ]/g)||[]).length,0)-edges.filter(e=>e.length>2).length};
+}
+
+function separateForks(result) {
+  if(!engine||!result.vertices||result.nodes>4500||!result.groups?.length||
+     result.mask||result.clip||result.opacity||result.gradients?.size||typeof OffscreenCanvas==='undefined')return;
+  const {precision,groups}=result,units=result.units||1;
+  if(precision){
+    if(!precision.regions||groups.some(g=>g.axis||g.radial||g.paint?.length!==1))return;
+    const paint=precision.stops[groups[0].paint[0]];
+    if(paint[3]!==65535||groups.some(g=>precision.stops[g.paint[0]].some((v,i)=>v!==paint[i])))return;
+  }else if(groups.length!==1)return;
+  const budget={left:1500000,samples:50000},extra=[],changes=[];
+  let curves=0,added=0;
+  for(const g of groups){
+    if(g.rows||g.shades?.some(c=>c&&c!==g.color))continue;
+    const paths=[];
+    for(const d of g.paths){
+      let plan;
+      try{plan=forkPlan(d,units,engine,budget)}
+      catch{return} // Optional refinement. Keep the entire unsplit result.
+      if(!plan){paths.push(d);continue}
+      const {parts,cuts}=plan;
+      for(const [i,part] of parts.entries()){
+        paths.push(part.d);
+        extra.push(part.points[0],part.points.at(-1));
+        if(!Number.isInteger(cuts[i]))extra.push(part.points[0]);
+      }
+      curves+=plan.curves;
+    }
+    if(paths.length>g.paths.length){
+      changes.push({g,paths});
+      added+=paths.length-g.paths.length;
+    }
+  }
+  if(!extra.length)return;
+  const vertices=new Uint32Array(result.nodes+extra.length);
+  vertices.set(result.vertices);
+  for(const [i,p] of extra.entries()){
+    const [x,y]=p.map(v=>Math.round(v*10/units));
+    if(!Number.isInteger(x)||!Number.isInteger(y)||Math.min(x,y)<0||Math.max(x,y)>65535)return;
+    vertices[result.nodes+i]=x+(y<<16);
+  }
+  result.shapes+=added;
+  result.loops+=added;
+  result.nodes=vertices.length;
+  result.vertices=vertices;
+  result.curves+=curves;
+  for(const {g,paths} of changes){
+    g.paths=paths;
+    if(g.shades)g.shades=paths.map(()=>g.color);
+  }
+}
+
+function splitForkEdges(edges, cuts) {
+  function split(poly, t) {
+    const left = [poly[0]], right = [poly[poly.length - 1]];
+    while (poly.length > 1) {
+      poly = poly.slice(1).map(([x, y], i) => {
+        const [px, py] = poly[i];
+        return [(1 - t) * px + t * x, (1 - t) * py + t * y];
+      });
+      left.push(poly[0]);
+      right.push(poly[poly.length - 1]);
+    }
+    return [left, right.reverse()];
+  }
+
+  const n = edges.length;
+  const rounded=p=>p.map(v=>+v.toFixed(2));
+  const corners=cuts.map(t=>rounded(forkPoint(edges[Math.floor(t)],t%1)));
+  const coords = p => p.map(v => +v.toFixed(2)).join(' ');
+  return cuts.map((start, k) => {
+    const end = cuts[(k + 1) % cuts.length];
+    const first = Math.floor(start), endEdge = Math.floor(end);
+    const last = endEdge + (k === cuts.length - 1 ? n : 0);
+    const commands = [], points = [];
+    for (let i = first; i <= last; i++) {
+      const a = i === first ? start - first : 0;
+      const b = i === last ? end - endEdge : 1;
+      if (a >= b) continue;
+      let poly = edges[i % n];
+      if (b < 1) poly = split(poly, b)[0];
+      if (a > 0) poly = split(poly, a / b)[1];
+      if (!points.length) {
+        commands.push('M ' + coords(poly[0]));
+        points.push([...poly[0]]);
+      }
+      commands.push('LQC'[poly.length - 2] + ' ' + poly.slice(1).map(coords).join(' '));
+      points.push([...poly[poly.length - 1]]);
+    }
+    // Overlap inside the joint so a pair stays connected after any deletion.
+    const hub=rounded(corners[(k+2)%3].map((v,i)=>.8*v+.1*(corners[k][i]+corners[(k+1)%3][i])));
+    commands.push('L ' + coords(hub), 'Z');
+    points.push([...hub]);
+    return {d:commands.join('').replace(/([MLQC]) /g,'$1'),points:points.map(rounded)};
+  });
+}
+
+// Test the entire open chord. In chord coordinates reject an intersection
+// whenever subdivision cannot separate the Bezier hull from the segment.
+function clearForkChord(a,b,boundary) {
+  const dx=b[0]-a[0],dy=b[1]-a[1],length=Math.hypot(dx,dy);
+  if(length<.1)return false;
+  let budget=4096;
+  function clear(poly,depth){
+    if(--budget<0)return false;
+    if(poly.every(([x])=>x<=.001)||poly.every(([x])=>x>=length-.001)||
+       poly.every(([,y])=>y>0)||poly.every(([,y])=>y<0))return true;
+    if(depth===0)return false;
+    const left=[],right=[];
+    while(poly.length){
+      left.push(poly[0]);right.unshift(poly.at(-1));
+      poly=poly.slice(1).map(([x,y],i)=>[(x+poly[i][0])/2,(y+poly[i][1])/2]);
+    }
+    return clear(left,depth-1)&&clear(right,depth-1);
+  }
+  return boundary.every(poly=>clear(poly.map(([x,y])=>[
+    ((x-a[0])*dx+(y-a[1])*dy)/length,((y-a[1])*dx-(x-a[0])*dy)/length
+  ]),24));
+}

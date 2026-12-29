@@ -8,6 +8,8 @@ const issues=[];
 assert.equal(Object.keys(rows).length,6);
 for(const [id,r] of Object.entries(rows)){
  issues.push(...regressions(id,r,base[id]));
- if(['gap','branch','window'].includes(id))assert.equal(r.shapes,base[id].shapes,id);
+ if(['gap','window'].includes(id))assert.equal(r.shapes,base[id].shapes,id);
 }
 assert.deepEqual(issues,[]);
+
+assert.equal(rows.branch.shapes,3);
