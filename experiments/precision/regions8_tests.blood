@@ -200,3 +200,40 @@ test "8-bit fringe can follow a connected point but cannot claim a detached mark
         }
     }
 }
+
+test "8-bit thin exterior mixtures can reach a supported paint without absorbing interior marks" {
+    for interior_mark in [false, true] {
+        let pixels: Vec<u8> = []
+        for y in 0..46u32 {
+            for x in 0..52u32 {
+                let a: [u8; 3] = [45, 80, 155]
+                let b: [u8; 3] = [(200 + x / 5).to_u8(), 140, 40]
+                let narrow = x == 13 && y >= 14 && y <= 35
+                let dot = interior_mark && x == 30 && y == 35
+                let portion: f64 = if y < 14 { 0.0 } else if narrow || dot {
+                    if y % 2 == 0 { 0.67 } else { 0.36 }
+                } else { 1.0 }
+                for c in 0..3 {
+                    pixels.push(((1.0 - portion) * a[c].to_f64() + portion * b[c].to_f64() + 0.5).to_u8())
+                }
+                pixels.push(if x >= 13 && x < 49 && y >= 3 && y < 42 { 255 } else { 0 })
+            }
+        }
+        let data = image.png_encode(image.Image { w: 52, h: 46, pixels: move pixels })?
+        let ids: [u8; 2392] = [99; 2392]
+        let models: [f64; 24] = [-1.0; 24]
+        let alpha: [u8; 2392] = [99; 2392]
+        let result = kontur_precision.outline8(data.view_of(), 52, 46, mut ids, mut models, mut alpha)
+        if interior_mark {
+            assert result == 0
+            for id in ids { assert id == 99 }
+            for value in models { assert value == -1.0 }
+        } else {
+            assert result == 2
+            assert ids[34 * 52 + 13] == 2
+            assert ids[35 * 52 + 13] == 1
+            assert ids[35 * 52 + 12] == 0
+        }
+        for value in alpha { assert value == 99 }
+    }
+}

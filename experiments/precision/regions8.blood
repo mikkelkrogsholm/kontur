@@ -139,6 +139,18 @@ priv fn visible_path8(samples: [u16], width: u64, x: u64, y: u64, col: u64, row:
     true
 }
 
+priv fn near_clear8(samples: [u16], width: u64, p: u64) -> bool {
+    let x = p % width
+    let y = p / width
+    let height = samples.len() / (4 * width)
+    for row in (std.num.max(y, 2) - 2)..std.num.min(y + 3, height) {
+        for col in (std.num.max(x, 2) - 2)..std.num.min(x + 3, width) {
+            if samples[4 * (row * width + col) + 3] == 0 { return true }
+        }
+    }
+    false
+}
+
 priv fn cover8(paint: [f64; 4], alpha: f64) -> [f64; 4] {
     let coverage = alpha / 255.0
     [paint[0] * coverage, paint[1] * coverage, paint[2] * coverage, alpha]
@@ -311,6 +323,13 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
         if found.error > 8.0 || (found.error > EDGE8 && found.candidates < 2) {
             let tip = recover8(samples, marks, paints, fitted_profiles.view_of(), width, p, 12)
             if tip.error < found.error { found = tip }
+        }
+        // A narrow exterior tip may have no pure pixels near its end.
+        // Demand an actual mixture with a visible seed path and the same
+        // residual as an ordinary edge. Interior marks get no wider search.
+        if found.candidates == 1 && found.error > 32.0 && near_clear8(samples, width, p) {
+            let tip = recover8(samples, marks, paints, fitted_profiles.view_of(), width, p, 24)
+            if tip.mixture && tip.error <= EDGE8 { found = tip }
         }
         if found.ink == PENDING8 { return 0 }
         if found.error > EDGE8 {
