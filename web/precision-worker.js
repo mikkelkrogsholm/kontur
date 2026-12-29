@@ -172,16 +172,19 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
     }
     let raw=new Uint32Array(e.memory.buffer,output,size);
     for(const [ink,{shells}] of layers){
-      const {paths}=groups[separate?pass:ink-1];
+      const {paths,paint}=groups[separate?pass:ink-1];
       for(const shell of shells){
         if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
         if(guide && primitiveBuffer && !shell.children.length && shell.len<=primitiveCapacity){
           const end=primitiveBuffer+4*primitiveCapacity;
-          const primitive=precisionPrimitive(precision,primitiveBuffer,end,raw,shell,w,labels,n,alpha,coverageSize,ink);
+          const primitive=precisionPrimitive(precision,primitiveBuffer,end,raw,shell,w,labels,n,alpha,coverageSize,ink,paint.length===1);
           if(guide.ids.buffer!==precision.memory.buffer)guide=edgeGuide();
           if(primitive){
             hasPrimitive=true;
             shapes++;
+            nodes+=precisionStrokeVertices(primitive,vertices);
+            if(primitive[0]===4)loops--;
+            if(nodes>30000)return;
             paths.push(primitive);
             continue;
           }
@@ -224,12 +227,20 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
     loops:loops+(traced?.loops??0),paper,vertices:combined,units:10,groups,precision:{stops,regions:true,...(depth===8?{bits:8}:{})}};
 }
 
-function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alpha,coverageSize,ink){
+function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alpha,coverageSize,ink,flat){
   new Uint32Array(precision.memory.buffer,buffer,len).set(raw.subarray(index,index+len));
-  const type=precision.kt8_primitive(buffer,len,w,labels,n,alpha,coverageSize,ink,out,6);
-  if(type<1 || type>3)return;
+  const args=[buffer,len,w,labels,n,alpha,coverageSize,ink,out,6];
+  const type=(flat && precision.kt8_straight_stroke(...args)) || precision.kt8_primitive(...args);
+  if(type<1 || type>4)return;
   const values=Array.from(new Float64Array(precision.memory.buffer,out,6));
   if(values.every(Number.isFinite))return [type,...values];
+}
+
+function precisionStrokeVertices(contour,vertices){
+  if(contour[0]!==4)return 0;
+  const [,x1,y1,x2,y2]=contour;
+  vertices.push(Math.round(10*x1)+(Math.round(10*y1)<<16),Math.round(10*x2)+(Math.round(10*y2)<<16));
+  return 2;
 }
 
 function tracePrecisionLayers(precision,src,length,{id,w,h,options}){
@@ -300,12 +311,17 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
       buffer=e.blood_alloc((7*bufferLength+2)*8,16)>>>0;
       if(!buffer)return;
     }
-    const {paths}=groups[i];
+    const {paths,paint}=groups[i];
     for(const shell of shells){
       if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
       const primitive=!shell.children.length && shell.len<=primitiveCapacity &&
-        precisionPrimitive(precision,primitiveBuffer,primitiveBuffer+4*primitiveCapacity,raw,shell,w,labels,n,alpha,n,1);
-      if(primitive)paths.push(primitive);
+        precisionPrimitive(precision,primitiveBuffer,primitiveBuffer+4*primitiveCapacity,raw,shell,w,labels,n,alpha,n,1,paint.length===1);
+      if(primitive){
+        nodes+=precisionStrokeVertices(primitive,vertices);
+        if(primitive[0]===4)loops--;
+        if(nodes>30000)return;
+        paths.push(primitive);
+      }
       else{
         let d='';
         for(const ring of [shell,...shell.children]){

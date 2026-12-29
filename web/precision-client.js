@@ -141,7 +141,14 @@ function precisionGradient(id,axis,stops,viewBox,offsets,radial){
 const precisionPrimitives=[null,['circle','cx','cy','r'],['ellipse','cx','cy','rx','ry'],
   ['rect','x','y','width','height','rx','ry']];
 
-function precisionShape(contour,fill,units){
+function precisionShape(contour,color,opacity,units){
+  if(contour[0]===4){
+    const [,x1,y1,x2,y2,width]=contour.map((value,i)=>i?precisionDecimal(value*units,4):value);
+    const strokeOpacity=opacity?' stroke-opacity="'+opacity+'"':'';
+    return '<path fill="none" stroke="'+color+'"'+strokeOpacity+' stroke-width="'+width+
+      '" stroke-linecap="round" d="M'+x1+' '+y1+'L'+x2+' '+y2+'"/>';
+  }
+  const fill=' fill="'+color+'"'+(opacity?' fill-opacity="'+opacity+'"':'');
   if(typeof contour==='string')return '<path'+fill+' d="'+contour+'"/>';
   const [type,...values]=contour;
   const [tag,...keys]=precisionPrimitives[type];
@@ -161,8 +168,8 @@ function precisionSVG(result,w,h,size){
       const gradient=axis || radial;
       if(gradient)defs.push(precisionGradient(id,axis?.map(v=>v*units),colors,viewBox,offsets,radial?.map(v=>v*units)));
       const color=gradient?'url(#'+id+')':precisionRGB(colors[0],true);
-      const opacity=!gradient && colors[0][3]<65535?' fill-opacity="'+precisionDecimal(colors[0][3]/65535,6)+'"':'';
-      for(const contour of contours)paths.push(precisionShape(contour,' fill="'+color+'"'+opacity,units));
+      const opacity=!gradient && colors[0][3]<65535?precisionDecimal(colors[0][3]/65535,6):'';
+      for(const contour of contours)paths.push(precisionShape(contour,color,opacity,units));
     }
     return '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 '+viewBox.join(' ')+
       '" fill-rule="evenodd">'+defs.join('')+paths.join('')+'</svg>\n';

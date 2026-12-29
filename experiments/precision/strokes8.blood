@@ -1,0 +1,242 @@
+namespace kontur_precision
+
+// A capsule described by its midpoint, unit direction, half length and radius.
+@derive(Copy)
+priv struct LineStroke8 {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    ux: f64 = 1.0
+    uy: f64 = 0.0
+    half: f64 = 0.0
+    radius: f64 = 0.0
+}
+
+priv fn stroke_edge8(line: LineStroke8, x: f64, y: f64) -> [f64; 3] {
+    let dx = x - line.x
+    let dy = y - line.y
+    let t = std.num.clamp(dx * line.ux + dy * line.uy, -line.half, line.half)
+    let nx = dx - t * line.ux
+    let ny = dy - t * line.uy
+    let length = std.f64.sqrt(nx * nx + ny * ny)
+    if length <= 1e-12 { return [-line.radius, -line.uy, line.ux] }
+    [length - line.radius, nx / length, ny / length]
+}
+
+priv fn stroke_samples8(edge: PrimitiveEdge8, line: LineStroke8) -> [[f64; 3]; 2] {
+    [stroke_edge8(line, edge.x - 0.5 * edge.nx, edge.y - 0.5 * edge.ny),
+     stroke_edge8(line, edge.x + 0.5 * edge.nx, edge.y + 0.5 * edge.ny)]
+}
+
+priv fn stroke_error8(edges: [PrimitiveEdge8], line: LineStroke8, stride: u64, antialias: bool) -> f64 {
+    if line.radius < 1.25 || line.half < 1.25 * line.radius { return 1e30 }
+    let error = 0.0
+    let i = 0u64
+    while i < edges.len() {
+        let edge = edges[i]
+        i += stride
+        if antialias {
+            let samples = stroke_samples8(edge, line)
+            let a = tangent_coverage8(samples[0]) - edge.inside
+            let b = tangent_coverage8(samples[1]) - edge.outside
+            error += a * a + b * b
+        } else {
+            let d = stroke_edge8(line, edge.x, edge.y)[0]
+            error += d * d
+        }
+    }
+    error
+}
+
+priv fn stroke_step8(line: LineStroke8, axis: u64, step: f64) -> LineStroke8 {
+    let next = line
+    if axis == 0 { next.x += step }
+    else if axis == 1 { next.y += step }
+    else if axis == 2 { next.half += step }
+    else if axis == 3 { next.radius += step }
+    else {
+        // Scale angular changes by the length so every step moves an endpoint
+        // approximately as far as a step along one of the coordinate axes.
+        let tilt = step / line.half
+        let inverse = 1.0 / std.f64.sqrt(1.0 + tilt * tilt)
+        next.ux = (line.ux - line.uy * tilt) * inverse
+        next.uy = (line.uy + line.ux * tilt) * inverse
+    }
+    next
+}
+
+priv fn refine_stroke8(edges: [PrimitiveEdge8], seed: LineStroke8, antialias: bool) -> LineStroke8 {
+    let line = seed
+    let stride = (edges.len() + 511) / 512
+    let error = stroke_error8(edges, line, stride, antialias)
+    let step = 1.0f64
+    while step >= 0.015625 {
+        for _ in 0..4 {
+            let previous = error
+            for axis in 0..5u64 {
+                let base = line
+                for sign in [-1.0f64, 1.0] {
+                    let next = stroke_step8(base, axis, sign * step)
+                    let score = stroke_error8(edges, next, stride, antialias)
+                    if score < error { line = next; error = score }
+                }
+            }
+            if error >= previous { break }
+        }
+        step *= 0.5
+    }
+    line
+}
+
+priv fn stroke_seed8(edges: [PrimitiveEdge8], cx: f64, cy: f64, area: f64) -> Option<LineStroke8> {
+    let xx = 0.0
+    let xy = 0.0
+    let yy = 0.0
+    for edge in edges {
+        let x = edge.x - cx
+        let y = edge.y - cy
+        xx += x * x
+        xy += x * y
+        yy += y * y
+    }
+    let spread = std.f64.sqrt((xx - yy) * (xx - yy) + 4.0 * xy * xy)
+    if spread < 0.35 * (xx + yy) { return .None }
+    let ux = if xx >= yy { xx - yy + spread } else { 2.0 * xy }
+    let uy = if xx >= yy { 2.0 * xy } else { yy - xx + spread }
+    let length = std.f64.sqrt(ux * ux + uy * uy)
+    ux /= length
+    uy /= length
+    let left = 1e20
+    let right = -1e20
+    let top = 1e20
+    let bottom = -1e20
+    for edge in edges {
+        let shift = edge.inside + edge.outside - 1.0
+        let x = edge.x + edge.nx * shift - cx
+        let y = edge.y + edge.ny * shift - cy
+        let t = x * ux + y * uy
+        let n = y * ux - x * uy
+        left = std.num.min(left, t)
+        right = std.num.max(right, t)
+        top = std.num.min(top, n)
+        bottom = std.num.max(bottom, n)
+    }
+    let span = right - left
+    // A capsule with axial span S and radius r has area 2Sr + (pi - 4)r².
+    let discriminant = span * span - 0.8584073464102069 * area
+    if discriminant <= 0.0 { return .None }
+    let radius = area / (span + std.f64.sqrt(discriminant))
+    let half = 0.5 * span - radius
+    if radius < 1.2 || half < 1.25 * radius ||
+        magnitude(0.5 * (bottom - top) - radius) > std.num.max(1.0, 0.12 * radius) { return .None }
+    let center = 0.5 * (left + right)
+    let offset = 0.5 * (top + bottom)
+    .Some(LineStroke8 { x: cx + center * ux - offset * uy, y: cy + center * uy + offset * ux,
+                        ux, uy, half, radius: std.num.max(radius, 1.25) })
+}
+
+priv fn stroke_pixel8(p: u64, labels: [u8], coverage: [u8], ink: u8) -> f64 {
+    let size = labels.len()
+    let alpha = coverage[p].to_f64() / 255.0
+    let label = labels[p]
+    if label == 0 { return alpha }
+    if coverage.len() == 3 * size {
+        let weight = coverage[2 * size + p].to_f64() / 255.0
+        if label == ink { return alpha * (1.0 - weight) }
+        if coverage[size + p] == ink { return alpha * weight }
+    }
+    if label == ink { alpha } else { 0.0 }
+}
+
+priv fn validate_stroke8(edges: [PrimitiveEdge8], line: LineStroke8, width: u64, labels: [u8],
+                         coverage: [u8], ink: u8, antialias: bool) -> bool {
+    for edge in edges {
+        let samples = stroke_samples8(edge, line)
+        if samples[0][0] > 0.12 || samples[1][0] < -0.12 { return false }
+    }
+    // Scan the full silhouette and its fringe with row ranges that follow
+    // the stroke, keeping the scan narrow even for long diagonal strokes.
+    let height = (labels.len() / width).to_f64()
+    let fringe = line.radius + 2.0
+    let yreach = line.half * magnitude(line.uy) + fringe
+    let first = std.num.max(0.0, line.y - yreach).to_u64()
+    let end = std.num.min(height, line.y + yreach + 1.0).to_u64()
+    let error = 0.0
+    for y in first..end {
+        let dy = y.to_f64() + 0.5 - line.y
+        let t0 = -line.half
+        let t1 = line.half
+        if magnitude(line.uy) > 1e-9 {
+            let a = (dy - fringe) / line.uy
+            let b = (dy + fringe) / line.uy
+            t0 = std.num.max(t0, std.num.min(a, b))
+            t1 = std.num.min(t1, std.num.max(a, b))
+        }
+        if t0 > t1 { continue }
+        let a = t0 * line.ux
+        let b = t1 * line.ux
+        let left = std.num.max(0.0, line.x + std.num.min(a, b) - fringe).to_u64()
+        let right = std.num.min(width.to_f64(), line.x + std.num.max(a, b) + fringe + 1.0).to_u64()
+        for x in left..right {
+            let p = y * width + x
+            let sample = stroke_edge8(line, x.to_f64() + 0.5, y.to_f64() + 0.5)
+            if antialias {
+                let residual = tangent_coverage8(sample) - stroke_pixel8(p, labels, coverage, ink)
+                if magnitude(residual) > 0.24 { return false }
+                error += residual * residual
+            } else if (labels[p] == ink && sample[0] > 0.12) || (labels[p] != ink && sample[0] < -0.12) {
+                return false
+            }
+        }
+    }
+    error <= 0.012 * edges.len().to_f64()
+}
+
+// Uses the same isolated, positive unit-step shell as the closed primitives.
+// The first five output words hold endpoints and stroke width in source pixels.
+@export("kt8_straight_stroke")
+pub fn straight_stroke8(points: [u32], w: u32, labels: [u8], coverage: [u8], ink: u32,
+                        mut output: [f64]) -> u32 {
+    let width = w.to_u64()
+    let size = labels.len()
+    if width < 3 || width > 4096 || size == 0 || size > MAX_PIXELS || size % width != 0 ||
+        size / width > 4096 || points.len() < 12 || points.len() > 2 * (width + size / width) ||
+        (coverage.len() != size && coverage.len() != 3 * size) || ink == 0 || ink > 254 || output.len() != 6 { return 0 }
+    let left = width
+    let right = 0u64
+    let top = size / width
+    let bottom = 0u64
+    let area = 0i64
+    let prev = points[points.len() - 1]
+    for point in points {
+        let x = (point & 65535).to_u64()
+        let y = (point >> 16).to_u64()
+        left = std.num.min(left, x)
+        right = std.num.max(right, x)
+        top = std.num.min(top, y)
+        bottom = std.num.max(bottom, y)
+        area += (prev & 65535).to_i64() * (y.to_i64() - (prev >> 16).to_i64())
+        prev = point
+    }
+    if left == 0 || top == 0 || right >= width || bottom >= size / width || area <= 0 ||
+        points.len() != 2 * (right - left + bottom - top) { return 0 }
+    let edges = Vec.with_capacity<PrimitiveEdge8>(points.len())
+    if !primitive_edges8(points, width, labels, coverage, ink.to_u8(), mut edges) { return 0 }
+    let samples = edges.view_of()
+    let transitions = 0u64
+    for edge in samples {
+        if edge.inside < 1.0 || edge.outside > 0.0 { transitions += 1 }
+    }
+    let antialias = 8 * transitions >= samples.len()
+    let cx = 0.5 * (left + right).to_f64()
+    let cy = 0.5 * (top + bottom).to_f64()
+    let .Some(seed) = stroke_seed8(samples, cx, cy, area.to_f64()) else { return 0 }
+    let line = refine_stroke8(samples, seed, antialias)
+    if !validate_stroke8(samples, line, width, labels, coverage, ink.to_u8(), antialias) { return 0 }
+    output[0] = line.x - line.half * line.ux
+    output[1] = line.y - line.half * line.uy
+    output[2] = line.x + line.half * line.ux
+    output[3] = line.y + line.half * line.uy
+    output[4] = 2.0 * line.radius
+    output[5] = 0.0
+    4
+}
