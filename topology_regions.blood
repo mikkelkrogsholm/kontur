@@ -1,0 +1,54 @@
+namespace kontur
+
+@export("kt_regions")
+pub fn topology_regions(mask: [u8], width: u32, holes: u32) -> u32 {
+    let w = width.to_u64()
+    let n = mask.len()
+    if holes > 1 || w == 0 || w > 4096 || n == 0 || n > 4194304 { return 0 }
+    if n % w != 0 { return 0 }
+    let h = n / w
+    if h > 4096 { return 0 }
+
+    let target = if holes == 1 { 0u8 } else { 1u8 }
+    let seen = Vec.filled<u8>(n, 0)
+    let queue = Vec.filled<u32>(n, 0)
+    let count = 0u32
+
+    for p in 0..n {
+        if seen[p] != 0 || mask[p] != target { continue }
+        seen[p] = 1
+        queue[0] = p.to_u32()
+        let head = 0u64
+        let tail = 1u64
+        let touches_frame = false
+
+        while head < tail {
+            let q = queue[head].to_u64()
+            head += 1
+            let x = q % w
+            let y = q / w
+            if x == 0 || x + 1 == w || y == 0 || y + 1 == h {
+                touches_frame = true
+            }
+
+            // Clip the neighborhood to the raster; holes use only edge neighbors.
+            let left = if x > 0 { x - 1 } else { x }
+            let right = if x + 1 < w { x + 1 } else { x }
+            let top = if y > 0 { y - 1 } else { y }
+            let bottom = if y + 1 < h { y + 1 } else { y }
+            for ny in top..(bottom + 1) {
+                for nx in left..(right + 1) {
+                    if holes == 1 && nx != x && ny != y { continue }
+                    let r = ny * w + nx
+                    if seen[r] != 0 || mask[r] != target { continue }
+                    seen[r] = 1
+                    queue[tail] = r.to_u32()
+                    tail += 1
+                }
+            }
+        }
+
+        if tail >= 4 && (holes == 0 || !touches_frame) { count += 1 }
+    }
+    count
+}
