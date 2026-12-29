@@ -77,22 +77,51 @@ function precisionPalette(stops){
 }
 
 function precisionDecimal(value,digits){
-  return String(Number(value.toFixed(digits))).replace(/^(-?)0\./,'$1.');
+  return String(digits===undefined?value:Number(value.toFixed(digits))).replace(/^(-?)0\./,'$1.');
 }
 
-function precisionRGB([r,g,b]){
-  return 'rgb('+[r,g,b].map(v=>precisionDecimal(v*100/65535,5)+'%').join(',')+')';
+function precisionRGB([r,g,b],regional=false){
+  const rgb=[r,g,b];
+  if(regional && rgb.every(v=>v%257===0)){
+    return '#'+rgb.map(v=>(v/257).toString(16).padStart(2,'0')).join('');
+  }
+  return 'rgb('+rgb.map(v=>precisionDecimal(v*100/65535,regional?4:5)+'%').join(',')+')';
 }
 
-function precisionGradient(id,axis,stops){
-  const [x1,y1,x2,y2]=axis;
+function precisionProjection([x1,y1,x2,y2]){
+  const dx=x2-x1,dy=y2-y1,length2=dx*dx+dy*dy;
+  if(!(length2>0) || !Number.isFinite(length2))return;
+  const x=dx/length2,y=dy/length2;
+  return [x,y,-x*x1-y*y1];
+}
+
+function precisionRegionalAxis(axis,[first,last],[w,h]){
+  const original=precisionProjection(axis);
+  if(!original)return axis;
+  const span=Math.max(...first.map((v,i)=>Math.abs(v-last[i])));
+  for(let digits=0;digits<=15;digits++){
+    const values=axis.map(v=>Number(v.toFixed(digits)));
+    const rounded=precisionProjection(values);
+    if(!rounded)continue;
+    const x=(rounded[0]-original[0])*w,y=(rounded[1]-original[1])*h,c=rounded[2]-original[2];
+    // The difference is affine, so the four corners bound it everywhere.
+    // Clamping the projection to the two stops cannot increase the error.
+    if(span*Math.max(Math.abs(c),Math.abs(c+x),Math.abs(c+y),Math.abs(c+x+y))<=.05)return values;
+  }
+  return axis;
+}
+
+function precisionGradient(id,axis,stops,viewBox){
+  const fitted=viewBox?precisionRegionalAxis(axis,stops,viewBox):axis;
+  const [x1,y1,x2,y2]=fitted;
   // Translating the axis perpendicular to itself leaves the paint unchanged.
-  const values=x1===x2?[0,y1,0,y2]:y1===y2?[x1,0,x2,0]:axis;
+  const values=x1===x2?[0,y1,0,y2]:y1===y2?[x1,0,x2,0]:fitted;
+  const digits=viewBox?undefined:6;
   const coords=['x1','y1','x2','y2'].flatMap((key,i)=>
-    values[i]===0 && i!==2?[]:[' '+key+'="'+precisionDecimal(values[i],6)+'"']).join('');
+    values[i]===0 && i!==2?[]:[' '+key+'="'+precisionDecimal(values[i],digits)+'"']).join('');
   const colors=stops.map((stop,i)=>{
     const alpha=stop[3]<65535?' stop-opacity="'+precisionDecimal(stop[3]/65535,6)+'"':'';
-    return '<stop'+(i?' offset="1"':'')+' stop-color="'+precisionRGB(stop)+'"'+alpha+'/>';
+    return '<stop'+(i?' offset="1"':'')+' stop-color="'+precisionRGB(stop,!!viewBox)+'"'+alpha+'/>';
   });
   return '<linearGradient id="'+id+'" gradientUnits="userSpaceOnUse"'+coords+'>'+
     colors.join('')+'</linearGradient>';
@@ -102,17 +131,18 @@ function precisionSVG(result,w,h,size){
   const {axis,stops,regions}=result.precision;
   if(regions){
     const {units,groups}=result;
+    const viewBox=[w*units,h*units];
     const defs=[],paths=[];
     for(const {ink,axis,paint,paths:contours} of groups){
       const colors=paint.map(index=>stops[index]);
       const id='g'+ink.toString(36);
-      if(axis)defs.push(precisionGradient(id,axis.map(v=>v*units),colors));
-      const color=axis?'url(#'+id+')':precisionRGB(colors[0]);
+      if(axis)defs.push(precisionGradient(id,axis.map(v=>v*units),colors,viewBox));
+      const color=axis?'url(#'+id+')':precisionRGB(colors[0],true);
       const opacity=!axis && colors[0][3]<65535?' fill-opacity="'+precisionDecimal(colors[0][3]/65535,6)+'"':'';
       for(const d of contours)paths.push('<path fill="'+color+'"'+opacity+' d="'+d+'"/>');
     }
-    return '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 '+(w*units)+' '+(h*units)+
-      '" fill-rule="evenodd"><defs>'+defs.join('')+'</defs>'+paths.join('')+'</svg>\n';
+    return '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 '+viewBox.join(' ')+
+      '" fill-rule="evenodd">'+defs.join('')+paths.join('')+'</svg>\n';
   }
   return '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 '+w+' '+h+'">'+
     precisionGradient('g',axis,stops)+'<path fill="url(#g)" d="'+result.groups[0].paths[0]+'"/></svg>\n';
