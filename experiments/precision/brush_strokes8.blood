@@ -1,0 +1,241 @@
+namespace kontur_precision
+
+const BRUSH_SEGMENTS8: u64 = 4
+const BRUSH_WORDS8: u64 = 40
+
+@derive(Copy)
+priv struct BrushSection8 {
+    center: f64 = 0.0
+    half: f64 = 0.0
+}
+
+priv struct BrushStroke8 {
+    start: f64
+    step: f64
+    size: u64
+    center: [f64; 10]
+    half: [f64; 10]
+}
+
+priv fn brush_sections8(lows: [f64], highs: [f64], origin: u64, swap: bool, width: u64,
+                       labels: [u8], coverage: [u8], ink: u8) -> Vec<BrushSection8> {
+    let sections = Vec.with_capacity<BrushSection8>(lows.len())
+    let cross = if swap { width } else { labels.len() / width }
+    for i in 0..lows.len() {
+        let x = origin + i
+        let first = std.num.max(0.0, lows[i] - 2.0).to_u64()
+        let end = std.num.min(cross.to_f64(), highs[i] + 3.0).to_u64()
+        let middle = ((lows[i] + highs[i]) * 0.5).to_u64()
+        let lo = middle.to_f64()
+        let hi = lo
+        let mass = 0.0
+        let moment = 0.0
+        for y in first..end {
+            let p = if swap { x * width + y } else { y * width + x }
+            let a = stroke_pixel8(p, labels, coverage, ink)
+            if y < middle { lo -= a } else { hi += a }
+            mass += a
+            moment += (y.to_f64() + 0.5) * a
+        }
+        let center = if mass < 2.0 { moment / std.num.max(mass, 1e-8) } else { (lo + hi) * 0.5 }
+        sections.push(BrushSection8 { center, half: 0.5 * (hi - lo) })
+    }
+    move sections
+}
+
+priv fn brush_tip8(sections: [BrushSection8], reverse: bool) -> f64 {
+    // Regress the first few body sections rather than using the last
+    // majority-covered pixel as the point of the taper.
+    let count = std.num.clamp(sections.len() / 12, 4, 12)
+    let sum = 0.0
+    let trend = 0.0
+    let mid = 0.5 * count.to_f64()
+    for i in 0..count {
+        let j = if reverse { sections.len() - 1 - i } else { i }
+        let h = sections[j].half
+        sum += h
+        trend += (i.to_f64() + 0.5 - mid) * h
+    }
+    let n = count.to_f64()
+    let slope = trend * 12.0 / (n * (n * n - 1.0))
+    if slope <= 0.035 { return 1000.0 }
+    mid - sum / (n * slope)
+}
+
+priv fn brush_solve8(mut system: [[f64; 11]; 10], count: u64) -> [f64; 10] {
+    for i in 0..count {
+        system[i][i] += 1e-6
+        let pivot = system[i][i]
+        for j in i + 1..count {
+            let scale = system[i][j] / pivot
+            for k in j..count + 1 {
+                system[j][k] -= scale * system[i][k]
+            }
+        }
+    }
+    let solution: [f64; 10] = [0.0; 10]
+    for reverse in 0..count {
+        let i = count - 1 - reverse
+        let rhs = system[i][count]
+        for j in i + 1..count { rhs -= system[i][j] * solution[j] }
+        solution[i] = rhs / system[i][i]
+    }
+    solution
+}
+
+priv fn brush_fit8(sections: [BrushSection8], start: f64, end: f64, size: u64) -> BrushStroke8 {
+    let step = (end - start) / size.to_f64()
+    let count = 2 * (size + 1)
+    let center: [[f64; 11]; 10] = [[0.0; 11]; 10]
+    let half: [[f64; 11]; 10] = [[0.0; 11]; 10]
+    for i in 0..sections.len() {
+        let q = (i.to_f64() + 0.5 - start) / step
+        if q <= 0.0 || q >= size.to_f64() { continue }
+        let knot = q.to_u64()
+        let basis = organic_basis8(q - knot.to_f64())
+        let datum = sections[i]
+        let weight = std.num.min(1.0, datum.half)
+        for j in 0..4 {
+            let row = 2 * knot + j
+            let free_row = row != 0 && row != count - 2
+            center[row][count] += weight * datum.center * basis[j]
+            if free_row { half[row][count] += datum.half * basis[j] }
+            for k in j..4 {
+                let col = 2 * knot + k
+                let term = basis[j] * basis[k]
+                center[row][col] += weight * term
+                if free_row && col != count - 2 { half[row][col] += term }
+            }
+        }
+    }
+    BrushStroke8 { start, step, size, center: brush_solve8(mut center, count), half: brush_solve8(mut half, count) }
+}
+
+priv fn brush_band8(stroke: BrushStroke8, x: f64) -> [f64; 2] {
+    let q = (x - stroke.start) / stroke.step
+    if q <= 0.0 || q >= stroke.size.to_f64() { return [0.0, 0.0] }
+    let knot = q.to_u64()
+    let basis = organic_basis8(q - knot.to_f64())
+    let center = 0.0
+    let half = 0.0
+    for j in 0..4 {
+        center += basis[j] * stroke.center[2 * knot + j]
+        half += basis[j] * stroke.half[2 * knot + j]
+    }
+    [center - half, center + half]
+}
+
+priv fn brush_controls8(knots: [f64], at: u64) -> [f64; 3] {
+    [knots[at] + knots[at + 1] / 3.0, knots[at + 2] - knots[at + 3] / 3.0, knots[at + 2]]
+}
+
+priv fn brush_validate8(stroke: BrushStroke8, origin: u64, lows: [f64], highs: [f64], width: u64,
+                       swap: bool, labels: [u8], coverage: [u8], ink: u8, perimeter: u64) -> bool {
+    for i in 0..stroke.size {
+        for h in brush_controls8(stroke.half, 2 * i) {
+            if h < -1e-6 { return false }
+        }
+    }
+    let height = labels.len() / width
+    let along = if swap { height } else { width }
+    let cross = if swap { width } else { height }
+    let first = std.num.max(0.0, origin.to_f64() + stroke.start - 2.0).to_u64()
+    let end = std.num.min(along.to_f64(),
+        origin.to_f64() + stroke.start + stroke.size.to_f64() * stroke.step + 3.0).to_u64()
+    let error = 0.0
+    for x in std.num.min(first, origin)..std.num.max(end, origin + lows.len()) {
+        let i = std.num.min(std.num.max(origin, x) - origin, lows.len() - 1)
+        let a = std.num.max(0.0, lows[i] - 3.0).to_u64()
+        let b = std.num.min(cross.to_f64(), highs[i] + 4.0).to_u64()
+        let bands: [[f64; 2]; 8] = [[0.0; 2]; 8]
+        for j in 0..8 {
+            let t = (x.to_i64() - origin.to_i64()).to_f64() + (j.to_f64() + 0.5) / 8.0
+            let band = brush_band8(stroke, t)
+            if band[1] > band[0] && (band[0] < a.to_f64() || band[1] > b.to_f64()) { return false }
+            bands[j] = band
+        }
+        for y in a..b {
+            let p = if swap { x * width + y } else { y * width + x }
+            let painted = 0.0
+            let bottom = y.to_f64() + 1.0
+            for band in bands {
+                painted += std.num.max(0.0, std.num.min(bottom, band[1]) - std.num.max(y.to_f64(), band[0]))
+            }
+            let residual = 0.125 * painted - stroke_pixel8(p, labels, coverage, ink)
+            if magnitude(residual) > 0.25 { return false }
+            error += residual * residual
+        }
+    }
+    error <= 0.018 * perimeter.to_f64()
+}
+
+priv fn brush_write8(stroke: BrushStroke8, origin: u64, swap: bool, mut output: [f64]) {
+    let start = origin.to_f64() + stroke.start
+    output[0] = if swap { 1.0 } else { 0.0 }
+    output[1] = if swap { stroke.center[0] } else { start }
+    output[2] = if swap { start } else { stroke.center[0] }
+    output[3] = 0.0
+    for i in 0..stroke.size {
+        let center = brush_controls8(stroke.center, 2 * i)
+        let half = brush_controls8(stroke.half, 2 * i)
+        for j in 0..3 {
+            let axial = start + (i.to_f64() + (j.to_f64() + 1.0) / 3.0) * stroke.step
+            let p = 4 + 9 * i + 3 * j
+            output[p] = if swap { center[j] } else { axial }
+            output[p + 1] = if swap { axial } else { center[j] }
+            output[p + 2] = 2.0 * std.num.max(0.0, half[j])
+        }
+    }
+}
+
+// Pointed, isolated marks have one interval per cut and a growing width
+// at each tip. Other silhouettes keep the regular outline.
+@export("kt8_brush_stroke")
+pub fn brush_stroke8(points: [u32], w: u32, labels: [u8], coverage: [u8], ink: u32,
+                     mut output: [f64]) -> u32 {
+    let width = w.to_u64()
+    let n = labels.len()
+    if width < 3 || width > 4096 || n == 0 || n > MAX_PIXELS || n % width != 0 ||
+        n / width > 4096 || points.len() < 80 || points.len() > 4 * (width + n / width) ||
+        (coverage.len() != n && coverage.len() != 3 * n) || ink == 0 || ink > 254 ||
+        output.len() != BRUSH_WORDS8 { return 0 }
+    let edges = Vec.with_capacity<PrimitiveEdge8>(points.len())
+    if !primitive_edges8(points, width, labels, coverage, ink.to_u8(), mut edges) { return 0 }
+    let left = width
+    let right = 0u64
+    let top = n / width
+    let bottom = 0u64
+    let transitions = 0u64
+    for edge in edges.view_of() {
+        left = std.num.min(left, edge.x.to_u64())
+        right = std.num.max(right, (edge.x + 0.5).to_u64())
+        top = std.num.min(top, edge.y.to_u64())
+        bottom = std.num.max(bottom, (edge.y + 0.5).to_u64())
+        if edge.inside < 1.0 || edge.outside > 0.0 { transitions += 1 }
+    }
+    let swap = bottom - top > right - left
+    let origin = if swap { top } else { left }
+    let span = (if swap { bottom } else { right }) - origin
+    if span < 32 || 4 * transitions < points.len() { return 0 }
+    let lo = Vec.filled<f64>(span, -1.0)
+    let hi = Vec.filled<f64>(span, -1.0)
+    if !stroke_sections8(edges.view_of(), swap, origin, mut lo.items.slice_mut(0, span),
+        mut hi.items.slice_mut(0, span)) { return 0 }
+    let sections = brush_sections8(lo.view_of(), hi.view_of(), origin, swap, width, labels, coverage, ink.to_u8())
+    let body = sections.view_of()
+    let max_half = 0.0
+    for sample in body { max_half = std.num.max(max_half, sample.half) }
+    if max_half < 2.5 || 7.0 * max_half > span.to_f64() ||
+        body[span / 8].half > 0.7 * max_half || body[span - 1 - span / 8].half > 0.7 * max_half { return 0 }
+    let start = brush_tip8(body, false)
+    let back = brush_tip8(body, true)
+    if start < -4.0 || start > 1.0 || back < -4.0 || back > 1.0 { return 0 }
+    for size in 1..BRUSH_SEGMENTS8 + 1 {
+        let stroke = brush_fit8(body, start, span.to_f64() - back, size)
+        if !brush_validate8(stroke, origin, lo.view_of(), hi.view_of(), width, swap, labels, coverage,
+            ink.to_u8(), points.len()) { continue }
+        brush_write8(stroke, origin, swap, mut output)
+        return size.to_u32()
+    }
+    0
+}

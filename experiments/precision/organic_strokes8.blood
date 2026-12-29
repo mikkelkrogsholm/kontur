@@ -153,8 +153,8 @@ priv fn organic_refine8(edges: [PrimitiveEdge8], seed: OrganicStroke8, swap: boo
     stroke
 }
 
-priv fn organic_seed8(edges: [PrimitiveEdge8], swap: bool, low: u64, high: u64,
-                     mut left: [f64], mut right: [f64], area: f64) -> Option<OrganicStroke8> {
+priv fn stroke_sections8(edges: [PrimitiveEdge8], swap: bool, low: u64,
+                        mut left: [f64], mut right: [f64]) -> bool {
     for edge in edges {
         let cross = if swap { edge.nx } else { edge.ny }
         if cross == 0.0 { continue }
@@ -162,24 +162,29 @@ priv fn organic_seed8(edges: [PrimitiveEdge8], swap: bool, low: u64, high: u64,
         let p = arc_shifted8(edge)
         let ordinate = if swap { p[0] } else { p[1] }
         if cross < 0.0 {
-            if left[i] >= 0.0 { return .None }
+            if left[i] >= 0.0 { return false }
             left[i] = ordinate
         } else {
-            if right[i] >= 0.0 { return .None }
+            if right[i] >= 0.0 { return false }
             right[i] = ordinate
         }
     }
-    // A cut must intersect a single interval. Estimate normal width using
-    // length along its midpoint sequence with a broad derivative stencil.
+    for i in 0..left.len() {
+        if left[i] < 0.0 || right[i] <= left[i] { return false }
+    }
+    true
+}
+
+priv fn organic_seed8(edges: [PrimitiveEdge8], swap: bool, low: u64, high: u64,
+                     mut left: [f64], mut right: [f64], area: f64) -> Option<OrganicStroke8> {
+    if !stroke_sections8(edges, swap, low, mut left, mut right) { return .None }
+    // Estimate normal width using the midpoint derivative across each cut.
     let span = high - low
     let margin = span / 8
     let length = 0.0
     let width = 0.0
     let smallest = 1e20
     let largest = 0.0
-    for i in 0..span {
-        if left[i] < 0.0 || right[i] <= left[i] { return .None }
-    }
     for i in margin..span - margin {
         let dy = (left[i + 3] + right[i + 3] - left[i - 3] - right[i - 3]) / 12.0
         let scale = arc_len8(1.0, dy)

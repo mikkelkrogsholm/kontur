@@ -141,7 +141,31 @@ function precisionGradient(id,axis,stops,viewBox,offsets,radial){
 const precisionPrimitives=[null,['circle','cx','cy','r'],['ellipse','cx','cy','rx','ry'],
   ['rect','x','y','width','height','rx','ry']];
 
+function precisionBrushShape(contour,color,opacity,units){
+  const [,axis,...points]=contour;
+  const coordinate=value=>precisionDecimal(value*units,4);
+  const widths=[];
+  const point=(at,side)=>{
+    const offset=side*points[at+2]/2;
+    return coordinate(points[at]+(axis?offset:0))+' '+coordinate(points[at+1]+(axis?0:offset));
+  };
+  let path='M'+point(0,-1),centerline='M'+point(0,0);
+  widths.push(coordinate(points[2]));
+  for(let at=3;at<points.length;at+=9){
+    path+='C'+point(at,-1)+' '+point(at+3,-1)+' '+point(at+6,-1);
+    centerline+='C'+point(at,0)+' '+point(at+3,0)+' '+point(at+6,0);
+    for(let j=2;j<=8;j+=3)widths.push(coordinate(points[at+j]));
+  }
+  for(let at=points.length-6;at>=6;at-=9){
+    path+='C'+point(at,1)+' '+point(at-3,1)+' '+point(at-6,1);
+  }
+  const fillOpacity=opacity?' fill-opacity="'+opacity+'"':'';
+  return '<path fill="'+color+'"'+fillOpacity+' data-centerline="'+centerline+'" data-width-axis="'+
+    (axis?'x':'y')+'" data-widths="'+widths.join(' ')+'" d="'+path+'Z"/>';
+}
+
 function precisionShape(contour,color,opacity,units){
+  if(contour[0]===7)return precisionBrushShape(contour,color,opacity,units);
   if(contour[0]===6){
     const [width,x,y,...controls]=contour.slice(1).map(value=>precisionDecimal(value*units,4));
     let path='M'+x+' '+y;

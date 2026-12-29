@@ -1,6 +1,8 @@
 let precisionModule;
 const organicStrokeSegments=4;
 const organicStrokeWords=3+6*organicStrokeSegments;
+const brushStrokeSegments=4;
+const brushStrokeWords=4+9*brushStrokeSegments;
 function tracePrecision(input){
   const {w,h,options}=input;
   if(!options.precision)return;
@@ -52,7 +54,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
   const primitiveCapacity=4*(w+h);
-  const primitiveBuffer=depth===8?precision.blood_alloc(4*primitiveCapacity+8*organicStrokeWords,16)>>>0:0;
+  const primitiveBuffer=depth===8?precision.blood_alloc(4*primitiveCapacity+8*brushStrokeWords,16)>>>0:0;
   const profile=depth===8 && options.auto?'detail':null;
   if(profile)options={...options,...options.profiles[profile],auto:false};
   if(depth===8 && count>options.limit)return;
@@ -187,7 +189,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
             shapes++;
             if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
             nodes+=precisionStrokeVertices(primitive,vertices);
-            if(primitive[0]>=4)loops--;
+            if(primitive[0]>=4 && primitive[0]<7)loops--;
             curves+=precisionStrokeCurves(primitive);
             if(nodes>30000)return;
             paths.push(primitive);
@@ -245,17 +247,35 @@ function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alph
   }
   if(!flat)return;
   const segments=precision.kt8_organic_stroke(...args.slice(0,-1),organicStrokeWords);
-  if(segments<1 || segments>organicStrokeSegments)return;
-  const values=Array.from(new Float64Array(precision.memory.buffer,out,3+6*segments));
-  if(values[0]>0 && values.every(Number.isFinite))return [6,...values];
+  if(segments>=1 && segments<=organicStrokeSegments){
+    const values=Array.from(new Float64Array(precision.memory.buffer,out,3+6*segments));
+    if(values[0]>0 && values.every(Number.isFinite))return [6,...values];
+  }
+  const brush=precision.kt8_brush_stroke(...args.slice(0,-1),brushStrokeWords);
+  if(brush<1 || brush>brushStrokeSegments)return;
+  const values=Array.from(new Float64Array(precision.memory.buffer,out,4+9*brush));
+  if(values.every(Number.isFinite))return [7,...values];
 }
 
 function precisionStrokeCurves(contour){
+  if(contour[0]===7)return 2*(contour.length-5)/9;
   return contour[0]===6?(contour.length-4)/6:contour[0]===5?1:0;
 }
 
 function precisionStrokeVertices(contour,vertices,index=vertices.length){
   if(contour[0]<4)return 0;
+  if(contour[0]===7){
+    const segments=(contour.length-5)/9;
+    const axis=contour[1];
+    const vertex=(at,sign)=>{
+      const offset=0.5*sign*contour[at+2];
+      const x=contour[at]+(axis?offset:0),y=contour[at+1]+(axis?0:offset);
+      vertices[index++]=Math.round(10*x)+(Math.round(10*y)<<16);
+    };
+    for(let i=0;i<=segments;i++)vertex(2+9*i,-1);
+    for(let i=segments-1;i>0;i--)vertex(2+9*i,1);
+    return 2*segments;
+  }
   if(contour[0]===6){
     vertices[index]=Math.round(10*contour[2])+(Math.round(10*contour[3])<<16);
     const segments=precisionStrokeCurves(contour);
@@ -329,7 +349,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
   const labels=precision.blood_alloc(n,16)>>>0;
   const alpha=precision.blood_alloc(n,16)>>>0;
   const primitiveCapacity=4*(w+h);
-  const primitiveBuffer=precision.blood_alloc(4*primitiveCapacity+8*organicStrokeWords,16)>>>0;
+  const primitiveBuffer=precision.blood_alloc(4*primitiveCapacity+8*brushStrokeWords,16)>>>0;
   if(!labels || !alpha || !primitiveBuffer)return;
   engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
   const e=new WebAssembly.Instance(engine).exports;
@@ -381,7 +401,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
         if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
         nodes+=precisionStrokeVertices(primitive,vertices);
         if(primitive[0]>=4){
-          loops--;
+          if(primitive[0]<7)loops--;
           hasStroke=true;
         }
         curves+=precisionStrokeCurves(primitive);
