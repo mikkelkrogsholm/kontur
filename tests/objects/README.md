@@ -4,8 +4,6 @@ From the repository root with Blood 0.0.26, the development dependencies, Playwr
 
 ```sh
 BLOOD_NO_VERDICT_CACHE=1 npm test
-./build.sh --objects
-node tests/app.cjs build/0.9/Kontur.html
 sh tests/objects/check.sh firefox
 sh tests/objects/check.sh webkit
 ```

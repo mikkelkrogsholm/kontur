@@ -1,10 +1,20 @@
-# Kontur 0.7.1 user guide
+# Kontur 0.9.0 user guide
 
-[**Download Kontur 0.7.1**](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.1/Kontur.zip) · [Five-image test](tests/README.md) · [Development workflow](AGENTS.md) · [Comparison with other tracers](tests/sammenligning-0.6.md) · [Harbor in 0.2](eksempel/havn/README.md) · [Puffin](eksempel/README.md) · [Project README](README.md)
+[**Download Kontur 0.9.0**](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur.zip) · [App with six examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur-0.9.zip) · [Twenty-image test](tests/objects/README.md) · [Development workflow](AGENTS.md) · [Project README](README.md)
 
 Kontur converts PNG, JPG and WebP images to SVG with closed, editable curves. Unzip the download and open `Kontur.html` in a recent browser. Puffin opens automatically. Choose **Harbor** from the **Example** menu or add `#harbor` after the filename in the address bar. You can copy the HTML file to another computer. It contains the entire app and both examples, and all image processing happens on your device.
 
 ![Harbor in Compare mode, with the original on the left and the SVG on the right.](docs/kontur-app.png)
+
+## Edit the light, a shape or a layer
+
+1. Choose **Open image** and load [Nova](tests/gradients/art/nova.png). Start with automatic settings. For supported PNGs an **8-bit** or **16-bit** label beside the shape count tells you Kontur used the original PNG samples.
+2. Select a swatch to change a fill or a single gradient stop. The stop keeps its opacity. Switch the preview between white and black to check the faint part of the orbit. **Reset settings** restores the trace.
+3. Choose **Save SVG**. Open the file in a vector editor and select the orbit. Move or hide it to expose the planet. The disk, its radial light and the orbit are editable separately. The [interactive comparison](https://mikkelkrogsholm.github.io/kontur/Compare.html) demonstrates this edit and five others.
+
+On suitable 8-bit PNGs Kontur recognizes circles, ellipses and rounded rectangles. These use SVG geometry attributes and contribute no path nodes to **Show nodes**. A notch or cutout can make a path the better fit. For overlapping translucent paints, enough of each paint must be visible to estimate what is underneath.
+
+Kontur can also read 16-bit PNG samples directly and fit linear gradients across a frame or inside individual shapes. The precision pass needs a PNG under 16 MiB at its original resolution, between 3 and 2,048 pixels per side. Resizing, unsupported color profiles, monochrome mode and some manual settings switch to the standard tracer. Turn **Local simplification** off to compare the two approaches. Check fine lines and very small marks before saving.
 
 ## Merging neighboring color regions in 0.7
 
@@ -71,7 +81,7 @@ For line drawings, choose **Black and white** and adjust **Threshold**. Logos, i
 
 Color layers can overlap to avoid pale gaps. Check the cut lines separately if you plan to laser-cut the SVG.
 
-Scripts that target SVG color groups should use the `color-` ID prefix for exports from 0.7.1. Earlier versions used `farve-`.
+Standard color groups use the `color-` ID prefix introduced in 0.7.1. Earlier versions used `farve-`. A PNG export can also contain independent `circle`, `ellipse`, `rect` and `path` elements with their own fills and gradient references. Scripts should handle these elements directly.
 
 ## Where Kontur uses Blood
 
@@ -89,6 +99,8 @@ Scripts that target SVG color groups should use the `color-` ID prefix for expor
 | [bands.blood](bands.blood) | Detects smooth surfaces, protects thin lines and splits surfaces at folds. |
 | [profiles.blood](profiles.blood) | Calculates color swatches and fits the positions and colors of gradient stops. |
 | [bilinear.blood](bilinear.blood) | Tests whether four corner colors can reproduce the entire visible surface. |
+| [PNG fitter](experiments/precision/README.md) | Reads 8-bit and 16-bit PNG samples and fits gradients inside individual shapes. |
+| [Geometry](experiments/precision/primitives8.blood) and [layers](experiments/precision/layers8.blood) | Test native SVG shapes and reconstruct supported translucent overlaps. |
 | [worker.js](web/worker.js) | Runs Blood as WebAssembly, organizes holes, assembles color profiles, encodes curve commands and uses the browser renderer for trials. |
 | [svg.js](web/svg.js) and [client.js](web/client.js) | Write the SVG and connect file opening, the interface and export. The [HTML](web/index.html) and [CSS](web/style.css) define the layout and appearance. |
 
@@ -96,19 +108,20 @@ Scripts that target SVG color groups should use the `color-` ID prefix for expor
 
 Run the commands from the repository root with Blood 0.0.26, Node.js and a WebAssembly linker. If `wasm-ld` is missing from your PATH, the build script also looks in a local Rust installation. Set `BLOOD_WASM_LD` to specify the linker path.
 
-On a new development machine, install the test tools first. If you already have Chromium, set `CHROME_BIN` to the executable path to use it.
+Install `rsvg-convert` from librsvg for the shape tests. On a new development machine, fetch the locked Blood image dependency and the Playwright browser first.
 
 ```sh
 npm ci
+(cd experiments/precision && blood pkg fetch)
 npx playwright-core install --only-shell chromium
 ```
 
-When you change the tracer, run `./build.sh`. It builds the WebAssembly module and the standalone HTML file, then tests all five images offline. See the results for each image in `build/maalinger/standard/README.md`. The app fits in one HTML file. The source includes Bicycle, Ribbon and Coffee. [Five-image test](tests/README.md)
+`./build.sh` builds both WebAssembly modules into the standalone `Kontur.html` file and measures the original five pictures offline. See `build/maalinger/standard/README.md`. For each tracer change use the [complete twenty-image suite](tests/objects/README.md).
 
 ```sh
-./build.sh
+./build.sh --objects
 ```
 
-Run `npm test` to repeat the build and all five measurements and also check the Blood code, unit tests, eight control images with known colors and transparency, ten cases with smooth surfaces and small details, a test image with rings and lines, and the interactive UI. [Color and transparency tests](tests/fields.cjs) · [Surface and detail tests](tests/sheets.cjs)
+Run `npm test` to repeat the full build and measurements and also check the Blood code, unit tests, controls with known colors and transparency, smooth surfaces, fine details and the interactive UI. [Color and transparency tests](tests/fields.cjs) · [Surface and detail tests](tests/sheets.cjs)
 
 Run `node tests/suite.cjs compact` to measure all five images with **Compact**. Run `node tests/suite.cjs classic` to measure all five with both **Local simplification** and **Partial transparency** disabled. [Comparison with VTracer and ImageTracerJS](tests/sammenligning-0.6.md)

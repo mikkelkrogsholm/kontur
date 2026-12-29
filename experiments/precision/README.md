@@ -1,10 +1,10 @@
-# Kontur · PNG16 experiment
+# Kontur · PNG precision module
 
-**Trace each color transition as a gradient you can edit.** The offline experiment reads original 16-bit PNG samples in Blood, tries a single linear gradient, then looks for separate fills and gradients inside the drawing. Try [the shape tests](shapes/README.md) for a ring, a transparent frame and a set of adjoining facets. The earlier whole-frame report follows below.
+**Trace each color transition as a gradient you can edit.** The offline app reads original 16-bit PNG samples in Blood, tries a single linear gradient, then looks for separate fills and gradients inside the drawing. Try [the shape tests](shapes/README.md) for a ring, a transparent frame and a set of adjoining facets. The earlier whole-frame report follows below.
 
 ## Try it locally
 
-After the [usual setup](../../README.md#build-and-test), run the following from the repository root. This run used Blood 0.0.26 and Node.js 24.18.0. The optional module uses the pinned [Blood image package](package.lock). The first build needs access to its source. The finished HTML works offline.
+After the [usual setup](../../README.md#build-and-test), run the following from the repository root. This run used Blood 0.0.26 and Node.js 24.18.0. The module uses the pinned [Blood image package](package.lock). The first build needs access to its source. The finished HTML works offline.
 
 ```sh
 (cd experiments/precision && blood pkg fetch)
@@ -17,13 +17,13 @@ node experiments/precision/bench.cjs webkit
 
 Open `build/precision/Kontur-16.html`, choose **Open image** and load `build/precision/chromium/inputs/halo.png`. A **16-bit** label beside the shape count confirms that the image qualified. Change either swatch on the ring and check that the capsule keeps its colors. Switch to `veil.png` and change the background to see its varying opacity. Turn off **Local simplification** for the ordinary tracer. **Reset** restores the original result.
 
-The regular build still produces `Kontur.html` and `Kontur.zip`. The precision run compares the five standard illustrations in both apps. It also builds five [whole-frame controls](fixtures.cjs), five [shape drawings and additional probes](shape-fixtures.cjs). Reports and actual downloads are in `build/precision/<browser>/`. The reported browser metrics use 8-bit channels. The [independent shape check](verify-shapes.cjs) evaluates exported SVG colors and opacity at the original 16-bit scale.
+Kontur 0.9.0 includes the precision module in `Kontur.html`. The precision tests use `build/precision/standard.html` as a control without this module and `build/precision/Kontur-16.html` as an identical copy of the release app. It also builds five [whole-frame controls](fixtures.cjs), five [shape drawings and additional probes](shape-fixtures.cjs). Reports and actual downloads are in `build/precision/<browser>/`. The reported browser metrics use 8-bit channels. The [independent shape check](verify-shapes.cjs) evaluates exported SVG colors and opacity at the original 16-bit scale.
 
 ## Which files work
 
 The [whole-frame Blood fitter](fit.blood) reads the original PNG bytes with `image.png_decode_16`. It estimates the change along both axes for each straight color and alpha channel in double precision. The strongest channel sets a common direction. Every pixel must agree with the resulting two-stop gradient to within four steps out of 65,535 in every channel. A full-range change of fewer than 12 steps, a fully invisible gradient or any larger local error declines the fit. No 8-bit conversion precedes the fit.
 
-The [optional client](../../web/precision-client.js) accepts unscaled PNG16 files under 16 MiB, from 3 to 2,048 pixels per side. It handles grayscale, gray with alpha, RGB and RGBA. The SVG uses fractional RGB percentages, fractional opacity and pixel-center coordinates. A full-frame match uses one four-node path. Swatch edits use the browser's 8-bit color picker and retain the original alpha. Embedded ICC profiles, nonstandard gamma, EXIF orientation, animation, keyed transparency and unknown chunks take the ordinary path. Some options including monochrome and background removal also use that path.
+The [PNG client](../../web/precision-client.js) accepts unscaled PNG16 files under 16 MiB, from 3 to 2,048 pixels per side. It handles grayscale, gray with alpha, RGB and RGBA. The SVG uses fractional RGB percentages, fractional opacity and pixel-center coordinates. A full-frame match uses one four-node path. Swatch edits use the browser's 8-bit color picker and retain the original alpha. Embedded ICC profiles, nonstandard gamma, EXIF orientation, animation, keyed transparency and unknown chunks take the ordinary path. Some options including monochrome and background removal also use that path.
 
 When the whole frame does not fit, the [regional model](regions.blood) can find separate linear gradients, including holes, solid neighbors and opacity ramps. The [coverage pass](coverage.blood) handles some antialiased edges. Complex textures, photographs and scans generally use the ordinary tracer. See [eligibility and measurements](shapes/README.md) for the limits.
 

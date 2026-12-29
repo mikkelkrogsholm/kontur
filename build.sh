@@ -7,23 +7,21 @@ if [ -z "${BLOOD_WASM_LD:-}" ] && ! command -v wasm-ld >/dev/null && command -v 
 fi
 mkdir -p build
 blood build kontur --target wasm32-unknown-unknown --emit cdylib -o build/kontur.wasm
+./experiments/precision/build.sh
 node bundle.cjs
+cp Kontur.html build/precision/Kontur-16.html
 if [ "${1:-}" = --precision ] || [ "${1:-}" = --gradients ] || [ "${1:-}" = --objects ]; then
-    # Compare both offline apps on the same fixtures, even in a fresh checkout.
+    # Keep a separate control without the PNG fitter for the precision tests.
+    node bundle.cjs --standard
     node tests/suite.cjs
-    ./experiments/precision/build.sh
-    node bundle.cjs --precision
     if [ "$1" = --objects ]; then
         sh tests/objects/check.sh chromium
         mkdir -p build/0.9
-        cp build/precision/Kontur-16.html build/0.9/Kontur.html
+        cp Kontur.html build/0.9/Kontur.html
         exit 0
     fi
     if [ "$1" = --gradients ]; then
-        node experiments/precision/bench.cjs chromium --gradients
-        mkdir -p build/0.8
-        cp build/precision/Kontur-16.html build/0.8/Kontur.html
-        exit 0
+        exec node experiments/precision/bench.cjs chromium --gradients
     fi
     exec node experiments/precision/bench.cjs chromium
 fi

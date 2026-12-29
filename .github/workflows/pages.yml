@@ -8,7 +8,11 @@ on:
       - 'docs/**'
       - '.github/workflows/pages.yml'
       - 'Kontur.html'
+      - 'Kontur.zip'
       - 'eksempel/0.7/udgivelse/*.svg'
+      - 'eksempel/0.9/Compare.html'
+      - 'eksempel/0.9/nova*.svg'
+      - 'tests/gradients/art/nova.png'
   workflow_dispatch:
 
 permissions:
@@ -38,7 +42,9 @@ jobs:
           examples='eksempel/0.7/udgivelse'
           mkdir -p "_site/$examples"
           cp -a docs/. _site/
-          cp Kontur.html _site/
+          unzip -p Kontur.zip Kontur.html | cmp - Kontur.html
+          cp Kontur.html eksempel/0.9/Compare.html _site/
+          cp tests/gradients/art/nova.png eksempel/0.9/nova.svg eksempel/0.9/nova-edited.svg _site/examples/
           for example in baand lunde cykel havn kaffe; do
             cp "$examples/$example.svg" "_site/$examples/"
           done

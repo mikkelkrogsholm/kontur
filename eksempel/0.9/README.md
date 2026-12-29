@@ -6,7 +6,7 @@ Open [Compare.html](Compare.html) locally, choose **Duet** and click **Move blue
 
 Try **Change highlight** on **Pearlight**. On **Pin**, watch the hole stay clear as the light changes. On **Console**, square off the outer frame. Switch the reference to **Source PNG**, change the background or zoom in to see the edges. **Save SVG** downloads the version on the right, with the edit if you made one. The table always shows the original downloads.
 
-This preview runs offline. On `develop/0.9`, run `./build.sh --objects` and open `build/0.9/Kontur.html` in a browser. Choose a [sample PNG](../../tests/objects/art) or use your own. Select a color swatch to change a paint or a stop. **Reset** brings back the original. Save the SVG and open it in a vector editor to move shapes or adjust a radius. The comparison page demonstrates what you can change in the file.
+Kontur 0.9.0 runs offline. Unzip the app and open `Kontur.html` in a browser. Choose a [sample PNG](../../tests/objects/art) or use your own. Select a color swatch to change a paint or a stop. **Reset** brings back the original. Save the SVG and open it in a vector editor to move shapes or adjust a radius. The comparison page demonstrates what you can change in the file.
 
 ## How Kontur reads a PNG
 

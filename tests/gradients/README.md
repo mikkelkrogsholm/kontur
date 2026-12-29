@@ -7,12 +7,12 @@ blood check
 BLOOD_NO_VERDICT_CACHE=1 blood test
 blood lint
 ./build.sh --gradients
-node tests/app.cjs build/0.8/Kontur.html
+node tests/app.cjs Kontur.html
 node experiments/precision/bench.cjs firefox --gradients
 node experiments/precision/bench.cjs webkit --gradients
 ```
 
-Open `build/0.8/Kontur.html` directly from disk. The build reuses the opt-in precision bundle, leaving the ordinary release build separate. Each browser writes real downloads under `build/precision/<browser>/` and all 15 measurements in `fifteen.json`. The app uses the PNG files themselves. It never reads drawing commands, masks or reference colors.
+Open `Kontur.html` directly from disk. The 0.9 release includes the PNG fitter. Each browser writes real downloads under `build/precision/<browser>/` and all 15 measurements in `fifteen.json`. The app uses the PNG files themselves. It never reads drawing commands, masks or reference colors. To reproduce the historical 0.8 build, use commit `31fae6f` in a separate checkout.
 
 ## The fifteen inputs
 

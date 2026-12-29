@@ -103,7 +103,7 @@ async function run(){
     console.log('Image nodes shapes gradients stops bytes white-MAE black-MAE alpha-MAE steps ms');
     for(const item of controls){
       const {id,input}=item;
-      const before=await trace(browser,'Kontur.html',old,item);
+      const before=await trace(browser,path.join(root,'standard.html'),old,item);
       const after=await trace(browser,app,trial,item);
       const filename=id+'.svg';
       const original=path.join(old,filename),candidate=path.join(trial,filename);

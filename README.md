@@ -1,10 +1,10 @@
-# Kontur 0.7.1
+# Kontur 0.9.0
 
 <p align="center">
   <img src="docs/kontur.png" alt="Kontur. From pixels to curves. PNG, JPG and WebP to SVG." width="100%">
 </p>
 
-Kontur is an SVG image tracer that converts PNG, JPG and WebP raster images into editable vector shapes. The vectorizer is written in the [Blood programming language](https://blood-lang.org/) and runs as WebAssembly in your browser. Your images stay on your device, and the whole app fits in one HTML file you can open offline.
+Kontur converts PNG, JPG and WebP images into editable SVGs. Its image tracer is written in [Blood](https://blood-lang.org/) (blood-lang) and runs as WebAssembly in your browser. Your images stay on your device. The whole app fits in one HTML file you can open offline.
 
 <p align="center">
   <a href="https://mikkelkrogsholm.github.io/kontur/Kontur.html"><strong>Open Kontur</strong></a>
@@ -13,8 +13,26 @@ Kontur is an SVG image tracer that converts PNG, JPG and WebP raster images into
 </p>
 
 <p align="center">
-  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.7.1/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.7.1 offline ZIP" width="274" height="50"></a>
+  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.9.0 offline ZIP" width="274" height="50"></a>
 </p>
+
+## What happens if you take the ring off the planet?
+
+[![Nova as a PNG, the 0.8 trace, the 0.9 trace and the same SVG with the orbit hidden](eksempel/0.9/nova.png)](https://mikkelkrogsholm.github.io/kontur/Compare.html#nova)
+
+[Open the interactive comparison](https://mikkelkrogsholm.github.io/kontur/Compare.html#nova) and click **Hide the orbit**. The light on the planet continues underneath the ring. Kontur recovered both from one flat PNG. The planet is a circle with a radial gradient. The orbit is a separate path with its own color and opacity stops.
+
+Version **0.9.0** can recover straight and radial gradients, overlapping translucent shapes, circles, ellipses and rounded rectangles from suitable PNGs. It also reads the original samples in supported 16-bit PNGs. Open a file with the default settings, edit a swatch, then move or resize individual shapes in your SVG editor.
+
+| Drawing | SVG in the 0.8 development build | SVG in 0.9.0 |
+| --- | ---: | ---: |
+| [Nova](eksempel/0.9/nova.svg) | 52 shapes · 23,887 bytes | 9 shapes · 3,099 bytes |
+| [Pearlight](tests/objects/art/pearlight.png) | 331 shapes · 38,424 bytes | 1 circle and 1 ellipse · 591 bytes |
+| [Slides](tests/objects/art/slides.png) | 6 shapes · 2,252 bytes | 2 rounded rectangles · 349 bytes |
+
+Across five new geometric drawings, SVGs used **92.6% fewer bytes**. Across all twenty test images, including the detailed harbor scene, the saving was **1.5%**. The measurements compare uncompressed Chromium downloads with the 0.8 development build. Complex artwork can still produce large files.
+
+[Get the app with six editable examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur-0.9.zip) · [Nova PNG](tests/gradients/art/nova.png) · [SVG with the orbit hidden](eksempel/0.9/nova-edited.svg) · [Full results](eksempel/0.9/README.md)
 
 ## From painting to SVG
 
@@ -39,7 +57,8 @@ Open the app in your browser, or unzip the offline download and double-click **K
 
 ![Kontur showing Harbor in Compare mode, with the original on the left and the SVG on the right.](docs/kontur-app.png)
 
-## What changed in 0.7
+<details>
+<summary><strong>Earlier work on detailed drawings in 0.7</strong></summary>
 
 Follow the railing past the life ring, then look at the small highlight in the spoon and the purple fold in the ribbon. In 0.7, Kontur can merge neighboring color regions before tracing their boundaries. It tries removing small shapes, then restores them when the rendered trial loses too much of the original. Where many small changes in brightness sit close together, the fitted curves stay closer to the edges.
 
@@ -56,6 +75,8 @@ Follow the railing past the life ring, then look at the small highlight in the s
 In 0.7, the Puffin and Bicycle exports were byte-for-byte identical to their 0.5 exports. The other three had slightly higher color error and all five passed the release thresholds on white and black backgrounds in Chromium, Firefox and WebKit. The table uses Chromium results and uncompressed SVG sizes.
 
 [Release measurements and timings](eksempel/0.7/udgivelse/README.md) · [All five originals and traces side by side](eksempel/0.7/udgivelse/oversigt.png) · [Source images](tests/billeder.json)
+
+</details>
 
 ## Choose a profile
 
@@ -75,7 +96,7 @@ Photos and paintings can turn into thousands of little shapes and produce large 
 
 ## How Kontur traces an image
 
-The tracer is written in the [Blood programming language](https://blood-lang.org/) and compiled to WebAssembly. In a browser worker, Blood analyzes colors, traces outlines and fits Bézier curves and gradients. JavaScript runs the interface, calls the WebAssembly module, uses the browser to render trial shapes and writes the SVG. The export contains editable vector shapes, fills, gradients and masks where needed. It leaves out the source bitmap. [Browser worker](web/worker.js) · [SVG writer](web/svg.js)
+In a browser worker, Blood analyzes colors, traces outlines and fits Bézier curves and gradients. For eligible PNGs a second Blood module reads the original samples and checks whether a simpler set of shapes and paints can explain them. JavaScript runs the interface, calls both WebAssembly modules, uses the browser to render trial shapes and writes the SVG. The export contains editable vector shapes, fills, gradients and masks where needed. It leaves out the source bitmap. [Browser worker](web/worker.js) · [PNG fitting](experiments/precision/README.md) · [SVG writer](web/svg.js)
 
 <details>
 <summary><strong>Follow a pixel from color region to curve</strong></summary>
@@ -92,16 +113,17 @@ The tracer is written in the [Blood programming language](https://blood-lang.org
 
 ## Build and test
 
-To build from source, you need Blood 0.0.26, Node.js and a WebAssembly linker. Run these commands from the repository root. See the [build guide](GUIDE.md#build-and-test) for linker and browser overrides.
+To build from source, you need Blood 0.0.26, Node.js and a WebAssembly linker. The full tests also use `rsvg-convert` from librsvg. Run these commands from the repository root. See the [build guide](GUIDE.md#build-and-test) for linker and browser overrides.
 
 ```sh
 npm ci
+(cd experiments/precision && blood pkg fetch)
 npx playwright-core install --only-shell chromium
 npm test
 ```
 
-Every tracer build runs the five fixed test images through the packaged app. The suite renders the SVG exports on light and dark backgrounds and compares them with the originals. Find the report in `build/maalinger/standard/README.md`.
+`./build.sh` builds the complete offline app in `Kontur.html` and measures the original five pictures. `npm test` exercises both Blood packages, all twenty images, the browser interface and edits to actual SVG downloads. The suite checks appearance on white and black backgrounds, transparency, color steps, shape counts, path anchors and file size.
 
 [Release tests against 0.5](eksempel/0.7/udgivelse/README.md) · [Test method and image credits](tests/README.md) · [0.7 development log](eksempel/0.7/forloeb.md) · [Independent test of the 0.7 candidate](eksempel/0.7/slutproeve.md) · [Comparison with VTracer and ImageTracerJS](tests/sammenligning-0.6.md)
 
-The optional [16-bit PNG experiment](experiments/precision/README.md) reads the original samples in Blood and fits [editable gradients inside individual shapes](experiments/precision/shapes/README.md). Run `./build.sh --precision` for the offline test app, five ordinary images, five PNG16 controls and five multi-shape drawings. The standard download stays unchanged.
+[Twenty-image test instructions](tests/objects/README.md) · [All eight 0.9 trials](eksempel/0.9/measurements.md) · [Gradients inside individual shapes](experiments/precision/shapes/README.md)

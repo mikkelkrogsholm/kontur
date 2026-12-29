@@ -1,10 +1,10 @@
-# Five fixed test images for Kontur
+# Kontur image tests
 
 [Open Kontur](../Kontur.html) · [VTracer and ImageTracerJS on all five images](sammenligning-0.6.md) · [All five SVGs in 0.7](../eksempel/0.7/udgivelse/oversigt.png) · [Version 0.2 reference](reference-0.2.json) · [Build and test](../README.md#build-and-test)
 
-Every tracer build with `./build.sh` runs the full set. Check the results for each image. An average can hide missing small letters, thin lines, or transparency.
+Every tracer build with `./build.sh` runs the original five pictures. Use `npm test` for the full twenty-image set. Check each result. An average can hide missing small letters, thin lines, or transparency.
 
-## 0.9 development build
+## Release 0.9.0
 
 Run `./build.sh --objects` to test [all twenty images](objects/README.md) against 0.8 and rerender edits to the downloaded SVGs. See [the results](../eksempel/0.9/README.md) and [every measured trial](../eksempel/0.9/measurements.md).
 
