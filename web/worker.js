@@ -923,6 +923,37 @@ function forkPlan(d,units,wasm,budget) {
     const p=[(x0+i%w+.5)*units,(y0+Math.floor(i/w)+.5)*units];
     (runs===1?tips:junctions).push(p);
   }
+  if(!junctions.length||tips.length<3||tips.length>8||junctions.length>128)return;
+  const scale=units*area/length;
+  // Peel one terminal pair at a time. Never commit a partial network.
+  function partition(outline,ends,branches){
+    if(ends.length===3)return sector(outline,ends,branches);
+    const choice=chooseFork(ends,branches,scale);
+    if(!choice)return;
+    const {hub,pair,next,remaining}=choice;
+    if(pair.length!==2||pair[0]===pair[1]||!pair.every(p=>ends.includes(p)))return;
+    const cut=sector(outline,[...pair,next],[hub]);
+    if(!cut)return;
+    const trunk=cut.parts.filter(p=>ctx.isPointInPath(new Path2D(p.d),
+      next[0]/units-x0,next[1]/units-y0,'evenodd'));
+    if(trunk.length!==1)return;
+    const tail=forkEdges(trunk[0].d);
+    if(!tail)return;
+    const rest=partition(tail,[...ends.filter(t=>!pair.includes(t)),hub],remaining);
+    if(!rest)return;
+    const additions=plan=>plan.added||plan.parts.flatMap((part,i)=>{
+      const points=[part.points[0],...part.points.slice(-part.cap)];
+      if(!Number.isInteger(plan.cuts[i]))points.push(part.points[0]);
+      return points;
+    });
+    return {parts:[...cut.parts.filter(p=>p!==trunk[0]),...rest.parts],
+      added:[...additions(cut),...additions(rest)],curves:cut.curves+rest.curves};
+  }
+  function sector(...args){return sectorGeometry(...args,units,area,length,e,budget,ctx,path,x0,y0,tips.length>3)}
+  return partition(edges,tips,junctions);
+}
+
+function sectorGeometry(edges,tips,junctions,units,area,length,e,budget,ctx,path,x0,y0,network) {
   if(!junctions.length||tips.length!==3)return;
   const hub=[0,1].map(k=>junctions.reduce((sum,p)=>sum+p[k],0)/junctions.length);
   const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -946,13 +977,15 @@ function forkPlan(d,units,wasm,budget) {
   const valleys=ends.map((start,i)=>nearest(i===2?samples.slice(start).concat(samples.slice(0,ends[0])):samples.slice(start,ends[i+1]),hub));
   if(valleys.some(v=>dist(v.p,hub)>1.65*width))return;
   const cuts=valleys.map(v=>v.at).sort((a,b)=>a-b);
-  const parts=splitForkEdges(edges,cuts);
-  // Check all six closing chords against the actual rounded outer arcs.
-  const boundary=parts.flatMap(part=>forkEdges(part.d).slice(0,-2));
-  for(const {points} of parts){
-    const c=points.at(-1);
-    if(!ctx.isPointInPath(path,c[0]/units-x0,c[1]/units-y0,'evenodd'))return;
-    if(!clearForkChord(points[0],c,boundary)||!clearForkChord(points.at(-2),c,boundary))return;
+  const parts=splitForkEdges(edges,cuts,network?width:0);
+  // Check every added chord against the actual rounded outline.
+  const boundary=parts.flatMap(part=>forkEdges(part.d).slice(0,-1-part.cap));
+  for(const {points,cap} of parts){
+    const chain=points.slice(-1-cap).concat([points[0]]);
+    for(const c of points.slice(-cap)){
+      if(!ctx.isPointInPath(path,c[0]/units-x0,c[1]/units-y0,'evenodd'))return;
+    }
+    for(let i=1;i<chain.length;i++)if(!clearForkChord(chain[i-1],chain[i],boundary))return;
   }
   return {parts,cuts,kind,curves:parts.reduce((s,p)=>s+(p.d.match(/[CQ]/g)||[]).length,0)-edges.filter(e=>e.length>2).length};
 }
@@ -979,9 +1012,11 @@ function separateForks(result) {
       const {parts,cuts}=plan;
       for(const [i,part] of parts.entries()){
         paths.push(part.d);
+        if(plan.added)continue;
         extra.push(part.points[0],part.points.at(-1));
         if(!Number.isInteger(cuts[i]))extra.push(part.points[0]);
       }
+      if(plan.added)extra.push(...plan.added);
       curves+=plan.curves;
     }
     if(paths.length>g.paths.length){
@@ -1008,7 +1043,7 @@ function separateForks(result) {
   }
 }
 
-function splitForkEdges(edges, cuts) {
+function splitForkEdges(edges, cuts, width) {
   function split(poly, t) {
     const left = [poly[0]], right = [poly[poly.length - 1]];
     while (poly.length > 1) {
@@ -1047,9 +1082,13 @@ function splitForkEdges(edges, cuts) {
     }
     // Overlap inside the joint so a pair stays connected after any deletion.
     const hub=rounded(corners[(k+2)%3].map((v,i)=>.8*v+.1*(corners[k][i]+corners[(k+1)%3][i])));
-    commands.push('L ' + coords(hub), 'Z');
-    points.push([...hub]);
-    return {d:commands.join('').replace(/([MLQC]) /g,'$1'),points:points.map(rounded)};
+    const cap=(width&&jointOverlap(corners[k],corners[(k+1)%3],corners[(k+2)%3],width))||[hub];
+    for(const point of cap){
+      commands.push('L '+coords(point));
+      points.push(point);
+    }
+    commands.push('Z');
+    return {d:commands.join('').replace(/([MLQC]) /g,'$1'),cap:cap.length,points:points.map(rounded)};
   });
 }
 
@@ -1075,3 +1114,116 @@ function clearForkChord(a,b,boundary) {
     ((x-a[0])*dx+(y-a[1])*dy)/length,((y-a[1])*dx-(x-a[0])*dy)/length
   ]),24));
 }
+
+// Begin chooseFork
+function chooseFork(tips, junctions, width) {
+  if (!Array.isArray(tips) || tips.length < 4 || tips.length > 8 ||
+      !Array.isArray(junctions) || junctions.length < tips.length - 2 ||
+      junctions.length > 512 || !Number.isFinite(width) || width <= 0) {
+    return null;
+  }
+
+  const validPoint = p => Array.isArray(p) && p.length === 2 &&
+    Number.isFinite(p[0]) && Number.isFinite(p[1]);
+  for (const p of [...tips, ...junctions]) if (!validPoint(p)) return null;
+
+  const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / width;
+  const centroid = points => points.reduce(
+    (sum, p) => [sum[0] + p[0] / points.length, sum[1] + p[1] / points.length],
+    [0, 0]
+  );
+  const owners = new Int32Array(junctions.length).fill(-1);
+  const hubs = [];
+  const hubCount = tips.length - 2;
+
+  // Group nearby pixels, but reject chains that span more than one fork.
+  for (let i = 0; i < junctions.length; i++) {
+    if (owners[i] !== -1) continue;
+    if (hubs.length === hubCount) return null;
+    const pixels = [junctions[i]];
+    owners[i] = hubs.length;
+    for (let k = 0; k < pixels.length; k++) {
+      for (let j = 0; j < junctions.length; j++) {
+        if (owners[j] !== -1 || distance(pixels[k], junctions[j]) > Math.SQRT2) continue;
+        if (pixels.some(p => distance(p, junctions[j]) > 2)) return null;
+        owners[j] = hubs.length;
+        pixels.push(junctions[j]);
+      }
+    }
+    const hub = centroid(pixels);
+    if (!validPoint(hub)) return null;
+    hubs.push(hub);
+  }
+  if (hubs.length !== hubCount) return null;
+
+  const gaps = hubs.map((a, i) => hubs.map((b, j) => i === j ? Infinity : distance(a, b)));
+  if (gaps.some((row, i) => row.some((d, j) => i !== j && (!Number.isFinite(d) || d < 3)))) {
+    return null;
+  }
+
+  const assigned = hubs.map(() => []);
+  for (const tip of tips) {
+    let nearest = -1;
+    let first = Infinity;
+    let second = Infinity;
+    for (let i = 0; i < hubs.length; i++) {
+      const d = distance(tip, hubs[i]);
+      if (!Number.isFinite(d)) return null;
+      if (d < first) {
+        second = first;
+        first = d;
+        nearest = i;
+      } else if (d < second) {
+        second = d;
+      }
+    }
+    if (first < 2 || second - first < 0.25) return null;
+    assigned[nearest].push(tip);
+  }
+
+  // Rank eligible forks by distance from the center of the hub set.
+  const center = centroid(hubs);
+  let chosen = -1;
+  let next = -1;
+  let outermost = -Infinity;
+  for (let i = 0; i < hubs.length; i++) {
+    const pair = assigned[i];
+    if (pair.length !== 2) continue;
+    const spread = distance(pair[0], pair[1]);
+    if (!Number.isFinite(spread) || spread < 1) continue;
+    const radius = distance(hubs[i], center);
+    if (!Number.isFinite(radius) || radius <= outermost) continue;
+    const row = gaps[i];
+    const trunk = row.indexOf(Math.min(...row));
+    if (row.some((d, j) => j !== trunk && d - row[trunk] < 0.25)) continue;
+    chosen = i;
+    next = trunk;
+    outermost = radius;
+  }
+  if (chosen === -1) return null;
+
+  return {
+    hub: hubs[chosen],
+    pair: assigned[chosen],
+    next: hubs[next],
+    remaining: junctions.filter((_, i) => owners[i] !== chosen)
+  };
+}
+// End chooseFork
+
+// Begin jointOverlap
+function jointOverlap(a, b, c, width) {
+  const bx = c[0] - b[0], by = c[1] - b[1];
+  const ax = a[0] - c[0], ay = a[1] - c[1];
+  const bc = Math.hypot(bx, by), ca = Math.hypot(ax, ay);
+  const scale = Math.max(bc, ca);
+  const turn = (bx / scale) * (ay / scale) - (by / scale) * (ax / scale);
+  if (!(Math.abs(turn) > 1e-12)) return null;
+
+  const offset = Math.sign(turn) * 0.26 * width;
+  return [
+    [b[0] + 0.60 * bx + offset * (by / bc), b[1] + 0.60 * by - offset * (bx / bc)],
+    [c[0] + 0.40 * ax + offset * (ay / ca), c[1] + 0.40 * ay - offset * (ax / ca)]
+  ];
+}
+// End jointOverlap
