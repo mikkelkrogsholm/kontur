@@ -389,7 +389,8 @@ priv fn supported_mark(ids: [u8], w: u64, patch: [u32], rgba: [u8]) -> bool {
     let right = left
     let top = first/w
     let bottom = top
-    let soft: u64 = 0
+    let h = ids.len()/w
+    let feather: u64 = 0
     for code in patch {
         let p = code.to_u64()
         let x = p%w
@@ -397,21 +398,47 @@ priv fn supported_mark(ids: [u8], w: u64, patch: [u32], rgba: [u8]) -> bool {
         left = std.num.min(left,x)
         right = std.num.max(right,x)
         bottom = std.num.max(bottom,y)
+        // Count coverage on both sides of the segmentation threshold.
         let alpha = rgba[4*p+3]
-        if alpha > 0 && alpha < 255 { soft += 1 }
+        for side in 0..4 {
+            let v = match side {
+                0 => if x == 0 { continue } else { p-1 }
+                1 => if x+1 == w { continue } else { p+1 }
+                2 => if y == 0 { continue } else { p-w }
+                _ => if y+1 == h { continue } else { p+w }
+            }
+            let other = rgba[4*v+3]
+            if other > 0 && other < alpha { feather += 1 }
+        }
     }
-    // A solid centre with more than one partial edge sample.
-    if soft >= 2 && soft < patch.len() { return true }
-    let h = ids.len()/w
-    let radius: u64 = 3+std.num.max(right-left,bottom-top)*2
-    let reach = std.num.min<u64>(radius,10)
-    for y in (std.num.max(top,reach)-reach)..std.num.min(h,bottom+reach+1) {
-        for x in (std.num.max(left,reach)-reach)..std.num.min(w,right+reach+1) {
-            if x >= left && x <= right && y >= top && y <= bottom { continue }
-            let p = y*w+x
-            if ids[p] != ink { continue }
-            // Require a neighbour with support of its own.
-            if (x+1 < w && ids[p+1] == ink) || (y+1 < h && ids[p+w] == ink) { return true }
+    if feather >= 2 { return true }
+    // Pixel art has hard edges. Look for an aligned repetition with
+    // the same footprint and blank space around it, not just nearby ink.
+    let dx = right-left+1
+    let dy = bottom-top+1
+    if dx*dy != patch.len() { return false }
+    for side in 0..4 {
+        for gap in 1..11 {
+            let x = left
+            let y = top
+            if side == 0 {
+                if x < dx+gap { break }
+                x -= dx+gap
+            } else if side == 1 { x += dx+gap }
+            else if side == 2 {
+                if y < dy+gap { break }
+                y -= dy+gap
+            } else { y += dy+gap }
+            if x+dx > w || y+dy > h { break }
+            if ids[y*w+x] != ink { continue }
+            let same = true
+            for row in (std.num.max<u64>(y,1)-1)..std.num.min(h,y+dy+1) {
+                for col in (std.num.max<u64>(x,1)-1)..std.num.min(w,x+dx+1) {
+                    let inside = col >= x && col < x+dx && row >= y && row < y+dy
+                    if (ids[row*w+col] == ink) != inside { same = false }
+                }
+            }
+            if same { return true }
         }
     }
     false
