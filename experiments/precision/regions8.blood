@@ -67,15 +67,25 @@ priv fn interior8(marks: [u8], width: u64, mut queue: [u32]) -> u64 {
     core
 }
 
-priv fn paint8(model: [f64], x: f64, y: f64) -> [f64; 4] {
+priv fn paint8(model: [f64], profile: view Profile8, x: f64, y: f64) -> [f64; 4] {
     let dx = model[2] - model[0]
     let dy = model[3] - model[1]
     let length2 = dx * dx + dy * dy
     let t = if length2 == 0.0 { 0.0 } else {
         std.num.clamp(((x - model[0]) * dx + (y - model[1]) * dy) / length2, 0.0, 1.0)
     }
+    let stop = for i in 0..profile.count {
+        if t <= profile.offsets[i] { break i }
+    } else { profile.count }
+    let left = if stop == 0 { 0.0 } else { profile.offsets[stop - 1] }
+    let right = if stop == profile.count { 1.0 } else { profile.offsets[stop] }
+    let fraction = (t - left) / (right - left)
     let paint: [f64; 4] = [0.0; 4]
-    for c in 0..4 { paint[c] = model[4 + c] + t * (model[8 + c] - model[4 + c]) }
+    for c in 0..4 {
+        let first = if stop == 0 { model[4 + c] } else { profile.paints[stop - 1][c] }
+        let last = if stop == profile.count { model[8 + c] } else { profile.paints[stop][c] }
+        paint[c] = first + fraction * (last - first)
+    }
     paint
 }
 
@@ -136,7 +146,8 @@ priv fn cover8(paint: [f64; 4], alpha: f64) -> [f64; 4] {
 
 // Compare one-pixel mixtures in premultiplied RGBA. A clear candidate uses
 // the same color-free comparison as a meeting between two opaque shapes.
-priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64, radius: u64) -> Edge8 {
+priv fn recover8(samples: [u16], marks: [u8], models: [f64], profiles: [Profile8],
+                 width: u64, p: u64, radius: u64) -> Edge8 {
     let height = marks.len() / width
     let x = p % width
     let y = p / width
@@ -164,7 +175,7 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64,
         distance[count] = d
         if label != 0 {
             let offset = (label - 1) * MODEL_SIZE
-            let paint = paint8(models[offset..offset + MODEL_SIZE], x.to_f64() + 0.5, y.to_f64() + 0.5)
+            let paint = paint8(models[offset..offset + MODEL_SIZE], profiles[label - 1], x.to_f64() + 0.5, y.to_f64() + 0.5)
             paints[count] = premultiply8(paint)
         }
         count += 1
@@ -220,13 +231,15 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64,
     best
 }
 
-priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64], mut coverage: [u8]) -> u32 {
+priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64], mut coverage: [u8],
+                     mut profiles: [f64]) -> u32 {
     let size = ids.len()
     let samples = raster.samples.view_of()
     let width = raster.width.to_u64()
     let marks = Vec.filled<u8>(size, 0)
     let queue = Vec.filled<u32>(size, 0)
     let fitted: [f64; 576] = [0.0; 576]
+    let fitted_profiles = Vec.with_capacity<Profile8>(MAX_REGIONS)
     let limits = RegionLimits { maximum: 255.0, error: FIT8, min_ramp: 4.0, validate_edges: false }
     let limit = std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE)
     let count: u64 = 0
@@ -243,6 +256,11 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
             .Reject => false,
             _ => true,
         }
+        let profile = Profile8 {}
+        if !fit && fit_count >= 72 && (count + 1) * PROFILE_WORDS8 <= profiles.len() {
+            fit = fit_profile8(raster, queue[..fit_count], true, mut model, mut profile) ||
+                  fit_profile8(raster, queue[..fit_count], false, mut model, mut profile)
+        }
         if !fit {
             for i in 0..length { marks[queue[i].to_u64()] = PENDING8 }
             continue
@@ -251,7 +269,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
         let retained: u64 = 0
         for i in 0..length {
             let q = queue[i].to_u64()
-            let predicted = paint8(model, (q % width).to_f64() + 0.5, (q / width).to_f64() + 0.5)
+            let predicted = paint8(model, profile, (q % width).to_f64() + 0.5, (q / width).to_f64() + 0.5)
             let keep = error8(predicted, predicted, read8(samples, q), 0.0) <= FIT8
             marks[q] = if keep { (count + 1).to_u8() } else { PENDING8 }
             if keep { retained += 1 }
@@ -259,8 +277,12 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
         if retained == 0 { continue }
         supported += retained
         if model[7] * 257.0 <= 65535.0 - 1e-7 || model[11] * 257.0 <= 65535.0 - 1e-7 { opaque = false }
+        for i in 0..profile.count {
+            if profile.paints[i][3] * 257.0 <= 65535.0 - 1e-7 { opaque = false }
+        }
         if model[0] != model[2] || model[1] != model[3] { gradients += 1 }
         for i in 0..MODEL_SIZE { fitted[count * MODEL_SIZE + i] = model[i] }
+        fitted_profiles.push(move profile)
         count += 1
     }
     if gradients == 0 { return 0 }
@@ -281,13 +303,13 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
             queue[p] = if ink == 0 { 0 } else { 65280 + ink.to_u32() }
             continue
         }
-        let found = recover8(samples, marks, paints, width, p, 2)
+        let found = recover8(samples, marks, paints, fitted_profiles.view_of(), width, p, 2)
         if found.error > EDGE8 {
-            let wider = recover8(samples, marks, paints, width, p, 6)
+            let wider = recover8(samples, marks, paints, fitted_profiles.view_of(), width, p, 6)
             if wider.error < found.error { found = wider }
         }
         if found.error > 8.0 || (found.error > EDGE8 && found.candidates < 2) {
-            let tip = recover8(samples, marks, paints, width, p, 12)
+            let tip = recover8(samples, marks, paints, fitted_profiles.view_of(), width, p, 12)
             if tip.error < found.error { found = tip }
         }
         if found.ink == PENDING8 { return 0 }
@@ -318,6 +340,16 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
         }
     }
     for i in 0..count * MODEL_SIZE { models[i] = if i % MODEL_SIZE < 4 { fitted[i] } else { fitted[i] * 257.0 } }
+    for ink in 0..std.num.min(count, profiles.len() / PROFILE_WORDS8) {
+        let profile = fitted_profiles[ink]
+        let base = ink * PROFILE_WORDS8
+        profiles[base] = profile.count.to_f64()
+        for i in 0..profile.count {
+            let k = base + 1 + 5 * i
+            profiles[k] = profile.offsets[i]
+            for c in 0..4 { profiles[k + 1 + c] = profile.paints[i][c] * 257.0 }
+        }
+    }
     count.to_u32() + (if edge { 256 } else { 0 })
 }
 
@@ -325,6 +357,21 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
 // and its proportion. The first plane keeps native alpha for opaque paint.
 @export("kt8_outline_alpha")
 pub fn outline8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64], mut coverage: [u8]) -> u32 {
+    let profiles: [f64; 0] = []
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles)
+}
+
+// Each region receives a stop count followed by up to six interior stops
+// in offset, red, green, blue, alpha order. The end stops stay in models.
+@export("kt8_outline_profiles")
+pub fn outline_profiles8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64],
+                         mut coverage: [u8], mut profiles: [f64]) -> u32 {
+    if profiles.len() < PROFILE_WORDS8 * std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE) { return 0 }
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles)
+}
+
+priv fn read_regions8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64],
+                      mut coverage: [u8], mut profiles: [f64]) -> u32 {
     let size = width.to_u64() * height.to_u64()
     if width < 3 || height < 3 || size > MAX_PIXELS || ids.len() != size ||
         (coverage.len() != size && coverage.len() != 3 * size) ||
@@ -338,5 +385,5 @@ pub fn outline8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: 
     let samples: Vec<u16> = Vec.with_capacity(size * 4)
     for sample in decoded.pixels.view_of() { samples.push(sample.to_u16()) }
     let raster = image.Image16 { width, height, color: .Rgba, samples: move samples }
-    fit_regions8(raster, mut ids, mut models, mut coverage)
+    fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles)
 }

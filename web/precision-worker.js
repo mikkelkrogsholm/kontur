@@ -37,15 +37,18 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   const models=precision.blood_alloc(capacity*8,16)>>>0;
   const coverageSize=depth===8?3*n:n;
   const alpha=precision.blood_alloc(coverageSize,16)>>>0;
-  if(!labels || !models || !alpha)return;
-  const fit=depth===8?precision.kt8_outline_alpha:precision.kt16_outline_alpha;
-  const result=fit(src,length,w,h,labels,n,models,capacity,alpha,coverageSize);
+  const profileWords=31,profileCapacity=maxRegions*profileWords;
+  const profiles=depth===8?precision.blood_alloc(profileCapacity*8,16)>>>0:0;
+  if(!labels || !models || !alpha || (depth===8 && !profiles))return;
+  const args=[src,length,w,h,labels,n,models,capacity,alpha,coverageSize];
+  const result=depth===8?precision.kt8_outline_profiles(...args,profiles,profileCapacity):precision.kt16_outline_alpha(...args);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
   const profile=depth===8 && options.auto?'detail':null;
   if(profile)options={...options,...options.profiles[profile],auto:false};
   if(depth===8 && count>options.limit)return;
   const values=new Float64Array(precision.memory.buffer,models,count*12);
+  const interior=profiles?new Float64Array(precision.memory.buffer,profiles,count*profileWords):null;
   const groups=[],stops=[];
   for(let ink=1;ink<=count;ink++){
     const model=Array.from(values.subarray((ink-1)*12,ink*12));
@@ -57,11 +60,21 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
     for(const i of [7,11])if(model[i]>65535-1e-7)model[i]=65535;
     const paint=[stops.length];
     stops.push(model.slice(4,8));
+    const offset=(ink-1)*profileWords,extra=interior?.[offset]??0;
+    if(!Number.isInteger(extra) || extra<0 || extra>6 || (flat && extra))return;
+    const offsets=extra?[0]:null;
     if(!flat){
+      for(let i=0;i<extra;i++){
+        const k=offset+1+5*i,t=interior[k],stop=Array.from(interior.subarray(k+1,k+5));
+        if(!Number.isFinite(t) || t<=offsets.at(-1) || t>=1 || stop.some(v=>!Number.isFinite(v) || v<0 || v>65535))return;
+        if(stop[3]>65535-1e-7)stop[3]=65535;
+        offsets.push(t);paint.push(stops.length);stops.push(stop);
+      }
+      if(offsets)offsets.push(1);
       paint.push(stops.length);
       stops.push(model.slice(8));
     }
-    groups.push({ink,axis:flat?null:axis,paint,paths:[]});
+    groups.push({ink,axis:flat?null:axis,paint,paths:[],...(offsets?{offsets}:{})});
   }
   if(stops.length===count)return;
 

@@ -1,0 +1,100 @@
+namespace kontur_precision.tests
+
+priv fn reflection8(position: u32) -> [u8; 3] {
+    let x = position.to_f64()
+    let a: [f64; 3] = [140.0, 70.0, 110.0]
+    let b: [f64; 3] = [130.0, 79.0, 120.0]
+    let c: [f64; 3] = [159.0, 98.0, 105.0]
+    let d: [f64; 3] = [148.0, 90.0, 128.0]
+    let first = if position < 14 { a } else if position < 45 { b } else { c }
+    let last = if position < 14 { b } else if position < 45 { c } else { d }
+    let fraction = if position < 14 { x / 14.0 } else if position < 45 { (x - 14.0) / 31.0 } else { (x - 45.0) / 26.0 }
+    let color: [u8; 3] = [0; 3]
+    for i in 0..3 { color[i] = (first[i] + fraction * (last[i] - first[i]) + 0.5).to_u8() }
+    color
+}
+
+priv fn profile_color8(model: [f64], profile: [f64], t: f64, channel: u64) -> f64 {
+    let left = 0.0
+    let color = model[4 + channel]
+    for i in 0..profile[0].to_u64() {
+        let k = 1 + 5 * i
+        let offset = profile[k]
+        let right = profile[k + 1 + channel]
+        if t <= offset { return color + (t - left) / (offset - left) * (right - color) }
+        left = offset
+        color = right
+    }
+    color + (t - left) / (1.0 - left) * (model[8 + channel] - color)
+}
+
+test "8-bit occluded horizontal and vertical profiles preserve multiple unequal stop offsets" {
+    for horizontal in [false, true] {
+        let width: u32 = if horizontal { 72 } else { 24 }
+        let height: u32 = if horizontal { 24 } else { 72 }
+        let pixels: Vec<u8> = []
+        for y in 0..height {
+            for x in 0..width {
+                let axis = if horizontal { x } else { y }
+                let cross = if horizontal { y } else { x }
+                let color = reflection8(axis)
+                let hole = cross >= 9 && cross < 13 && axis >= 29 && axis < 37
+                for channel in color { pixels.push(channel) }
+                pixels.push(if hole || axis < 2 || axis >= 70 || cross < 4 || cross > 20 { 0 }
+                    else if cross == 4 { 170 } else { 255 })
+            }
+        }
+        let data = image.png_encode(image.Image { w: width, h: height, pixels: move pixels })?
+        let ids: [u8; 1728] = [99; 1728]
+        let models: [f64; 12] = [-1.0; 12]
+        let coverage: [u8; 1728] = [99; 1728]
+        let profile: [f64; 31] = [-1.0; 31]
+        assert kontur_precision.outline_profiles8(data.view_of(), width, height, mut ids, mut models, mut coverage, mut profile) == 257
+        let axis: u64 = if horizontal { 0 } else { 1 }
+        assert models[1 - axis] == 0.0 && models[3 - axis] == 0.0
+        assert profile[0] == 2.0
+        assert profile[1] > 0.12 && profile[1] < 0.25 && profile[6] > 0.55 && profile[6] < 0.73
+        for y in 0..height {
+            for x in 0..width {
+                let along = if horizontal { x } else { y }
+                let cross = if horizontal { y } else { x }
+                let hole = cross >= 9 && cross < 13 && along >= 29 && along < 37
+                let p = (y * width + x).to_u64()
+                if hole || along < 2 || along >= 70 || cross < 4 || cross > 20 {
+                    assert ids[p] == 0
+                    continue
+                }
+                assert ids[p] == 1
+                let t = std.num.clamp((along.to_f64() + 0.5 - models[axis]) / (models[axis + 2] - models[axis]), 0.0, 1.0)
+                let expected = reflection8(along)
+                for c in 0..3 {
+                    let error = profile_color8(models, profile, t, c) / 257.0 - expected[c].to_f64()
+                    assert error >= -1.35 && error <= 1.35
+                }
+            }
+        }
+    }
+}
+
+test "8-bit profile rejects color variation across the ramp and keeps caller buffers intact" {
+    let pixels: Vec<u8> = []
+    for y in 0..24u32 {
+        for x in 0..72u32 {
+            let color = reflection8(x)
+            pixels.push(color[0] + ((y / 2) % 4).to_u8() * 4)
+            pixels.push(color[1])
+            pixels.push(color[2])
+            pixels.push(255)
+        }
+    }
+    let data = image.png_encode(image.Image { w: 72, h: 24, pixels: move pixels })?
+    let ids: [u8; 1728] = [99; 1728]
+    let models: [f64; 12] = [-1.0; 12]
+    let coverage: [u8; 1728] = [99; 1728]
+    let profile: [f64; 31] = [-1.0; 31]
+    assert kontur_precision.outline_profiles8(data.view_of(), 72, 24, mut ids, mut models, mut coverage, mut profile) == 0
+    for id in ids { assert id == 99 }
+    for value in models { assert value == -1.0 }
+    for value in coverage { assert value == 99 }
+    for value in profile { assert value == -1.0 }
+}

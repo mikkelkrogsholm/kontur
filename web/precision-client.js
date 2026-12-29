@@ -96,24 +96,28 @@ function precisionProjection([x1,y1,x2,y2]){
   return [x,y,-x*x1-y*y1];
 }
 
-function precisionRegionalAxis(axis,[first,last],[w,h]){
+function precisionRegionalAxis(axis,stops,[w,h],offsets){
   const original=precisionProjection(axis);
   if(!original)return axis;
-  const span=Math.max(...first.map((v,i)=>Math.abs(v-last[i])));
+  let span=0;
+  for(let i=1;i<stops.length;i++){
+    const interval=offsets?offsets[i]-offsets[i-1]:1;
+    for(let c=0;c<4;c++)span=Math.max(span,Math.abs(stops[i][c]-stops[i-1][c])/interval);
+  }
   for(let digits=0;digits<=15;digits++){
     const values=axis.map(v=>Number(v.toFixed(digits)));
     const rounded=precisionProjection(values);
     if(!rounded)continue;
     const x=(rounded[0]-original[0])*w,y=(rounded[1]-original[1])*h,c=rounded[2]-original[2];
     // The difference is affine, so the four corners bound it everywhere.
-    // Clamping the projection to the two stops cannot increase the error.
+    // Use the steepest stop interval to bound the change in paint.
     if(span*Math.max(Math.abs(c),Math.abs(c+x),Math.abs(c+y),Math.abs(c+x+y))<=.05)return values;
   }
   return axis;
 }
 
-function precisionGradient(id,axis,stops,viewBox){
-  const fitted=viewBox?precisionRegionalAxis(axis,stops,viewBox):axis;
+function precisionGradient(id,axis,stops,viewBox,offsets){
+  const fitted=viewBox?precisionRegionalAxis(axis,stops,viewBox,offsets):axis;
   const [x1,y1,x2,y2]=fitted;
   // Translating the axis perpendicular to itself leaves the paint unchanged.
   const values=x1===x2?[0,y1,0,y2]:y1===y2?[x1,0,x2,0]:fitted;
@@ -122,7 +126,8 @@ function precisionGradient(id,axis,stops,viewBox){
     values[i]===0 && i!==2?[]:[' '+key+'="'+precisionDecimal(values[i],digits)+'"']).join('');
   const colors=stops.map((stop,i)=>{
     const alpha=stop[3]<65535?' stop-opacity="'+precisionDecimal(stop[3]/65535,6)+'"':'';
-    return '<stop'+(i?' offset="1"':'')+' stop-color="'+precisionRGB(stop,!!viewBox)+'"'+alpha+'/>';
+    const offset=i?(offsets?precisionDecimal(offsets[i]):'1'):null;
+    return '<stop'+(offset?' offset="'+offset+'"':'')+' stop-color="'+precisionRGB(stop,!!viewBox)+'"'+alpha+'/>';
   });
   return '<linearGradient id="'+id+'" gradientUnits="userSpaceOnUse"'+coords+'>'+
     colors.join('')+'</linearGradient>';
@@ -134,10 +139,10 @@ function precisionSVG(result,w,h,size){
     const {units,groups}=result;
     const viewBox=[w*units,h*units];
     const defs=[],paths=[];
-    for(const {ink,axis,paint,paths:contours} of groups){
+    for(const {ink,axis,paint,offsets,paths:contours} of groups){
       const colors=paint.map(index=>stops[index]);
       const id='g'+ink.toString(36);
-      if(axis)defs.push(precisionGradient(id,axis.map(v=>v*units),colors,viewBox));
+      if(axis)defs.push(precisionGradient(id,axis.map(v=>v*units),colors,viewBox,offsets));
       const color=axis?'url(#'+id+')':precisionRGB(colors[0],true);
       const opacity=!axis && colors[0][3]<65535?' fill-opacity="'+precisionDecimal(colors[0][3]/65535,6)+'"':'';
       for(const d of contours)paths.push('<path fill="'+color+'"'+opacity+' d="'+d+'"/>');
