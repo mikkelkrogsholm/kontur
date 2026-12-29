@@ -1,3 +1,5 @@
+> **Local development build 0.10.0** · [Shared Blood geometry, adaptive shapes and all 25 controls](eksempel/0.10/README.md). The public links below point to release 0.9.0.
+
 # Kontur 0.9.0
 
 <p align="center">

@@ -2,7 +2,7 @@
   "name": "kontur-tests",
   "private": true,
   "scripts": {
-    "test": "blood check && blood test && blood lint && ./build.sh --objects && node tests/quality.cjs && node tests/growth.cjs && node tests/roundtrip.cjs && node tests/controls.cjs && node tests/fields.cjs && node tests/sheets.cjs && node tests/offsets.cjs && node tests/app.cjs"
+    "test": "blood check && blood test && blood lint && ./build.sh --objects && node tests/quality.cjs && node tests/growth.cjs && node tests/roundtrip.cjs && node tests/controls.cjs && node tests/fields.cjs && node tests/sheets.cjs && node tests/offsets.cjs && node tests/app.cjs && node tests/adaptive/mixed.cjs chromium build/0.10 verify && node tests/adaptive/edits.cjs chromium build/0.10 && node tests/adaptive/corners.cjs chromium build/0.10 verify"
   },
   "devDependencies": {
     "playwright-core": "1.62.0"

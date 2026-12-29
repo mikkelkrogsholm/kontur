@@ -6,7 +6,7 @@ const assert=require('node:assert/strict');
 const pw=require('playwright-core');
 const {execFileSync}=require('node:child_process');
 const {trace}=require('../../experiments/precision/bench.cjs');
-const [engine='chromium',app='build/0.9/Kontur.html',folder='build/precision/'+engine+'/boundaries']=process.argv.slice(2);
+const [engine='chromium',app='build/0.10/Kontur.html',folder='build/precision/'+engine+'/boundaries']=process.argv.slice(2);
 const dir=path.resolve(folder);
 fs.mkdirSync(dir,{recursive:true});
 const tests={

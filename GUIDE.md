@@ -1,3 +1,5 @@
+> **Development note for 0.10.0** · Isolated flat PNG shapes can now use SVG primitives alongside paths. Switching off **Keep sharp corners** keeps eligible PNG geometry and gradients active. [Results and controls](eksempel/0.10/README.md)
+
 # Kontur 0.9.0 user guide
 
 [**Download Kontur 0.9.0**](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur.zip) · [App with six examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.9.0/Kontur-0.9.zip) · [Twenty-image test](tests/objects/README.md) · [Development workflow](AGENTS.md) · [Project README](README.md)
