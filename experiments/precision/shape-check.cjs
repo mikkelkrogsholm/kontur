@@ -8,7 +8,7 @@ const {scenes,probes}=require('./shape-fixtures.cjs');
 
 async function controls(page,item,original,bitDepth=/16-bit/){
   const n=await page.locator('#swatches input').count();
-  const colors=s=>s.match(/(?:stop-color|fill)="(?!url)[^"]+"/g);
+  const colors=s=>s.match(/(?:stop-color|fill|stroke)="(?!url|none)[^"]+"/g);
   // Gradient definitions precede the paths. Disconnected fragments of a
   // solid region share one swatch and serialize its color on every path.
   const owners=await page.evaluate(()=>[
@@ -28,7 +28,7 @@ async function controls(page,item,original,bitDepth=/16-bit/){
     },k);
     const after=await get(),changed=colors(after);
     assert.deepEqual(after.match(/d="M[^"]+"/g),original.match(/d="M[^"]+"/g));
-    const opacity=/(?:stop|fill)-opacity="[^"]+"/g;
+    const opacity=/(?:stop|fill|stroke)-opacity="[^"]+"/g;
     assert.deepEqual(after.match(opacity),original.match(opacity));
     assert.deepEqual(colors(before).map((color,i)=>color!==changed[i]),owners.map(ink=>ink===k));
   }

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontur 0.11 · Stroke study</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f3ed;color:#173652;font:17px/1.5 system-ui;margin:8vh auto;padding:0 6vw;max-width:1320px}
+header{border-top:2px solid;padding:1em 0;letter-spacing:.14em;font:600 14px monospace}
+h1{font-size:clamp(38px,6vw,78px);line-height:1.04;letter-spacing:-.05em;margin:.42em 0}
+label{display:flex;gap:1em;align-items:center;margin:2em 0;font-weight:600}
+input{accent-color:#b74721;width:min(42vw,340px)}output{font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:16px}
+article{background:white;border:1px solid #dcdedc;padding:22px}h2{font-size:18px;margin:0}svg{display:block;width:100%;height:auto}
+a{color:#934421;font-size:15px;text-underline-offset:.25em}
+</style>
+<header>KONTUR / 0.11 &nbsp; + &nbsp; BLOOD</header>
+<h1>One line, many weights.</h1>
+<p>These paths came from PNGs. Move the slider to change their width while the endpoints stay in place.</p>
+<label>Weight <input type="range" min="10" max="300" step="5" value="100"><output>100%</output></label>
+<main><article><h2>Diagonal</h2><svg xmlns="http://www.w3.org/2000/svg" width="320" height="230" viewBox="0 0 3200 2300" fill-rule="evenodd"><path fill="none" stroke="#214971" stroke-width="120.109" stroke-linecap="round" d="M470.3839 1859.9826L2579.798 430.2859"/></svg><a href="slash.svg" download>Original SVG ↓</a></article>
+<article><h2>Circular arc</h2><svg xmlns="http://www.w3.org/2000/svg" width="320" height="230" viewBox="0 0 3200 2300" fill-rule="evenodd"><path fill="none" stroke="#214971" stroke-width="119.8431" stroke-linecap="round" d="M699.9607 1399.7329A900.0025 900.0025 0 0 1 2499.9658 1399.8843"/></svg><a href="bow.svg" download>Original SVG ↓</a></article>
+<article><h2>Reflected pair</h2><svg xmlns="http://www.w3.org/2000/svg" width="320" height="230" viewBox="0 0 3200 2300" fill-rule="evenodd"><path fill="none" stroke="#214971" stroke-width="100.0712" stroke-linecap="round" data-symmetry="x" d="M350.2708 550.4089L1159.8217 1719.5847"/><path fill="none" stroke="#214971" stroke-width="100.0712" stroke-linecap="round" data-symmetry="x" d="M2849.8126 550.4089L2040.2617 1719.5847"/></svg><a href="twins.svg" download>Original SVG ↓</a></article></main>
+<script>
+const slider=document.querySelector('input');
+const marks=Array.from(document.querySelectorAll('path'),p=>[p,Number(p.getAttribute('stroke-width'))]);
+slider.oninput=()=>{
+ document.querySelector('output').value=slider.value+'%';
+ for(const [path,width] of marks)path.setAttribute('stroke-width',width*slider.value/100);
+};
+slider.oninput();
+</script></html>

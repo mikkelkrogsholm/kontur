@@ -1,4 +1,4 @@
-> **Development note for 0.10.0** · Isolated flat PNG shapes can now use SVG primitives alongside paths. Switching off **Keep sharp corners** keeps eligible PNG geometry and gradients active. [Results and controls](eksempel/0.10/README.md)
+> **Development note for 0.11.0** · Eligible flat PNG marks can export as open SVG paths. Change `stroke-width` in an SVG editor to adjust the weight while keeping the centerline fixed. [Examples and limits](eksempel/0.11/README.md)
 
 # Kontur 0.9.0 user guide
 

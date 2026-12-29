@@ -1,0 +1,34 @@
+namespace kontur_precision.tests
+
+// A binary horizontal pen mark. The middle three rows extend one pixel
+// farther at each end than the two outside rows.
+test "straight stroke recovers a binary capsule and rejects an interior cut" {
+    let labels: [u8; 416] = [0; 416]
+    let coverage: [u8; 416] = [0; 416]
+    let points: Vec<u32> = []
+    for y in 4..9u64 {
+        let start = if y == 4 || y == 8 { 5u64 } else { 4u64 }
+        for x in start..(32-start) {
+            labels[y*32+x] = 1
+            coverage[y*32+x] = 255
+        }
+    }
+    for x in 5..27u32 { points.push((4u32 << 16) + x) }
+    for index in 0..6u64 {
+        let rows = [4u32,5,5,6,7,8]
+        let cols = [27u32,27,28,28,28,28]
+        points.push((rows[index] << 16) + cols[index])
+    }
+    points.push((8u32 << 16) + 27)
+    for x in 0..22u32 { points.push((9u32 << 16) + 27-x) }
+    for p in [9u32*65536+5,8*65536+5,8*65536+4,7*65536+4,6*65536+4,5*65536+4,5*65536+5] {
+        points.push(p)
+    }
+    let out: [f64; 6] = [0.0; 6]
+    assert kontur_precision.straight_stroke8(points.view_of(),32,labels,coverage,1,mut out) == 4
+    assert out[4] > 4.5 && out[4] < 5.5
+    assert out[1] > 6.3 && out[1] < 6.7
+    labels[6*32+15] = 0
+    coverage[6*32+15] = 0
+    assert kontur_precision.straight_stroke8(points.view_of(),32,labels,coverage,1,mut out) == 0
+}

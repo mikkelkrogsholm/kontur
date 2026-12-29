@@ -2,7 +2,7 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {regressions}=require('../objects/score.cjs');
 const [trial,best='00']=process.argv.slice(2);
-const dir=t=>'build/v010/'+t+'/';
+const dir=t=>'build/'+(process.env.PANEL_DIR||'v010')+'/'+t+'/';
 const read=(t,file)=>JSON.parse(fs.readFileSync(dir(t)+file));
 const out=['## '+trial+' compared with 00 and '+best,''];
 const row=vals=>out.push('| '+vals.join(' | ')+' |');

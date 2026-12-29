@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-d="$PWD/build/v010/${1:?trial number}"
+d="$PWD/build/${PANEL_DIR:-v010}/${1:?trial number}"
 mkdir -p "$d"
 if [[ -f curve_geometry.blood ]]; then sh tests/adaptive/core.sh; fi
 export BLOOD_NO_VERDICT_CACHE=1

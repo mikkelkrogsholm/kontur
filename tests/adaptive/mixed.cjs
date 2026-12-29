@@ -3,7 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {trace}=require('../../experiments/precision/bench.cjs');
-const [engine='chromium',folder='build/0.10',mode='baseline']=process.argv.slice(2);
+const [engine='chromium',folder='build/0.11',mode='baseline']=process.argv.slice(2);
 const dir=path.resolve(folder,'mixed-'+engine);
 fs.mkdirSync(dir,{recursive:true});
 const circle='<circle cx="78" cy="82" r="52"/>';
