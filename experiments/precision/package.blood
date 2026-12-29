@@ -4,7 +4,7 @@ Package {
     toolchain: "0.0.26"
     caps: []
     ffi: Ffi {
-        symbols: ["kt16_*"]
+        symbols: ["kt16_*", "kt8_*"]
     }
     deps: [Dep { name: "image", source: .Blood }]
 }

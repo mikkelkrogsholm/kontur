@@ -1,0 +1,98 @@
+namespace kontur_precision.tests
+
+priv fn gradient8(x: u32, y: u32, ink: u8) -> [u8; 4] {
+    match ink {
+        1 => [(28 + (3 * y + x) / 4).to_u8(), 55, 193, 255],
+        2 => [219, (111 - (2 * x + y) / 4).to_u8(), 65, 255],
+        _ => [240, 218, 75, 255],
+    }
+}
+
+test "8-bit ramps retain a small interior accent, a shared AA boundary and native exterior coverage" {
+    let pixels: Vec<u8> = []
+    for y in 0..28u32 {
+        for x in 0..40u32 {
+            let split = 16 + y / 3
+            let first = gradient8(x, y, 1)
+            let second = gradient8(x, y, 2)
+            let pixel: [u8; 4] = if x < 2 || x > 37 || y < 2 || y > 25 {
+                [39, 82, 206, 0]
+            } else if x == split {
+                [(0.3 * first[0].to_f64() + 0.7 * second[0].to_f64() + 0.5).to_u8(),
+                 (0.3 * first[1].to_f64() + 0.7 * second[1].to_f64() + 0.5).to_u8(),
+                 (0.3 * first[2].to_f64() + 0.7 * second[2].to_f64() + 0.5).to_u8(), 255]
+            } else if x == 2 {
+                [first[0], first[1], first[2], 170]
+            } else if x > 6 && x < 11 && y > 5 && y < 9 {
+                gradient8(x, y, 3)
+            } else if x < split { first } else { second }
+            for value in pixel { pixels.push(value) }
+        }
+    }
+    let data = image.png_encode(image.Image { w: 40, h: 28, pixels: move pixels })?
+    let ids: [u8; 1120] = [99; 1120]
+    let models: [f64; 36] = [-1.0; 36]
+    let alpha: [u8; 1120] = [99; 1120]
+    assert kontur_precision.outline8(data.view_of(), 40, 28, mut ids, mut models, mut alpha) == 259
+    for y in 0..28u32 {
+        for x in 0..40u32 {
+            let p = (40 * y + x).to_u64()
+            let expected: u8 = if x < 2 || x > 37 || y < 2 || y > 25 { 0 }
+                else if x >= 16 + y / 3 { 2 }
+                else if x > 6 && x < 11 && y > 5 && y < 9 { 3 } else { 1 }
+            assert ids[p] == expected
+            if expected == 0 { assert alpha[p] == 0; continue }
+            if x == 2 { assert alpha[p] >= 168 && alpha[p] <= 172 } else { assert alpha[p] == 255 }
+            let offset = (expected.to_u64() - 1) * 12
+            let model = models[offset..offset + 12]
+            let rgb = gradient8(x, y, expected)
+            for c in 0..4 {
+                let residual = region_sample(model, x.to_f64() + 0.5, y.to_f64() + 0.5, c) / 257.0 - rgb[c].to_f64()
+                assert residual >= -1.35 && residual <= 1.35
+            }
+        }
+    }
+}
+
+test "8-bit straight partial opacity can be fitted without painting invisible neighbors" {
+    let pixels: Vec<u8> = []
+    for y in 0..20u32 {
+        for x in 0..26u32 {
+            pixels.push((88 + 3 * x / 4).to_u8())
+            pixels.push(50)
+            pixels.push(140)
+            pixels.push(if x >= 3 && x < 23 && y >= 4 && y < 16 { (81 + 2 * x).to_u8() } else { 0 })
+        }
+    }
+    let data = image.png_encode(image.Image { w: 26, h: 20, pixels: move pixels })?
+    let ids: [u8; 520] = [99; 520]
+    let models: [f64; 12] = [-1.0; 12]
+    let alpha: [u8; 520] = [99; 520]
+    assert kontur_precision.outline8(data.view_of(), 26, 20, mut ids, mut models, mut alpha) == 1
+    assert ids[3 * 26 + 3] == 0 && ids[4 * 26 + 3] == 1 && ids[15 * 26 + 22] == 1
+    for y in 4..16u64 {
+        for x in 3..23u64 {
+            let value = region_sample(models, x.to_f64() + 0.5, y.to_f64() + 0.5, 3)
+            assert_close(value, (81 + 2 * x).to_f64() * 257.0)
+        }
+    }
+    for value in alpha { assert value == 99 }
+}
+
+test "8-bit non-affine texture leaves caller buffers intact" {
+    let pixels: Vec<u8> = []
+    for y in 0..24u32 {
+        for x in 0..24u32 {
+            let value = ((x * x + 17 * y + ((x + y) % 2) * 47) % 256).to_u8()
+            for channel in [value, value, value, 255u8] { pixels.push(channel) }
+        }
+    }
+    let data = image.png_encode(image.Image { w: 24, h: 24, pixels: move pixels })?
+    let ids: [u8; 576] = [99; 576]
+    let models: [f64; 12] = [-1.0; 12]
+    let alpha: [u8; 576] = [99; 576]
+    assert kontur_precision.outline8(data.view_of(), 24, 24, mut ids, mut models, mut alpha) == 0
+    for id in ids { assert id == 99 }
+    for model in models { assert model == -1.0 }
+    for value in alpha { assert value == 99 }
+}

@@ -77,7 +77,16 @@ priv struct FlatStroke {
     stride: u64 = 0
 }
 
-priv fn fit_region(raster: view image.Image16, points: [u32], core: u64, coverage: bool, mut model: [f64]) -> RegionFit {
+@derive(Copy)
+priv struct RegionLimits {
+    maximum: f64 = SAMPLE_MAX
+    error: f64 = MAX_ERROR
+    min_ramp: f64 = 0.0
+    validate_edges: bool = true
+}
+
+priv fn fit_region(raster: view image.Image16, points: [u32], core: u64, coverage: bool,
+                   limits: RegionLimits, mut model: [f64]) -> RegionFit {
     let samples = raster.samples.view_of()
     let stride = raster.color.channels().to_u64()
     let channels = if coverage { stride - 1 } else { stride }
@@ -92,7 +101,7 @@ priv fn fit_region(raster: view image.Image16, points: [u32], core: u64, coverag
     let sum: [f64; 4] = [0.0; 4]
     let moment_x: [f64; 4] = [0.0; 4]
     let moment_y: [f64; 4] = [0.0; 4]
-    let minimum: [f64; 4] = [SAMPLE_MAX; 4]
+    let minimum: [f64; 4] = [limits.maximum; 4]
     let maximum: [f64; 4] = [0.0; 4]
     for point in points[..core] {
         let p = point.to_u64()
@@ -128,17 +137,17 @@ priv fn fit_region(raster: view image.Image16, points: [u32], core: u64, coverag
     let last: [f64; 4] = [0.0; 4]
     for c in 0..channels {
         let range = maximum[c] - minimum[c]
-        if range > 2.0 * MAX_ERROR { flat = false }
+        if range > 2.0 * limits.error { flat = false }
         if range != 0.0 { constant = false }
         first[c] = (minimum[c] + maximum[c]) * 0.5
     }
     if flat {
         if singular && (!constant || coverage) { return .Reject }
         // The midrange bounds every core sample. Confirm the edge samples too.
-        for point in points[core..] {
+        for point in points[core..if limits.validate_edges { points.len() } else { core }] {
             for c in 0..channels {
                 let value = samples[point.to_u64() * stride + c].to_f64()
-                if magnitude(value - first[c]) > MAX_ERROR { return .Reject }
+                if magnitude(value - first[c]) > limits.error { return .Reject }
             }
         }
         fit_colors(channels, alpha, first, first, mut model)
@@ -180,9 +189,13 @@ priv fn fit_region(raster: view image.Image16, points: [u32], core: u64, coverag
     for c in 0..channels {
         let mean = sum[c] / count
         let slope = (axis_x * moment_x[c] + axis_y * moment_y[c]) / variance
-        first[c] = std.num.clamp(mean + lower * slope, 0.0, SAMPLE_MAX)
-        last[c] = std.num.clamp(mean + upper * slope, 0.0, SAMPLE_MAX)
+        first[c] = std.num.clamp(mean + lower * slope, 0.0, limits.maximum)
+        last[c] = std.num.clamp(mean + upper * slope, 0.0, limits.maximum)
     }
+
+    let range = 0.0
+    for c in 0..channels { range = std.num.max(range, magnitude(first[c] - last[c])) }
+    if range < limits.min_ramp { return .Reject }
 
     model[0] = center_x + lower * axis_x
     model[1] = center_y + lower * axis_y
@@ -191,14 +204,14 @@ priv fn fit_region(raster: view image.Image16, points: [u32], core: u64, coverag
     let dx = model[2] - model[0]
     let dy = model[3] - model[1]
     let length2 = dx * dx + dy * dy
-    for point in points {
+    for point in points[..if limits.validate_edges { points.len() } else { core }] {
         let p = point.to_u64()
         let x = (p % width).to_f64() + 0.5 - model[0]
         let y = (p / width).to_f64() + 0.5 - model[1]
         let fraction = std.num.clamp((x * dx + y * dy) / length2, 0.0, 1.0)
         for c in 0..channels {
             let fitted = first[c] + fraction * (last[c] - first[c])
-            if magnitude(samples[p * stride + c].to_f64() - fitted) > MAX_ERROR { return .Reject }
+            if magnitude(samples[p * stride + c].to_f64() - fitted) > limits.error { return .Reject }
         }
     }
     fit_colors(channels, alpha, first, last, mut model)
@@ -294,7 +307,7 @@ priv fn fit_regions(raster: view image.Image16, mut ids: [u8], mut models: [f64]
         let length = collect_region(raster, p, (count + 1).to_u8(), mut labels, mut queue)
         if length < MIN_REGION_PIXELS { return 0 }
         let offset = count * MODEL_SIZE
-        match fit_region(raster, queue[0..length], length, false, mut fitted[offset..offset + MODEL_SIZE]) {
+        match fit_region(raster, queue[0..length], length, false, RegionLimits {}, mut fitted[offset..offset + MODEL_SIZE]) {
             .Reject => return 0,
             .Stroke => {
                 let stride: u64 = if queue[1].to_u64() / width == p / width { 1 } else { width }

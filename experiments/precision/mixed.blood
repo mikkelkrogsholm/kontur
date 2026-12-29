@@ -44,7 +44,7 @@ priv fn fit_mixed(raster: view image.Image16, mut ids: [u8], mut models: [f64]) 
         let length = collect_component(samples, channels, width, p, REMAINDER_LABEL, false, mut labels, mut queue)
         if length < MIN_REGION_PIXELS { return 0 }
         let model: [f64; 12] = [0.0; 12]
-        let native = match fit_region(raster, queue[..length], length, false, mut model) {
+        let native = match fit_region(raster, queue[..length], length, false, RegionLimits {}, mut model) {
             .Paint => model[0] != model[2] || model[1] != model[3],
             _ => false,
         }

@@ -195,7 +195,7 @@ function serialize() {
   const bytes=new Blob([svg]).size;
   const stats=[number(result.shapes)+(result.shapes===1?' shape':' shapes'),number(result.nodes)+(result.nodes===1?' node':' nodes'),bytes>=1000000?number(bytes/1000000,2)+' MB':number(bytes/1000,1)+' kB'];
   if(source.w!==source.ow||source.h!==source.oh)stats.unshift(dimensions(source.w,source.h));
-  /* precision */ if(result.precision)stats.unshift('16-bit');
+  /* precision */ if(result.precision)stats.unshift(result.precision.bits===8?'8-bit':'16-bit');
   $('stats').replaceChildren(...stats.map(label=>{const x=document.createElement('span');x.textContent=label;return x}));
   updateSize();
 }
@@ -329,7 +329,7 @@ function compute(delay=0,auto=false){
       tolerance:0.20+0.000325*(+$('smooth').value)**2,noise:+$('noise').value,
       corners:$('corners').checked,threshold:+$('threshold').value,remove:$('remove').checked
     };
-    /* precision */ options.png16=precisionInput(source,options);
+    /* precision */ options.precision=precisionInput(source,options);
     if(!worker){
       worker=new Worker(workerURL);
       worker.onmessage=({data})=>{
@@ -387,7 +387,7 @@ async function loadFile(file,demo='puffin') {
     ctx.imageSmoothingQuality='high';
     ctx.drawImage(img,0,0,w,h);
     const pixels=ctx.getImageData(0,0,w,h).data.buffer;
-    /* precision */ const png16=await readPrecisionPNG(file,w,h,ratio);
+    /* precision */ const precisionPNG=await readPrecisionPNG(file,w,h,ratio);
     /* precision */ if(id!==loadRevision)return;
     if(source?.url.startsWith('blob:')) URL.revokeObjectURL(source.url);
     const rgba=new Uint8Array(pixels);
@@ -398,7 +398,7 @@ async function loadFile(file,demo='puffin') {
       if(rgba[i]){partial=true;break}
     }
     source={w,h,ow,oh,url,pixels,hasAlpha,partial,name:file?.name||demo+'.png'};
-    /* precision */ source.png16=png16;
+    /* precision */ source.precisionPNG=precisionPNG;
     $('demo').value=file?'':demo;
     $('filename').textContent=source.name;
     $('dimensions').textContent=dimensions(ow,oh);

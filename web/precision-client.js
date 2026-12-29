@@ -1,12 +1,12 @@
-function compatiblePNG16(bytes,w,h){
+function compatiblePrecisionPNG(bytes,w,h,depth){
   const view=new DataView(bytes);
   if(view.byteLength<33 || view.getUint32(0)!==0x89504e47 ||
      view.getUint32(4)!==0x0d0a1a0a || view.getUint32(8)!==13 ||
      view.getUint32(12)!==0x49484452 || view.getUint32(16)!==w ||
-     view.getUint32(20)!==h || view.getUint8(24)!==16)return false;
+     view.getUint32(20)!==h || view.getUint8(24)!==depth)return false;
 
   // Allow the standard sRGB transfer and primaries, plus neutral metadata.
-  // Decline unknown chunks, ICC, EXIF, animation, and keyed transparency.
+  // Decline unknown chunks, ICC, EXIF and animation.
   const neutral=new Set(['bKGD','pHYs','tIME','tEXt','zTXt','iTXt','sBIT','PLTE']);
   const primaries=[31270,32900,64000,33000,30000,60000,15000,6000];
   let imageData=false;
@@ -23,7 +23,7 @@ function compatiblePNG16(bytes,w,h){
       if(length!==4 || view.getUint32(start)!==45455)return false;
     }else if(type==='cHRM'){
       if(length!==32 || primaries.some((v,i)=>view.getUint32(start+4*i)!==v))return false;
-    }else if(!neutral.has(type))return false;
+    }else if(!neutral.has(type) && !(depth===8 && type==='tRNS'))return false;
     offset=end+4;
   }
   return false;
@@ -33,9 +33,10 @@ async function readPrecisionPNG(file,w,h,ratio){
   if(file?.type!=='image/png' || file.size>=16*1024*1024 || ratio!==1 || w<3 || h<3)return;
   try{
     const header=await file.slice(24,25).arrayBuffer();
-    if(new Uint8Array(header)[0]!==16)return;
+    const depth=new Uint8Array(header)[0];
+    if(depth!==8 && depth!==16)return;
     const bytes=await file.arrayBuffer();
-    if(compatiblePNG16(bytes,w,h))return bytes;
+    if(compatiblePrecisionPNG(bytes,w,h,depth))return {bytes,depth};
   }catch{
     // Keep the canvas input when the original bytes cannot be read.
   }
@@ -59,7 +60,7 @@ function updatePrecisionMatch(){
 
 function precisionInput(source,options){
   if(!options.mode && !options.remove && options.simplify && !options.extraSimplify &&
-      options.transparency && options.corners && (options.shades || options.limit<=12))return source.png16;
+      options.transparency && options.corners && (options.shades || options.limit<=12))return source.precisionPNG;
 }
 
 function precisionPalette(stops){

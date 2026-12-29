@@ -1,0 +1,247 @@
+namespace kontur_precision
+
+priv const PENDING8: u8 = 255
+priv const SEED8: u8 = 254
+priv const FIT8: f64 = 1.35
+priv const EDGE8: f64 = 2.5
+
+// A strong step needs similar steps on both visible sides, or on one
+// side at an exterior outline.
+priv fn contiguous8(samples: [u16], p: u64, q: u64, before: u64, after: u64, size: u64) -> bool {
+    let close = true
+    let before_visible = before < size && samples[4 * before + 3] != 0
+    let after_visible = after < size && samples[4 * after + 3] != 0
+    let smooth = before_visible || after_visible
+    for c in 0..4 {
+        let first = samples[4 * p + c].to_f64()
+        let last = samples[4 * q + c].to_f64()
+        let step = last - first
+        if magnitude(step) <= 1.0 { continue }
+        close = false
+        if before_visible && magnitude(2.0 * first - last - samples[4 * before + c].to_f64()) > 2.0 { smooth = false }
+        if after_visible && magnitude(2.0 * last - first - samples[4 * after + c].to_f64()) > 2.0 { smooth = false }
+        if !smooth { return false }
+    }
+    close || smooth
+}
+
+priv fn collect8(samples: [u16], width: u64, start: u64, mut marks: [u8], mut queue: [u32]) -> u64 {
+    let size = marks.len()
+    let head: u64 = 0
+    let tail: u64 = 1
+    marks[start] = SEED8
+    queue[0] = start.to_u32()
+    while head < tail {
+        let p = queue[head].to_u64()
+        head += 1
+        for dir in 0..4 {
+            let q = region_neighbor(p, dir, width, size)
+            if q >= size || marks[q] != 0 || samples[4 * q + 3] == 0 { continue }
+            let before = region_neighbor(p, dir ^ 1, width, size)
+            let after = region_neighbor(q, dir, width, size)
+            if !contiguous8(samples, p, q, before, after, size) { continue }
+            marks[q] = SEED8
+            queue[tail] = q.to_u32()
+            tail += 1
+        }
+    }
+    tail
+}
+
+// Move interior samples to the front of the queue. The rest can inform
+// the length of the gradient, but do not influence its slope or opacity.
+priv fn interior8(marks: [u8], width: u64, mut queue: [u32]) -> u64 {
+    let core: u64 = 0
+    for i in 0..queue.len() {
+        let p = queue[i].to_u64()
+        let inside = true
+        for dir in 0..4 {
+            let q = region_neighbor(p, dir, width, marks.len())
+            if q < marks.len() && marks[q] != SEED8 { inside = false; break }
+        }
+        if inside {
+            queue[i] = queue[core]
+            queue[core] = p.to_u32()
+            core += 1
+        }
+    }
+    core
+}
+
+priv fn paint8(model: [f64], x: f64, y: f64) -> [f64; 4] {
+    let dx = model[2] - model[0]
+    let dy = model[3] - model[1]
+    let length2 = dx * dx + dy * dy
+    let t = if length2 == 0.0 { 0.0 } else {
+        std.num.clamp(((x - model[0]) * dx + (y - model[1]) * dy) / length2, 0.0, 1.0)
+    }
+    let paint: [f64; 4] = [0.0; 4]
+    for c in 0..4 { paint[c] = model[4 + c] + t * (model[8 + c] - model[4 + c]) }
+    paint
+}
+
+priv fn premultiply8(paint: [f64; 4]) -> [f64; 4] {
+    let alpha = paint[3] / 255.0
+    [paint[0] * alpha, paint[1] * alpha, paint[2] * alpha, paint[3]]
+}
+
+priv fn read8(samples: [u16], p: u64) -> [f64; 4] {
+    [samples[4 * p].to_f64(), samples[4 * p + 1].to_f64(), samples[4 * p + 2].to_f64(), samples[4 * p + 3].to_f64()]
+}
+
+priv fn error8(first: [f64; 4], last: [f64; 4], observed: [f64; 4], portion: f64) -> f64 {
+    let error = 0.0
+    for c in 0..4 {
+        error = std.num.max(error, magnitude(first[c] + portion * (last[c] - first[c]) - observed[c]))
+    }
+    error
+}
+
+priv fn fraction8(first: [f64; 4], last: [f64; 4], value: [f64; 4]) -> f64 {
+    let dot = 0.0
+    let length2 = 0.0
+    for c in 0..4 {
+        let delta = last[c] - first[c]
+        dot += (value[c] - first[c]) * delta
+        length2 += delta * delta
+    }
+    if length2 == 0.0 { 0.0 } else { std.num.clamp(dot / length2, 0.0, 1.0) }
+}
+
+@derive(Copy)
+priv struct Edge8 {
+    ink: u8 = PENDING8
+    error: f64 = 1024.0
+    candidates: u64 = 0
+    coverage: u8 = 0
+}
+
+// Compare one-pixel mixtures in premultiplied RGBA. A clear candidate uses
+// the same color-free comparison as a meeting between two opaque shapes.
+priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64) -> Edge8 {
+    let height = marks.len() / width
+    let x = p % width
+    let y = p / width
+    let point = premultiply8(read8(samples, p))
+    let candidates: [u8; 24] = [0; 24]
+    let paints: [[f64; 4]; 24] = [[0.0; 4]; 24]
+    let count: u64 = 0
+    let seen: [bool; 49] = [false; 49]
+    for row in (std.num.max(y, 2) - 2)..std.num.min(y + 3, height) {
+        for col in (std.num.max(x, 2) - 2)..std.num.min(x + 3, width) {
+            let label = marks[row * width + col]
+            if label == PENDING8 || seen[label.to_u64()] { continue }
+            seen[label.to_u64()] = true
+            candidates[count] = label
+            if label != 0 {
+                let offset = (label.to_u64() - 1) * MODEL_SIZE
+                let paint = paint8(models[offset..offset + MODEL_SIZE], x.to_f64() + 0.5, y.to_f64() + 0.5)
+                paints[count] = premultiply8(paint)
+            }
+            count += 1
+        }
+    }
+    let best = Edge8 { candidates: count }
+    for i in 0..count {
+        let error = error8(paints[i], paints[i], point, 0.0)
+        if error < best.error {
+            best.ink = candidates[i]
+            best.error = error
+            best.coverage = if best.ink != 0 { 255 } else { 0 }
+        }
+        for j in i + 1..count {
+            let fraction = fraction8(paints[i], paints[j], point)
+            let error = error8(paints[i], paints[j], point, fraction)
+            if error >= best.error { continue }
+            best.error = error
+            best.ink = if fraction <= 0.5 { candidates[i] } else { candidates[j] }
+            best.coverage = if candidates[i] == 0 { (fraction * 255.0 + 0.5).to_u8() }
+                else if candidates[j] == 0 { ((1.0 - fraction) * 255.0 + 0.5).to_u8() } else { 255 }
+        }
+    }
+    best
+}
+
+priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64], mut coverage: [u8]) -> u32 {
+    let size = ids.len()
+    let samples = raster.samples.view_of()
+    let width = raster.width.to_u64()
+    let marks = Vec.filled<u8>(size, 0)
+    let queue = Vec.filled<u32>(size, 0)
+    let fitted: [f64; 576] = [0.0; 576]
+    let limits = RegionLimits { maximum: 255.0, error: FIT8, min_ramp: 4.0, validate_edges: false }
+    let limit = std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE)
+    let count: u64 = 0
+    let gradients: u64 = 0
+    for p in 0..size {
+        if marks[p] != 0 || samples[4 * p + 3] == 0 { continue }
+        let length = collect8(samples, width, p, mut marks, mut queue)
+        let model: [f64; 12] = [0.0; 12]
+        let core = interior8(marks, width, mut queue[..length])
+        let fit_count = if core >= MIN_RAMP_PIXELS { core } else { length }
+        let fit = length >= MIN_REGION_PIXELS && match fit_region(raster, queue[..length], fit_count, false, limits, mut model) {
+            .Reject => false,
+            _ => true,
+        }
+        if !fit {
+            for i in 0..length { marks[queue[i].to_u64()] = PENDING8 }
+            continue
+        }
+        if count == limit { return 0 }
+        let retained: u64 = 0
+        for i in 0..length {
+            let q = queue[i].to_u64()
+            let predicted = paint8(model, (q % width).to_f64() + 0.5, (q / width).to_f64() + 0.5)
+            let keep = error8(predicted, predicted, read8(samples, q), 0.0) <= FIT8
+            marks[q] = if keep { (count + 1).to_u8() } else { PENDING8 }
+            if keep { retained += 1 }
+        }
+        if retained == 0 { continue }
+        if model[0] != model[2] || model[1] != model[3] { gradients += 1 }
+        for i in 0..MODEL_SIZE { fitted[count * MODEL_SIZE + i] = model[i] }
+        count += 1
+    }
+    if gradients == 0 { return 0 }
+
+    let edge = false
+    let junctions: u64 = 0
+    // Hold resolved ownership in the queue. Only confirmed seed pixels
+    // can supply paints, so a sequence of guesses cannot spread across art.
+    for p in 0..size {
+        let ink = marks[p]
+        if ink != PENDING8 {
+            queue[p] = if ink == 0 { 0 } else { 65280 + ink.to_u32() }
+            continue
+        }
+        let found = recover8(samples, marks, fitted[..count * MODEL_SIZE], width, p)
+        if found.error > EDGE8 {
+            if found.candidates < 3 || found.error > 12.0 || junctions >= std.num.max(4, size / 1500) { return 0 }
+            junctions += 1
+        }
+        if found.coverage > 0 && found.coverage < 255 { edge = true }
+        queue[p] = (found.coverage.to_u32() << 8) | found.ink.to_u32()
+    }
+    for p in 0..size {
+        ids[p] = (queue[p] & 255).to_u8()
+        if edge { coverage[p] = (queue[p] >> 8).to_u8() }
+    }
+    for i in 0..count * MODEL_SIZE { models[i] = if i % MODEL_SIZE < 4 { fitted[i] } else { fitted[i] * 257.0 } }
+    count.to_u32() + (if edge { 256 } else { 0 })
+}
+
+@export("kt8_outline_alpha")
+pub fn outline8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64], mut coverage: [u8]) -> u32 {
+    let size = width.to_u64() * height.to_u64()
+    if width < 3 || height < 3 || size > MAX_PIXELS || ids.len() != size || coverage.len() != size ||
+        models.len() < MODEL_SIZE || data.len() < 33 || data.len() > MAX_INPUT_BYTES { return 0 }
+    if !data[..8].eq(b"\x89PNG\r\n\x1a\n") || !data[12..16].eq(b"IHDR") || data[24] != 8 ||
+        std.bytes.load_u32_be(data, 16) != width || std.bytes.load_u32_be(data, 20) != height { return 0 }
+    let decoded = match try image.png_decode(data, image.Caps { max_pixels: MAX_PIXELS }, .Libpng) {
+        .Ok(raster) => move raster,
+        .Err(_) => return 0,
+    }
+    let samples: Vec<u16> = Vec.with_capacity(size * 4)
+    for sample in decoded.pixels.view_of() { samples.push(sample.to_u16()) }
+    let raster = image.Image16 { width, height, color: .Rgba, samples: move samples }
+    fit_regions8(raster, mut ids, mut models, mut coverage)
+}

@@ -120,7 +120,7 @@ priv fn fit_coverage(raster: view image.Image16, mut ids: [u8], mut models: [f64
         let length = extend_coverage(samples, channels, width, core, label, mut labels, mut queue)
         if length == 0 { return 0 }
         let offset = count * MODEL_SIZE
-        match fit_region(raster, queue[..length], core, true, mut fitted[offset..offset + MODEL_SIZE]) {
+        match fit_region(raster, queue[..length], core, true, RegionLimits {}, mut fitted[offset..offset + MODEL_SIZE]) {
             .Paint => {},
             _ => return 0,
         }
