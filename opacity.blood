@@ -235,7 +235,56 @@ priv fn levels(mut src: [u8], w: u64, mut out: [f64], mut ids: [u8]) -> u32 {
         if i%w != 0 && ids[i-1] != id { cost += 1 }
     }
     // A continuous fade or noisy edge needs a different model.
-    if active == 0 || bad*20 > active || cost > 16*(w+n/w) { return 0 }
+    if active == 0 || cost > 16*(w+n/w) { return 0 }
+    if bad*20 > active {
+        // Look for a distinct plateau consistent with source-over.
+        let overlap = false
+        for j in 0..count {
+            let a = out[j].to_u64()
+            for k in j..count {
+                let b = out[k].to_u64()
+                let combined = a+b-(a*b+127)/255
+                for l in 0..count {
+                    let c = out[l].to_u64()
+                    if c <= std.num.max(a,b)+5 { continue }
+                    if std.num.max(c,combined)-std.num.min(c,combined) <= 2 { overlap = true }
+                }
+            }
+        }
+        if !overlap { return 0 }
+
+        // Keep the original error budget, but do not charge coverage
+        // samples bracketed by nearby plateaus (including transparency).
+        let h = n/w
+        let unexplained: u64 = 0
+        for i in 0..n {
+            let a = src[4*i+3].to_u64()
+            if a == 0 { continue }
+            let k = out[tags[a].to_u64()].to_u64()
+            if std.num.max(k,a)-std.num.min(k,a) <= 5 { continue }
+            let x = i%w
+            let y = i/w
+            let below = false
+            let above = false
+            for yy in (std.num.max<u64>(y,1)-1)..std.num.min<u64>(h,y+2) {
+                for xx in (std.num.max<u64>(x,1)-1)..std.num.min<u64>(w,x+2) {
+                    let b = src[4*(yy*w+xx)+3].to_u64()
+                    if b == 0 {
+                        below = true
+                        continue
+                    }
+                    let p = out[tags[b].to_u64()].to_u64()
+                    if std.num.max(p,b)-std.num.min(p,b) > 5 { continue }
+                    if p < a && b < a { below = true }
+                    if p > a && b > a { above = true }
+                }
+            }
+            if !below || !above {
+                unexplained += 1
+                if unexplained > active/20 { return 0 }
+            }
+        }
+    }
     for i in 0..n { src[4*i+3] = strength[src[4*i+3].to_u64()] }
     count.to_u32()
 }
