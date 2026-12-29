@@ -151,8 +151,7 @@ priv fn layer_reproject8(observed: [f64; 4], back: [f64; 4], front: [f64; 4], pa
     [(back_coverage * 255.0 + 0.5).to_u8(), (front_coverage * 255.0 + 0.5).to_u8()]
 }
 
-// A fractional coverage needs to be part of a witnessed vector edge.
-priv fn layer_edge8(coverage: [u8], width: u64, p: u64) -> bool {
+priv fn layer_neighbors8(coverage: [u8], width: u64, p: u64) -> [bool; 2] {
     let x = p % width
     let y = p / width
     let height = coverage.len() / width
@@ -165,7 +164,13 @@ priv fn layer_edge8(coverage: [u8], width: u64, p: u64) -> bool {
             if value == 255 { full = true }
         }
     }
-    clear && full
+    [clear, full]
+}
+
+// A fractional coverage needs to be part of a witnessed vector edge.
+priv fn layer_edge8(coverage: [u8], width: u64, p: u64) -> bool {
+    let neighbors = layer_neighbors8(coverage, width, p)
+    neighbors[0] && neighbors[1]
 }
 
 priv fn recover_layer_pair8(pixels: [u8], width: u64, core: [u32], palette: [[f64; 4]], mut masks: [u8]) -> bool {
@@ -188,10 +193,19 @@ priv fn recover_layer_pair8(pixels: [u8], width: u64, core: [u32], palette: [[f6
         let p = point.to_u64()
         let a = masks[p]
         let b = masks[n + p]
-        let fix_back = a != 0 && a != 255 && !layer_edge8(masks[..n], width, p)
+        let neighbors = if a == 0 || a == 255 { [true, true] } else { layer_neighbors8(masks[..n], width, p) }
+        let fix_back = !neighbors[0] || !neighbors[1]
         let fix_front = b != 0 && b != 255 && !layer_edge8(masks[n..2 * n], width, p)
         if !fix_back && !fix_front { continue }
-        if (fix_back && a > 12 && a < 243) || (fix_front && b > 12 && b < 243) { return false }
+        if fix_front && b > 12 && b < 243 { return false }
+        if fix_back && a > 12 && a < 243 {
+            // A strong front paint magnifies rounding in the recovered
+            // back coverage. Bound the visible change in alpha units and
+            // require evidence for the endpoint in the back mask itself.
+            let endpoint = if a < 128 { 0 } else { 1 }
+            let change = std.num.min(a, 255 - a).to_f64() * back[3] * (1.0 - front[3] * b.to_f64() / 255.0)
+            if !neighbors[endpoint] || change > 2.0 { return false }
+        }
         // A confirmed endpoint stays fixed while repairing the other one.
         let observed = layer_premul8(layer_color8(std.bytes.load_u32_le(pixels, 4 * p)))
         let pair = layer_reproject8(observed, back, front, [a, b], fix_back || a == 0 || a == 255,

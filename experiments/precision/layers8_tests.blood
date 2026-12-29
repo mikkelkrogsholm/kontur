@@ -82,3 +82,44 @@ test "8-bit source-over fitting rejects ambiguous, incompatible, soft interior a
         for paint in paints { assert paint == -1.0 }
     }
 }
+
+// Model a renderer that rounds premultiplied channels before storing
+// straight RGBA. The exposed front edge has no backing paint.
+priv fn quantized_layers_pixel8(cover_back: u64, cover_front: u64) -> [u8; 4] {
+    let back: [u64; 4] = [107, 143, 215, 144]
+    let front: [u64; 4] = [73, 153, 102, 209]
+    let af = (front[3] * cover_front + 127) / 255
+    let ab = ((back[3] * cover_back + 127) / 255 * (255 - af) + 127) / 255
+    let alpha = af + ab
+    if alpha == 0 { return [0; 4] }
+    let pixel: [u8; 4] = [0, 0, 0, alpha.to_u8()]
+    for c in 0..3 {
+        let f = ((front[c] * front[3] + 127) / 255 * cover_front + 127) / 255
+        let b = ((back[c] * back[3] + 127) / 255 * cover_back + 127) / 255
+        let premultiplied = f + (b * (255 - af) + 127) / 255
+        pixel[c] = ((premultiplied * 255 + alpha / 2) / alpha).to_u8()
+    }
+    pixel
+}
+
+test "8-bit strongly attenuated quantization leakage cannot create a back fringe" {
+    let pixels = Vec.with_capacity<u8>(64 * 48 * 4)
+    for y in 0..48u64 {
+        for x in 0..64u64 {
+            let a: u64 = if x >= 5 && x <= 39 && y >= 6 && y <= 33 { 255 } else { 0 }
+            let b: u64 = if x >= 24 && x < 56 && y >= 12 && y <= 40 { 255 }
+                else if x == 56 && y >= 15 && y <= 37 { 251 } else { 0 }
+            for color in quantized_layers_pixel8(a, b) { pixels.push(color) }
+        }
+    }
+    let input = image.png_encode(image.Image { w: 64, h: 48, pixels: move pixels })?
+    let masks: [u8; 12288] = [77; 12288]
+    let paints: [f64; 8] = [-1.0; 8]
+    assert kontur_precision.layers8(input.view_of(), 64, 48, mut masks, mut paints) == 2
+    for y in 15..38 {
+        let p = y * 64 + 56
+        assert masks[p] == 0 && masks[3072 + p] >= 249 && masks[3072 + p] <= 253
+    }
+    let overlap: u64 = 20 * 64 + 30
+    assert masks[overlap] == 255 && masks[3072 + overlap] == 255
+}
