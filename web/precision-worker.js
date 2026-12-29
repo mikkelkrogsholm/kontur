@@ -27,14 +27,14 @@ function tracePrecision(input){
 }
 
 function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options}){
-  const n=w*h,capacity=48*12;
+  const n=w*h,maxRegions=48,capacity=maxRegions*12;
   if(n>4194304 || w>4096 || h>4096)return;
   const labels=precision.blood_alloc(n,16)>>>0;
   const models=precision.blood_alloc(capacity*8,16)>>>0;
   if(!labels || !models)return;
   const result=precision.kt16_outline_regions(src,length,w,h,labels,n,models,capacity);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
-  if(count<1 || count>48)return;
+  if(count<1 || count>maxRegions)return;
   const values=new Float64Array(precision.memory.buffer,models,count*12);
   const groups=[],stops=[];
   for(let ink=1;ink<=count;ink++){
@@ -61,12 +61,13 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options}){
   if(separate && n*count>64*1024*1024)return;
   const ids=new Uint8Array(precision.memory.buffer,labels,n);
   const remainder=mixed?traceMixedRemainder(id,w,h,pixels,options,ids):null;
-  if(mixed && !remainder)return;
+  if(mixed && (!remainder || count+remainder.traced.shapes>maxRegions))return;
   if(remainder)options=remainder.options;
   const tolerance=.2+.5*(options.tolerance-.2);
   // Leave room for fitting and quantization to move both outlines.
+  const exactMixed=mixed && tolerance+options.tolerance+.2>=4;
   const clearance=Math.max(2,Math.ceil(2*tolerance+.2));
-  const contacts=separate && !covered && !mixed?precisionContacts(ids,w,h,count,clearance):null;
+  const contacts=separate && !covered && !exactMixed?precisionContacts(ids,w,h,count,clearance):null;
   engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
   const e=new WebAssembly.Instance(engine).exports;
   e.__wasm_call_ctors?.();
@@ -94,7 +95,7 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options}){
   let nodes=0,shapes=0,curves=0,loops=0;
   let buffer=0,bufferLength=0;
   for(let pass=0;pass<(separate?count:1);pass++){
-    const exact=mixed || (separate && (covered || contacts[pass+1]));
+    const exact=exactMixed || (separate && (covered || contacts[pass+1]));
     const mask=new Uint8Array(e.memory.buffer,map,n);
     if(separate){
       for(let p=0;p<n;p++)mask[p]=+(ids[p]===pass+1);
