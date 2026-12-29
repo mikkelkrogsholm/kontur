@@ -34,6 +34,15 @@ test "8-bit ramps retain a small interior accent, a shared AA boundary and nativ
     let models: [f64; 36] = [-1.0; 36]
     let alpha: [u8; 1120] = [99; 1120]
     assert kontur_precision.outline8(data.view_of(), 40, 28, mut ids, mut models, mut alpha) == 259
+    let contour: [u8; 3360] = [99; 3360]
+    let contour_ids: [u8; 1120] = [99; 1120]
+    assert kontur_precision.outline8(data.view_of(), 40, 28, mut contour_ids, mut models, mut contour) == 259
+    for p in 0..1120 { assert contour_ids[p] == ids[p] }
+    let exterior: u64 = 10 * 40 + 2
+    let shared: u64 = 10 * 40 + 19
+    assert contour[exterior] == 170 && contour[1120 + exterior] == 0
+    assert contour[shared] == 255 && contour[1120 + shared] == 1
+    assert contour[2240 + shared] >= 74 && contour[2240 + shared] <= 79
     for y in 0..28u32 {
         for x in 0..40u32 {
             let p = (40 * y + x).to_u64()

@@ -34,10 +34,11 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   if(n>4194304 || w>4096 || h>4096)return;
   const labels=precision.blood_alloc(n,16)>>>0;
   const models=precision.blood_alloc(capacity*8,16)>>>0;
-  const alpha=precision.blood_alloc(n,16)>>>0;
+  const coverageSize=depth===8?3*n:n;
+  const alpha=precision.blood_alloc(coverageSize,16)>>>0;
   if(!labels || !models || !alpha)return;
   const fit=depth===8?precision.kt8_outline_alpha:precision.kt16_outline_alpha;
-  const result=fit(src,length,w,h,labels,n,models,capacity,alpha,n);
+  const result=fit(src,length,w,h,labels,n,models,capacity,alpha,coverageSize);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
   const values=new Float64Array(precision.memory.buffer,models,count*12);
@@ -81,17 +82,28 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   const output=e.blood_alloc(4*ringCapacity,16)>>>0;
   if(!map || !output)return;
   const settings={...options,limit:13,compact:true,tolerance};
+  const rounded={...settings,corners:false};
+  const guide=depth===8 && !separate?{
+    ids,w,h,
+    alpha:new Uint8Array(precision.memory.buffer,alpha,n),
+    other:new Uint8Array(precision.memory.buffer,alpha+n,n),
+    weights:new Uint8Array(precision.memory.buffer,alpha+2*n,n)
+  }:null;
   let image=[map,0,map,0,map,0,0,0];
-  if(covered){
+  if(covered || guide){
     const source=e.blood_alloc(4*n,16)>>>0;
     const inks=e.blood_alloc(4*(count+1),16)>>>0;
     if(!source || !inks)return;
     const rgba=new Uint8Array(e.memory.buffer,source,4*n);
-    rgba.fill(0);
-    new Uint32Array(e.memory.buffer,inks,count+1).fill(0);
-    // Edge shifts use source coverage, including outside pixels below 50%.
-    const sourceAlpha=new Uint8Array(precision.memory.buffer,alpha,n);
-    for(let p=0;p<n;p++)rgba[4*p+3]=sourceAlpha[p];
+    const palette=new Uint32Array(e.memory.buffer,inks,count+1);
+    if(guide)precisionEdgeColors(guide,rgba,palette);
+    else{
+      rgba.fill(0);
+      palette.fill(0);
+      // Edge shifts use source coverage, including outside pixels below 50%.
+      const sourceAlpha=new Uint8Array(precision.memory.buffer,alpha,n);
+      for(let p=0;p<n;p++)rgba[4*p+3]=sourceAlpha[p];
+    }
     image=[source,4*n,map,n,inks,count+1,w,0];
   }
   const vertices=[];
@@ -121,8 +133,9 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
         let d='';
         for(const ring of [shell,...shell.children]){
           if(raw.buffer!==e.memory.buffer)raw=new Uint32Array(e.memory.buffer,output,size);
-          const part=exact || (!covered && hasFewOrthogonalRuns(raw,ring))?exactPrecisionRing(raw,ring,vertices):
-            fitRing(e,output+4*ring.index,ring.len,buffer,settings,image,vertices);
+          const corners=guide && !exact?precisionRingCorners(raw,ring,guide):undefined;
+          const part=exact || (!covered && corners===undefined && hasFewOrthogonalRuns(raw,ring))?exactPrecisionRing(raw,ring,vertices):
+            fitRing(e,output+4*ring.index,ring.len,buffer,corners===false?rounded:settings,image,vertices);
           d+=part.d;
           nodes+=part.nodes;
           curves+=part.curves;
@@ -178,6 +191,58 @@ function traceMixedRemainder(id,w,h,pixels,options,ids){
   }
   if(shapes!==traced.shapes)return;
   return {traced,options:settings,profile};
+}
+
+// Paint labels form a well-separated RGB palette so the normal contour
+// engine can project a witnessed mixture even for low-contrast actual paints.
+function precisionEdgeColors({ids,w,alpha,other,weights},rgba,palette){
+  for(let i=1;i<palette.length;i++)palette[i]=85*((i&3)<<16 | ((i>>2)&3)<<8 | (i>>4));
+  for(let p=0;p<ids.length;p++){
+    const ink=ids[p],neighbor=other[p],x=p%w;
+    if(neighbor && neighbor!==(x>0?ids[p-1]:0) && neighbor!==(x+1<w?ids[p+1]:0) &&
+      neighbor!==ids[p-w] && neighbor!==ids[p+w])other[p]=0;
+    const first=palette[ink],last=palette[other[p]],share=other[p]?weights[p]/255:0;
+    for(let c=0;c<3;c++){
+      const shift=16-8*c,a=(first>>shift)&255,b=(last>>shift)&255;
+      rgba[4*p+c]=Math.round(a+share*(b-a));
+    }
+    rgba[4*p+3]=alpha[p];
+  }
+}
+
+function precisionEdgeShift(a,b,{ids,w,h,alpha,other,weights}){
+  const dx=(b&65535)-(a&65535),dy=(b>>>16)-(a>>>16);
+  const x=((a&65535)+(b&65535)-1-dy)/2,y=((a>>>16)+(b>>>16)-1+dx)/2;
+  const u=x+dy,v=y-dx;
+  if(Math.min(x,u)<0 || Math.min(y,v)<0 || Math.max(x,u)>=w || Math.max(y,v)>=h)return 0;
+  const p=y*w+x,q=v*w+u;
+  if(alpha[q]<128)return 1-(alpha[p]+alpha[q])/255;
+  if(!ids[p] || !ids[q] || ids[p]===ids[q])return 0;
+  const inward=other[p]===ids[q]?weights[p]:0,outward=other[q]===ids[p]?weights[q]:0;
+  return Math.max(-.5,Math.min(.5,(inward-outward)/255));
+}
+
+// A crisp corner must turn at two scales after the coverage correction.
+// A short bend in only the integer staircase should therefore be smoothed.
+function precisionRingCorners(raw,{index,len},guide){
+  if(len<16)return;
+  const x=new Float64Array(len),y=new Float64Array(len);
+  let prior=raw[index+len-1],a=raw[index],previous=precisionEdgeShift(prior,a,guide),support=0;
+  for(let i=0;i<len;i++){
+    const b=raw[index+(i+1)%len],shift=precisionEdgeShift(a,b,guide);
+    if(Math.abs(shift)>.035)support++;
+    x[i]=(a&65535)+.5*(previous*((prior>>>16)-(a>>>16))+shift*((a>>>16)-(b>>>16)));
+    y[i]=(a>>>16)+.5*(previous*((a&65535)-(prior&65535))+shift*((b&65535)-(a&65535)));
+    prior=a;a=b;previous=shift;
+  }
+  if(support<4)return;
+  const cosine=(i,r)=>{
+    const p=(i+len-r)%len,q=(i+r)%len;
+    const u=x[i]-x[p],v=y[i]-y[p],s=x[q]-x[i],t=y[q]-y[i];
+    return (u*s+v*t)/Math.max(1e-6,Math.hypot(u,v)*Math.hypot(s,t));
+  };
+  for(let i=0;i<len;i++)if(cosine(i,2)<.5 && cosine(i,5)<.55)return true;
+  return false;
 }
 
 function precisionContacts(ids,w,h,count,clearance){

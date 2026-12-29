@@ -114,6 +114,8 @@ priv struct Edge8 {
     candidates: u64 = 0
     coverage: u8 = 0
     mixture: bool = false
+    other: u8 = 0
+    weight: u8 = 0
 }
 
 // A wider search can follow a connected tip, but a paint on the other
@@ -179,6 +181,7 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64,
             best.error = error
             best.coverage = if best.ink != 0 { 255 } else { 0 }
             best.mixture = false
+            best.other = 0
         }
         for j in i + 1..count {
             if std.num.min(distance[i], distance[j]) > 6 { continue }
@@ -193,6 +196,8 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64,
                 best.coverage = if candidates[i] == 0 { (fraction * 255.0 + 0.5).to_u8() }
                     else if candidates[j] == 0 { ((1.0 - fraction) * 255.0 + 0.5).to_u8() } else { 255 }
                 best.mixture = fraction > 0.04 && fraction < 0.96
+                best.other = if fraction <= 0.5 { candidates[j] } else { candidates[i] }
+                best.weight = (std.num.min(fraction, 1.0 - fraction) * 255.0 + 0.5).to_u8()
             }
             // At a shared outer corner, the observed alpha fixes how much
             // of the opaque pair is painted. Solve its color mix separately.
@@ -208,6 +213,8 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], width: u64, p: u64,
             best.coverage = point[3].to_u8()
             best.ink = if best.coverage < 128 { 0 } else if portion <= 0.5 { candidates[i] } else { candidates[j] }
             best.mixture = true
+            best.other = if portion <= 0.5 { candidates[j] } else { candidates[i] }
+            best.weight = (std.num.min(portion, 1.0 - portion) * 255.0 + 0.5).to_u8()
         }
     }
     best
@@ -225,6 +232,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
     let count: u64 = 0
     let gradients: u64 = 0
     let supported: u64 = 0
+    let opaque = true
     for p in 0..size {
         if marks[p] != 0 || samples[4 * p + 3] == 0 { continue }
         let length = collect8(samples, width, p, mut marks, mut queue)
@@ -250,6 +258,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
         }
         if retained == 0 { continue }
         supported += retained
+        if model[7] * 257.0 <= 65535.0 - 1e-7 || model[11] * 257.0 <= 65535.0 - 1e-7 { opaque = false }
         if model[0] != model[2] || model[1] != model[3] { gradients += 1 }
         for i in 0..MODEL_SIZE { fitted[count * MODEL_SIZE + i] = model[i] }
         count += 1
@@ -262,6 +271,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
     let residual = 0.0
     let pixel_budget = std.num.clamp(supported / 160, 4, 1024)
     let paints = fitted[..count * MODEL_SIZE]
+    let contour = coverage.len() == 3 * size
     // Only confirmed seed pixels can supply colors, so estimates cannot
     // spread. Large fringe errors need either fitted area or evidence of
     // clean paint mixtures. The number of estimates stays limited by area.
@@ -288,22 +298,36 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
             if estimates > pixel_budget { return 0 }
         } else if found.mixture { mixtures += 1 }
         if found.coverage > 0 && found.coverage < 255 { edge = true }
-        queue[p] = (found.coverage.to_u32() << 8) | found.ink.to_u32()
+        let ink = if contour && opaque {
+            if samples[4 * p + 3] < 128 { 0 } else if found.ink == 0 { found.other } else { found.ink }
+        } else { found.ink }
+        let blend = contour && ink != 0 && ink == found.ink && found.other != 0 && found.error <= EDGE8
+        queue[p] = (if blend { (found.weight.to_u32() << 24) | (found.other.to_u32() << 16) } else { 0 }) |
+            (found.coverage.to_u32() << 8) | ink.to_u32()
     }
     let residual_budget = std.num.max(24.0, std.num.max(supported.to_f64() / 12.0, 3.0 * mixtures.to_f64()))
     if residual > residual_budget { return 0 }
     for p in 0..size {
         ids[p] = (queue[p] & 255).to_u8()
-        if edge { coverage[p] = (queue[p] >> 8).to_u8() }
+        if edge || contour {
+            coverage[p] = if contour && opaque { samples[4 * p + 3].to_u8() } else { ((queue[p] >> 8) & 255).to_u8() }
+        }
+        if contour {
+            coverage[size + p] = ((queue[p] >> 16) & 255).to_u8()
+            coverage[2 * size + p] = (queue[p] >> 24).to_u8()
+        }
     }
     for i in 0..count * MODEL_SIZE { models[i] = if i % MODEL_SIZE < 4 { fitted[i] } else { fitted[i] * 257.0 } }
     count.to_u32() + (if edge { 256 } else { 0 })
 }
 
+// An extended coverage buffer adds one byte each for the secondary ink
+// and its proportion. The first plane keeps native alpha for opaque paint.
 @export("kt8_outline_alpha")
 pub fn outline8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64], mut coverage: [u8]) -> u32 {
     let size = width.to_u64() * height.to_u64()
-    if width < 3 || height < 3 || size > MAX_PIXELS || ids.len() != size || coverage.len() != size ||
+    if width < 3 || height < 3 || size > MAX_PIXELS || ids.len() != size ||
+        (coverage.len() != size && coverage.len() != 3 * size) ||
         models.len() < MODEL_SIZE || data.len() < 33 || data.len() > MAX_INPUT_BYTES { return 0 }
     if !data[..8].eq(b"\x89PNG\r\n\x1a\n") || !data[12..16].eq(b"IHDR") || data[24] != 8 ||
         std.bytes.load_u32_be(data, 16) != width || std.bytes.load_u32_be(data, 20) != height { return 0 }
