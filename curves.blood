@@ -10,7 +10,7 @@ priv fn plus(a: Pt, b: Pt) -> Pt { Pt { x: a.x+b.x, y: a.y+b.y } }
 priv fn sub(a: Pt, b: Pt) -> Pt { Pt { x: a.x-b.x, y: a.y-b.y } }
 priv fn scale(a: Pt, k: f64) -> Pt { Pt { x: a.x*k, y: a.y*k } }
 priv fn dot(a: Pt, b: Pt) -> f64 { a.x*b.x+a.y*b.y }
-priv fn norm(a: Pt) -> f64 { std.f64.sqrt(dot(a,a)) }
+priv fn norm(a: Pt) -> f64 { curve_geometry.length(a.x,a.y) }
 priv fn unit(a: Pt) -> Pt { scale(a, 1.0/std.num.max(0.000001, norm(a))) }
 
 priv fn cosine(p: [Pt], i: u64, r: u64) -> f64 {
@@ -223,7 +223,7 @@ priv fn line_error(p: [Pt], lo: u64, hi: u64, freedom: [u8], limit: f64, strengt
         let diff = sub(p[i],p[lo])
         let proj = std.num.clamp(dot(diff,v)/denom,0.0,1.0)
         let gap = sub(diff,scale(v,proj))
-        let e = dot(gap,gap)
+        let e = curve_geometry.squared_length(gap.x,gap.y)
         error = std.num.max(error,if freedom.len() > 0 { e/sample_limit(freedom,i,limit,strength) } else { e })
     }
     error
@@ -256,7 +256,7 @@ priv fn fit_span(p: [Pt], length: [f64], soft: [u8], freedom: [u8], mut ts: [f64
         for i in (lo+1)..hi {
             let t = ts[i]
             let delta = sub(point(q,t),p[i])
-            let distance = dot(delta,delta)
+            let distance = curve_geometry.squared_length(delta.x,delta.y)
             let err = if freedom.len() > 0 { distance/sample_limit(freedom,i,limit,strength) } else { distance }
             if err > worst { worst = err; split = i }
             let v = slope(q,t)
@@ -445,8 +445,7 @@ priv fn bow(cmd: [f64], first: u64, end: u64) -> Bow {
     let len2 = dot(v,v)
     if len2 < 2.0 || len2 > 1024.0 { return Bow {} }
     let normal = Pt { x: -v.y, y: v.x }
-    let sum = 0.0
-    let weight = 0.0
+    let fit = curve_geometry.QuadraticFit {}
     let prev = 0.0
     let i = first
     let n: u64 = 0
@@ -466,17 +465,16 @@ priv fn bow(cmd: [f64], first: u64, end: u64) -> Bow {
             let t = dot(v,p)/len2
             if t < prev-0.00001 || t > 1.00001 || n >= 16 { return Bow {} }
             prev = t
-            let u = 2.0*t*(1.0-t)
+            let weight = curve_geometry.quadratic_weight(t)
             let d = dot(normal,p)/len2
-            sum += u*d
-            weight += u*u
-            samples[n] = Pt { x: u, y: d }
+            fit.add(weight,0.0,d)
+            samples[n] = Pt { x: weight, y: d }
             n += 1
         }
         i = j
     }
-    if weight < 0.01 { return Bow {} }
-    let offset = sum/weight
+    if fit.mass < 0.01 { return Bow {} }
+    let offset = fit.control()[1]
     if offset*offset > 1.0 { return Bow {} }
     for k in 0..n {
         let diff = samples[k].y-offset*samples[k].x
