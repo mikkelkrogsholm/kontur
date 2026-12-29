@@ -1,4 +1,4 @@
-> **Development note for 0.11.0** · Eligible flat PNG marks can export as open SVG paths. Change `stroke-width` in an SVG editor to adjust the weight while keeping the centerline fixed. [Examples and limits](eksempel/0.11/README.md)
+> **Development note for 0.12.0** · Smooth pen strokes in eligible PNGs can now become editable cubic paths. [Freehand examples and limitations](eksempel/0.12/README.md)
 
 # Kontur 0.9.0 user guide
 

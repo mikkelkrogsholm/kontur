@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontur 0.12 · Freehand studies</title>
+<style>
+*{box-sizing:border-box}body{background:#f8f6f1;color:#283760;font:17px/1.5 system-ui;margin:7vh auto;padding:0 6vw;max-width:1320px}
+header{border-top:2px solid;padding:1em 0;letter-spacing:.14em;font:600 14px monospace}
+h1{font-size:clamp(38px,6vw,78px);line-height:1.04;letter-spacing:-.05em;margin:.42em 0}
+nav,label{display:flex;align-items:center;gap:14px}nav{margin:2em 0;flex-wrap:wrap;justify-content:space-between;font-weight:600}
+input{accent-color:#943457}input[type=range]{width:min(42vw,340px)}output{font-variant-numeric:tabular-nums}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(255px,100%),1fr));gap:16px}
+article{background:white;border:1px solid #dcdedc;padding:22px}h2{font-size:19px;margin:0}svg{display:block;width:100%;height:auto;margin:.5em 0}
+a,small{color:#943457;font-size:15px;text-underline-offset:.25em}small{font-family:monospace}
+</style>
+<header>KONTUR / 0.12 &nbsp; + &nbsp; BLOOD</header>
+<h1>Inside a pen stroke.</h1>
+<p>Three drawings recovered from pixels. Change the weight, then lift one stroke out of the crossing.</p>
+<nav><label>Weight <input type="range" min="25" max="200" step="5" value="100"><output>100%</output></label>
+<label><input type="checkbox"> Hide one diagonal</label></nav>
+<main><article id="wave"><small>01</small><h2>Follow a curve</h2><svg xmlns="http://www.w3.org/2000/svg" width="340" height="220" viewBox="0 0 3400 2200" fill-rule="evenodd"><path fill="none" stroke="#283760" stroke-width="100" stroke-linecap="round" d="M319.9 999.5C617.6 644.4 915.3 674.2 1213.1 786.7 1510.8 899.1 1808.5 1092.7 2106.3 1164.7 2404 1236.6 2701.7 1191.6 2999.4 879.9"/></svg><a href="wave.svg" download>Original SVG ↓</a></article>
+<article id="brush"><small>02</small><h2>Shape a brush</h2><svg xmlns="http://www.w3.org/2000/svg" width="340" height="220" viewBox="0 0 3400 2200" fill-rule="evenodd"><path fill="#943457" data-centerline="M246.9 1210.6C571.8 1015.1 896.7 925.8 1221.5 876.4 1546.4 826.9 1871.3 824.5 2196.1 861.2 2521 897.9 2845.9 977.4 3170.7 1110" data-width-axis="y" data-widths="0 267.2 321.6 336 350.2 302.2 239.6 177 90 0" d="M246.9 1210.6C571.8 881.5 896.7 765 1221.5 708.4 1546.4 651.8 1871.3 673.4 2196.1 741.4 2521 809.4 2845.9 932.4 3170.7 1110 2845.9 1022.4 2521 986.4 2196.1 981 1871.3 975.6 1546.4 1002 1221.5 1044.4 896.7 1086.6 571.8 1148.7 246.9 1210.6Z"/><path fill="none" stroke="#e39746" stroke-width="30" stroke-linecap="round" d="M730.7 1510C1421.6 1201.6 2194.5 1267.1 2889.4 1460.2"/></svg><a href="brush.svg" download>Original SVG ↓</a></article>
+<article id="crossing"><small>03</small><h2>Separate the lines</h2><svg xmlns="http://www.w3.org/2000/svg" width="340" height="220" viewBox="0 0 3400 2200" fill-rule="evenodd"><path fill="none" stroke="#283760" stroke-width="90" stroke-linecap="round" d="M630.5 470L2769.7 1729.6"/><path fill="none" stroke="#283760" stroke-width="90" stroke-linecap="round" d="M630.5 1730L2769.7 470.4"/></svg><a href="crossing.svg" download>Original SVG ↓</a></article></main>
+<script src="profile.js"></script>
+<script>
+const slider=document.querySelector('input[type=range]');
+const marks=Array.from(document.querySelectorAll('path[stroke-width]'),p=>[p,Number(p.getAttribute('stroke-width'))]);
+slider.oninput=()=>{
+ document.querySelector('output').value=slider.value+'%';
+ for(const [path,width] of marks)path.setAttribute('stroke-width',width*slider.value/100);
+ resizeBrush(document.querySelector('#brush path[data-widths]'),slider.value/100);
+};
+document.querySelector('[type=checkbox]').onchange=e=>{
+ document.querySelector('#crossing path').style.visibility=e.target.checked?'hidden':'visible';
+};
+</script></html>

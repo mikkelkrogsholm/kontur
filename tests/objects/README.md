@@ -8,7 +8,7 @@ sh tests/objects/check.sh firefox
 sh tests/objects/check.sh webkit
 ```
 
-Open `build/0.11/Kontur.html` from disk. Browser outputs live under `build/precision/<engine>/`. The app takes PNGs through the normal file chooser. It has no access to the scenes, filenames in the test list or expected geometries when estimating an object.
+Open `build/0.12/Kontur.html` from disk. Browser outputs live under `build/precision/<engine>/`. The app takes PNGs through the normal file chooser. It has no access to the scenes, filenames in the test list or expected geometries when estimating an object.
 
 ## What counts as a trial
 
@@ -35,9 +35,9 @@ Each file is rendered on both white and black. The [shared metrics](../metrics.c
 
 ```sh
 node tests/objects/holdouts.cjs
-node tests/objects/measure.cjs chromium build/0.11/Kontur.html build/validation-09 build/objects-validation
+node tests/objects/measure.cjs chromium build/0.12/Kontur.html build/validation-09 build/objects-validation
 node tests/objects/validation.cjs
-node tests/objects/measure.cjs chromium build/0.11/Kontur.html build/final-09 build/objects-final --validation
+node tests/objects/measure.cjs chromium build/0.12/Kontur.html build/final-09 build/objects-final --validation
 ```
 
 See the [trial log](../../eksempel/0.9/trials.md) and [all measurements](../../eksempel/0.9/measurements.md).

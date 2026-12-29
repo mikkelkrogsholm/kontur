@@ -8,7 +8,7 @@ const {trace}=require('../../experiments/precision/bench.cjs');
 const {checkEditor}=require('../gradients/check.cjs');
 const hash=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const args=process.argv.slice(2);
-const [engine='chromium',app='build/0.11/Kontur.html',folder='build/precision/'+engine+'/objects',custom]=args.filter(v=>!v.startsWith('--'));
+const [engine='chromium',app='build/0.12/Kontur.html',folder='build/precision/'+engine+'/objects',custom]=args.filter(v=>!v.startsWith('--'));
 const manifest=custom?(args.includes('--validation')?'validation.sha256':'holdout.sha256'):'art.sha256';
 const lines=fs.readFileSync(path.join(__dirname,manifest),'utf8').trim().split('\n');
 

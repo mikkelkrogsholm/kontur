@@ -16,8 +16,8 @@ if [ "${1:-}" = --precision ] || [ "${1:-}" = --gradients ] || [ "${1:-}" = --ob
     node tests/suite.cjs
     if [ "$1" = --objects ]; then
         sh tests/objects/check.sh chromium
-        mkdir -p build/0.11
-        cp Kontur.html build/0.11/Kontur.html
+        mkdir -p build/0.12
+        cp Kontur.html build/0.12/Kontur.html
         exit 0
     fi
     if [ "$1" = --gradients ]; then

@@ -10,6 +10,10 @@ for(const dir of ['build/precision/holdouts','tests/gradients/art','tests/object
   inputs.push([file.slice(0,-4),path.join(dir,file)]);
 }
 assert.equal(inputs.length,20);
+if(process.argv[4]==='freehand'){
+ for(const id of Object.keys(require('../freehand/scenes.cjs').fixed))inputs.push([id,path.join(folder,'ink-'+engine,id+'.png')]);
+ assert.equal(inputs.length,25);
+}
 (async()=>{
  const b=await require('playwright-core')[engine].launch();
  try{

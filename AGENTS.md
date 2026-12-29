@@ -32,3 +32,5 @@ For [Kontur 0.9](eksempel/0.9/README.md), use `./build.sh --objects` and review 
 For [Kontur 0.10](eksempel/0.10/README.md), follow the [joint run](tests/adaptive/README.md) for each engine change. Measure the 20 images and five Fontur designs against the fixed reference and the previous best. Verify the pinned Blood source in Fontur before building. The two supplementary sets have been reviewed. Reserve new inputs for a future independent evaluation.
 
 For [Kontur 0.11](eksempel/0.11/README.md), follow the [stroke tests](tests/strokes/README.md) after every engine change. Keep the 20 images and five Fontur designs fixed. Compare each candidate with 0.10 and the previous best, then inspect the extra centerline probes and rerender edits. Keep the personal samples outside this repository.
+
+For [Kontur 0.12](eksempel/0.12/README.md), follow the [freehand tests](tests/freehand/README.md) for each engine change. Compare all 25 images and five Fontur designs with the locked 0.11 build and the last accepted trial. Inspect the downloaded SVGs and rerender edits. Keep personal samples outside this repository.

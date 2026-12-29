@@ -2,7 +2,8 @@
   "name": "kontur-tests",
   "private": true,
   "scripts": {
-    "test": "blood check && blood test && blood lint && ./build.sh --objects && node tests/quality.cjs && node tests/growth.cjs && node tests/roundtrip.cjs && node tests/controls.cjs && node tests/fields.cjs && node tests/sheets.cjs && node tests/offsets.cjs && node tests/app.cjs && node tests/adaptive/mixed.cjs chromium build/0.11 verify && node tests/adaptive/edits.cjs chromium build/0.11 && node tests/adaptive/corners.cjs chromium build/0.11 verify && node tests/strokes/probes.cjs chromium build/0.11 verify && node tests/strokes/geometry.cjs chromium build/0.11 && node tests/strokes/controls.cjs chromium build/0.11"
+    "test": "blood check && blood test && blood lint && ./build.sh --objects && node tests/quality.cjs && node tests/growth.cjs && node tests/roundtrip.cjs && node tests/controls.cjs && node tests/fields.cjs && node tests/sheets.cjs && node tests/offsets.cjs && node tests/app.cjs && node tests/adaptive/mixed.cjs chromium build/0.12 verify && node tests/adaptive/edits.cjs chromium build/0.12 && node tests/adaptive/corners.cjs chromium build/0.12 verify && node tests/strokes/probes.cjs chromium build/0.12 verify && node tests/strokes/geometry.cjs chromium build/0.12 && node tests/strokes/controls.cjs chromium build/0.12 && npm run test:freehand",
+    "test:freehand": "node tests/freehand/measure.cjs chromium build/0.12 && node tests/freehand/measure.cjs chromium build/0.12 fresh && node tests/freehand/edits.cjs chromium build/0.12 && node tests/freehand/profile.cjs chromium build/0.12 && node tests/freehand/controls.cjs chromium build/0.12 && node tests/freehand/budget.cjs chromium build/0.12 && node tests/freehand/extra.cjs chromium build/0.12"
   },
   "devDependencies": {
     "playwright-core": "1.62.0"
