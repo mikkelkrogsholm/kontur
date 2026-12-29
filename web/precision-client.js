@@ -60,7 +60,7 @@ function updatePrecisionMatch(){
 
 function precisionInput(source,options){
   if(!options.mode && !options.remove && options.simplify && !options.extraSimplify &&
-      options.transparency && options.corners && (options.shades || options.limit<=12))return source.precisionPNG;
+      options.transparency && (options.shades || options.limit<=12))return source.precisionPNG;
 }
 
 function precisionPalette(stops){
