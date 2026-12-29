@@ -3,6 +3,7 @@ function tracePrecision(input){
   const {w,h,options}=input;
   if(!options.precision)return;
   const {bytes,depth}=options.precision;
+  if(depth===8 && !options.auto && (!options.shades || options.limit<=12))return;
   try{
     precisionModule ??= new WebAssembly.Module(Uint8Array.from(atob(self.precisionWasm),ch=>ch.charCodeAt(0)));
     const e=new WebAssembly.Instance(precisionModule).exports;
@@ -41,6 +42,9 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   const result=fit(src,length,w,h,labels,n,models,capacity,alpha,coverageSize);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
+  const profile=depth===8 && options.auto?'detail':null;
+  if(profile)options={...options,...options.profiles[profile],auto:false};
+  if(depth===8 && count>options.limit)return;
   const values=new Float64Array(precision.memory.buffer,models,count*12);
   const groups=[],stops=[];
   for(let ink=1;ink<=count;ink++){
@@ -68,6 +72,7 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   const ids=new Uint8Array(precision.memory.buffer,labels,n);
   const remainder=mixed?traceMixedRemainder(id,w,h,pixels,options,ids):null;
   if(mixed && (!remainder || count+remainder.traced.shapes>maxRegions))return;
+  if(depth===8 && remainder && count+remainder.traced.groups.length>options.limit)return;
   if(remainder)options=remainder.options;
   const tolerance=.2+.5*(options.tolerance-.2);
   // Leave room for fitting and quantization to move both outlines.
@@ -162,7 +167,8 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   const combined=new Uint32Array(nodes+(traced?.nodes??0));
   combined.set(vertices);
   if(traced)combined.set(traced.vertices,nodes);
-  if(remainder?.profile)self.postMessage({id,progress:'Detecting colors…',profile:remainder.profile});
+  const selected=profile ?? remainder?.profile;
+  if(selected)self.postMessage({id,progress:'Detecting colors…',profile:selected});
   return {nodes:combined.length,shapes:shapes+(traced?.shapes??0),curves:curves+(traced?.curves??0),
     loops:loops+(traced?.loops??0),paper,vertices:combined,units:10,groups,precision:{stops,regions:true,...(depth===8?{bits:8}:{})}};
 }
