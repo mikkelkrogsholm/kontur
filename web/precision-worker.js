@@ -48,7 +48,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
     ...args,profiles,profileCapacity,kinds,maxRegions):precision.kt16_outline_alpha(...args);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
-  const primitiveCapacity=2*(w+h);
+  const primitiveCapacity=4*(w+h);
   const primitiveBuffer=depth===8?precision.blood_alloc(4*primitiveCapacity+6*8,16)>>>0:0;
   const profile=depth===8 && options.auto?'detail':null;
   if(profile)options={...options,...options.profiles[profile],auto:false};
@@ -183,7 +183,8 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
             hasPrimitive=true;
             shapes++;
             nodes+=precisionStrokeVertices(primitive,vertices);
-            if(primitive[0]===4)loops--;
+            if(primitive[0]>=4)loops--;
+            if(primitive[0]===5)curves++;
             if(nodes>30000)return;
             paths.push(primitive);
             continue;
@@ -230,14 +231,15 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
 function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alpha,coverageSize,ink,flat){
   new Uint32Array(precision.memory.buffer,buffer,len).set(raw.subarray(index,index+len));
   const args=[buffer,len,w,labels,n,alpha,coverageSize,ink,out,6];
-  const type=(flat && precision.kt8_straight_stroke(...args)) || precision.kt8_primitive(...args);
-  if(type<1 || type>4)return;
+  const type=(flat && precision.kt8_straight_stroke(...args)) || precision.kt8_primitive(...args) ||
+    (flat && precision.kt8_arc_stroke(...args));
+  if(type<1 || type>5)return;
   const values=Array.from(new Float64Array(precision.memory.buffer,out,6));
   if(values.every(Number.isFinite))return [type,...values];
 }
 
 function precisionStrokeVertices(contour,vertices){
-  if(contour[0]!==4)return 0;
+  if(contour[0]<4)return 0;
   const [,x1,y1,x2,y2]=contour;
   vertices.push(Math.round(10*x1)+(Math.round(10*y1)<<16),Math.round(10*x2)+(Math.round(10*y2)<<16));
   return 2;
@@ -268,7 +270,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
   const n=w*h;
   const labels=precision.blood_alloc(n,16)>>>0;
   const alpha=precision.blood_alloc(n,16)>>>0;
-  const primitiveCapacity=2*(w+h);
+  const primitiveCapacity=4*(w+h);
   const primitiveBuffer=precision.blood_alloc(4*primitiveCapacity+6*8,16)>>>0;
   if(!labels || !alpha || !primitiveBuffer)return;
   engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
@@ -318,7 +320,8 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
         precisionPrimitive(precision,primitiveBuffer,primitiveBuffer+4*primitiveCapacity,raw,shell,w,labels,n,alpha,n,1,paint.length===1);
       if(primitive){
         nodes+=precisionStrokeVertices(primitive,vertices);
-        if(primitive[0]===4)loops--;
+        if(primitive[0]>=4)loops--;
+        if(primitive[0]===5)curves++;
         if(nodes>30000)return;
         paths.push(primitive);
       }

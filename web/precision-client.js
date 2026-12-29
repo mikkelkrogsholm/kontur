@@ -142,11 +142,13 @@ const precisionPrimitives=[null,['circle','cx','cy','r'],['ellipse','cx','cy','r
   ['rect','x','y','width','height','rx','ry']];
 
 function precisionShape(contour,color,opacity,units){
-  if(contour[0]===4){
-    const [,x1,y1,x2,y2,width]=contour.map((value,i)=>i?precisionDecimal(value*units,4):value);
+  if(contour[0]===4 || contour[0]===5){
+    const type=contour[0], radius=precisionDecimal(Math.abs(contour[6])*units,4);
+    const [x1,y1,x2,y2,width]=contour.slice(1,6).map(value=>precisionDecimal(value*units,4));
+    const command=type===4?'L':'A'+radius+' '+radius+' 0 '+(contour[6]<0?1:0)+' 1 ';
     const strokeOpacity=opacity?' stroke-opacity="'+opacity+'"':'';
     return '<path fill="none" stroke="'+color+'"'+strokeOpacity+' stroke-width="'+width+
-      '" stroke-linecap="round" d="M'+x1+' '+y1+'L'+x2+' '+y2+'"/>';
+      '" stroke-linecap="round" d="M'+x1+' '+y1+command+x2+' '+y2+'"/>';
   }
   const fill=' fill="'+color+'"'+(opacity?' fill-opacity="'+opacity+'"':'');
   if(typeof contour==='string')return '<path'+fill+' d="'+contour+'"/>';
