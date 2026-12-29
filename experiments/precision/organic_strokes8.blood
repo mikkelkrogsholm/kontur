@@ -1,0 +1,330 @@
+namespace kontur_precision
+
+const ORGANIC_SEGMENTS8: u64 = 4
+const ORGANIC_WORDS8: u64 = 27
+
+// Hermite knots share their ordinates and tangents across neighboring
+// segments. Axial positions are equally spaced except for the handles of
+// the single-cubic fit, which can move to recover nonuniform parameterization.
+priv struct OrganicStroke8 {
+    values: [f64; 13] = [0.0; 13]
+    segments: u64 = 1
+}
+
+@derive(Copy)
+priv struct OrganicSample8 {
+    edge: [f64; 3] = [0.0; 3]
+    knot: u64 = 0
+    t: f64 = 0.0
+}
+
+priv fn organic_basis8(t: f64) -> [f64; 4] {
+    let u = 1.0 - t
+    [u * u * (1.0 + 2.0 * t), t * u * u, t * t * (3.0 - 2.0 * t), -u * t * t]
+}
+
+priv fn organic_sample8(stroke: OrganicStroke8, x: f64, y: f64) -> OrganicSample8 {
+    let v = stroke.values
+    let spans = stroke.segments.to_f64()
+    let step = (v[1] - v[0]) / spans
+    let q = std.num.clamp((x - v[0]) / step, 0.0, spans)
+    let knot = 0u64
+    let t = 0.0
+    let dx = 0.0
+    let dy = 0.0
+    for attempt in 0..7 {
+        knot = std.num.min(q.to_u64(), stroke.segments - 1)
+        t = q - knot.to_f64()
+        let u = 1.0 - t
+        let basis = organic_basis8(t)
+        let i = 3 + 2 * knot
+        let a = v[i]
+        let b = v[i + 1]
+        let c = v[i + 2]
+        let d = v[i + 3]
+        let cross = a * basis[0] + b * basis[1] + c * basis[2] + d * basis[3]
+        let axial = v[0] + step * q
+        if stroke.segments == 1 { axial += 3.0 * (v[7] * basis[1] - v[8] * basis[3]) }
+        dx = x - axial
+        dy = y - cross
+        if attempt == 6 { break }
+        let vx = step
+        let ax = 0.0
+        if stroke.segments == 1 {
+            vx += 3.0 * (v[7] * u * (1.0 - 3.0 * t) + v[8] * t * (2.0 - 3.0 * t))
+            ax = 3.0 * (v[7] * (6.0 * t - 4.0) + v[8] * (2.0 - 6.0 * t))
+        }
+        let vy = (c - a) * 6.0 * t * u + b * u * (1.0 - 3.0 * t) + d * t * (3.0 * t - 2.0)
+        let ay = (c - a) * (6.0 - 12.0 * t) + b * (6.0 * t - 4.0) + d * (6.0 * t - 2.0)
+        let divisor = std.num.max(0.5 * (vx * vx + vy * vy), vx * vx + vy * vy - dx * ax - dy * ay)
+        let next = std.num.clamp(q + (dx * vx + dy * vy) / divisor, 0.0, spans)
+        if magnitude(next - q) < 1e-7 { break }
+        q = next
+    }
+    let distance = arc_len8(dx, dy)
+    let nx = 0.0
+    let ny = 1.0
+    if distance > 1e-9 { nx = dx / distance; ny = dy / distance }
+    OrganicSample8 { edge: [distance - v[2], nx, ny], knot, t }
+}
+
+// Invert tangent_coverage8 to get a signed distance from a partly covered
+// pixel. Full and empty pixels constrain only the corresponding side.
+priv fn organic_distance8(alpha: f64, nx: f64, ny: f64) -> f64 {
+    let a = std.num.max(magnitude(nx), magnitude(ny))
+    let b = std.num.min(magnitude(nx), magnitude(ny))
+    let small = std.num.min(alpha, 1.0 - alpha)
+    let gap = if small * 2.0 * a < b {
+        0.5 * (a + b) - std.f64.sqrt(2.0 * a * b * small)
+    } else { a * (0.5 - small) }
+    if alpha > 0.5 { -gap } else { gap }
+}
+
+priv fn organic_refine8(edges: [PrimitiveEdge8], seed: OrganicStroke8, swap: bool) -> OrganicStroke8 {
+    let stroke = OrganicStroke8 { values: seed.values, segments: seed.segments }
+    let count = if stroke.segments == 1 { 9u64 } else { 5 + 2 * stroke.segments }
+    let stride = (edges.len() + 1023) / 1024
+    for _ in 0..12 {
+        let normal: [[f64; 14]; 13] = [[0.0; 14]; 13]
+        let index = 0u64
+        while index < edges.len() {
+            let edge = edges[index]
+            index += stride
+            for side in [-0.5f64, 0.5] {
+                let x = edge.x + side * edge.nx
+                let y = edge.y + side * edge.ny
+                let sample = if swap { organic_sample8(stroke, y, x) } else { organic_sample8(stroke, x, y) }
+                let distance = sample.edge[0]
+                let nx = sample.edge[1]
+                let ny = sample.edge[2]
+                let alpha = if side < 0.0 { edge.inside } else { edge.outside }
+                let error = distance - organic_distance8(alpha, nx, ny)
+                if (alpha >= 1.0 && error < 0.0) || (alpha <= 0.0 && error > 0.0) { continue }
+                let t = sample.t
+                let u = (sample.knot.to_f64() + t) / stroke.segments.to_f64()
+                let basis = organic_basis8(t)
+                let i = 3 + 2 * sample.knot
+                let axes = [0u64, 1, 2, i, i + 1, i + 2, i + 3, 7, 8]
+                let slope = [-(1.0 - u) * nx, -u * nx, -1.0, -ny * basis[0], -ny * basis[1],
+                    -ny * basis[2], -ny * basis[3], -3.0 * nx * basis[1], 3.0 * nx * basis[3]]
+                let active = if stroke.segments == 1 { 9u64 } else { 7u64 }
+                for j in 0..active {
+                    let row = axes[j]
+                    normal[row][count] -= slope[j] * error
+                    for k in j..active {
+                        normal[row][axes[k]] += slope[j] * slope[k]
+                    }
+                }
+            }
+        }
+        // Damping keeps underconstrained handles stable on nearly straight
+        // segments. The diagonal is positive, so elimination needs no pivoting.
+        for i in 0..count {
+            normal[i][i] += 0.025
+            let pivot = normal[i][i]
+            for j in i + 1..count {
+                let scale = normal[i][j] / pivot
+                for k in j..count + 1 {
+                    normal[j][k] -= scale * normal[i][k]
+                }
+            }
+        }
+        let delta: [f64; 13] = [0.0; 13]
+        let largest = 0.0
+        for back in 0..count {
+            let i = count - 1 - back
+            let rhs = normal[i][count]
+            for j in i + 1..count { rhs -= normal[i][j] * delta[j] }
+            delta[i] = rhs / normal[i][i]
+            largest = std.num.max(largest, magnitude(delta[i]))
+        }
+        if largest < 0.003 { break }
+        let scale = std.num.min(1.0, 3.0 / largest)
+        for i in 0..count { stroke.values[i] += scale * delta[i] }
+        if stroke.segments == 1 {
+            let step = (stroke.values[1] - stroke.values[0]) / 3.0
+            let bound = 0.4 * step
+            for i in 7..9 { stroke.values[i] = std.num.clamp(stroke.values[i], -bound, bound) }
+        }
+        if stroke.values[2] < 1.2 || stroke.values[1] - stroke.values[0] < 6.0 * stroke.values[2] {
+            return OrganicStroke8 { values: seed.values, segments: seed.segments }
+        }
+    }
+    stroke
+}
+
+priv fn organic_seed8(edges: [PrimitiveEdge8], swap: bool, low: u64, high: u64,
+                     mut left: [f64], mut right: [f64], area: f64) -> Option<OrganicStroke8> {
+    for edge in edges {
+        let cross = if swap { edge.nx } else { edge.ny }
+        if cross == 0.0 { continue }
+        let i = (if swap { edge.y } else { edge.x }).to_u64() - low
+        let p = arc_shifted8(edge)
+        let ordinate = if swap { p[0] } else { p[1] }
+        if cross < 0.0 {
+            if left[i] >= 0.0 { return .None }
+            left[i] = ordinate
+        } else {
+            if right[i] >= 0.0 { return .None }
+            right[i] = ordinate
+        }
+    }
+    // A cut must intersect a single interval. Estimate normal width using
+    // length along its midpoint sequence with a broad derivative stencil.
+    let span = high - low
+    let margin = span / 8
+    let length = 0.0
+    let width = 0.0
+    let smallest = 1e20
+    let largest = 0.0
+    for i in 0..span {
+        if left[i] < 0.0 || right[i] <= left[i] { return .None }
+    }
+    for i in margin..span - margin {
+        let dy = (left[i + 3] + right[i + 3] - left[i - 3] - right[i - 3]) / 12.0
+        let scale = arc_len8(1.0, dy)
+        let band = (right[i] - left[i]) / scale
+        width += band
+        length += scale
+        smallest = std.num.min(smallest, band)
+        largest = std.num.max(largest, band)
+    }
+    let radius = 0.5 * width / (span - 2 * margin).to_f64()
+    if radius < 1.2 || radius > span.to_f64() / 12.0 || largest - smallest > std.num.max(1.4, radius) ||
+        area > 3.5 * radius * length || area < 1.8 * radius * length { return .None }
+    let start = low.to_f64() + radius
+    let end = high.to_f64() - radius
+    .Some(OrganicStroke8 { values: [start, end, radius, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0] })
+}
+
+priv fn organic_knots8(seed: OrganicStroke8, segments: u64, left: [f64], right: [f64], low: u64) -> OrganicStroke8 {
+    let stroke = OrganicStroke8 { values: seed.values, segments }
+    let step = (stroke.values[1] - stroke.values[0]) / segments.to_f64()
+    let radius = stroke.values[2]
+    let margin = 1.6 * radius + 1.0
+    for i in 0..segments + 1 {
+        let x = stroke.values[0] + i.to_f64() * step - low.to_f64()
+        let center = std.num.clamp(x, margin + 2.0, left.len().to_f64() - margin - 2.0).to_u64()
+        let a = 0.25 * (left[center - 2] + right[center - 2] + left[center - 1] + right[center - 1])
+        let b = 0.25 * (left[center + 1] + right[center + 1] + left[center + 2] + right[center + 2])
+        let slope = (b - a) / 3.0
+        stroke.values[3 + 2 * i] = 0.5 * (a + b) + (x - center.to_f64() - 0.5) * slope
+        stroke.values[4 + 2 * i] = step * slope
+    }
+    stroke
+}
+
+priv fn organic_validate8(stroke: OrganicStroke8, edges: [PrimitiveEdge8], swap: bool, low: u64,
+                         left: [f64], right: [f64], width: u64, labels: [u8], coverage: [u8], ink: u8) -> bool {
+    let error = 0.0
+    for edge in edges {
+        for side in [-0.5f64, 0.5] {
+            let x = edge.x + side * edge.nx
+            let y = edge.y + side * edge.ny
+            let sample = if swap { organic_sample8(stroke, y, x) } else { organic_sample8(stroke, x, y) }
+            let alpha = if side < 0.0 { edge.inside } else { edge.outside }
+            let residual = tangent_coverage8(sample.edge) - alpha
+            if side * sample.edge[0] < -0.06 || magnitude(residual) > 0.24 { return false }
+            error += residual * residual
+        }
+    }
+    if error > 0.018 * edges.len().to_f64() { return false }
+
+    // Check each section, including antialias fringe and neighboring inks.
+    let height = labels.len() / width
+    let cross = if swap { width } else { height }
+    let along = if swap { height } else { width }
+    let first = std.num.max(0.0, stroke.values[0] - stroke.values[2] - 1.0).to_u64()
+    let end = std.num.min(along.to_f64(), stroke.values[1] + stroke.values[2] + 2.0).to_u64()
+    error = 0.0
+    for x in std.num.min(first, low)..std.num.max(end, low + left.len()) {
+        let i = std.num.min(std.num.max(low, x) - low, left.len() - 1)
+        let a = std.num.max(0.0, left[i] - 2.0).to_u64()
+        let b = std.num.min(cross.to_f64(), right[i] + 3.0).to_u64()
+        for y in a..b {
+            let p = if swap { x * width + y } else { y * width + x }
+            let sample = organic_sample8(stroke, x.to_f64() + 0.5, y.to_f64() + 0.5)
+            let residual = tangent_coverage8(sample.edge) - stroke_pixel8(p, labels, coverage, ink)
+            if magnitude(residual) > 0.24 { return false }
+            error += residual * residual
+        }
+        for y in [a, b - 1] {
+            let sample = organic_sample8(stroke, x.to_f64() + 0.5, y.to_f64() + 0.5)
+            if sample.edge[0] < 0.75 { return false }
+        }
+    }
+    error <= 0.012 * edges.len().to_f64()
+}
+
+priv fn organic_write8(stroke: OrganicStroke8, swap: bool, mut output: [f64]) {
+    let v = stroke.values
+    let step = (v[1] - v[0]) / stroke.segments.to_f64()
+    output[0] = 2.0 * v[2]
+    output[1] = if swap { v[3] } else { v[0] }
+    output[2] = if swap { v[0] } else { v[3] }
+    for i in 0..stroke.segments {
+        let left = v[0] + i.to_f64() * step
+        let k = 3 + 2 * i
+        let x = [left + step / 3.0, left + 2.0 * step / 3.0, left + step]
+        if stroke.segments == 1 { x[0] += v[7]; x[1] += v[8] }
+        let y = [v[k] + v[k + 1] / 3.0, v[k + 2] - v[k + 3] / 3.0, v[k + 2]]
+        for j in 0..3 {
+            output[3 + 6 * i + 2 * j] = if swap { y[j] } else { x[j] }
+            output[4 + 6 * i + 2 * j] = if swap { x[j] } else { y[j] }
+        }
+    }
+}
+
+// Use the shortest validated chain. Ambiguous, aliased or varying-width
+// silhouettes keep the existing outline representation.
+@export("kt8_organic_stroke")
+pub fn organic_stroke8(points: [u32], w: u32, labels: [u8], coverage: [u8], ink: u32,
+                       mut output: [f64]) -> u32 {
+    let width = w.to_u64()
+    let size = labels.len()
+    if width < 3 || width > 4096 || size == 0 || size > MAX_PIXELS || size % width != 0 ||
+        size / width > 4096 || points.len() < 80 || points.len() > 4 * (width + size / width) ||
+        (coverage.len() != size && coverage.len() != 3 * size) || ink == 0 || ink > 254 ||
+        output.len() != ORGANIC_WORDS8 { return 0 }
+    let edges = Vec.with_capacity<PrimitiveEdge8>(points.len())
+    if !primitive_edges8(points, width, labels, coverage, ink.to_u8(), mut edges) { return 0 }
+    let left = width
+    let right = 0u64
+    let top = size / width
+    let bottom = 0u64
+    let area = 0i64
+    let prev = points[points.len() - 1]
+    for point in points {
+        let x = (point & 65535).to_u64()
+        let y = (point >> 16).to_u64()
+        left = std.num.min(left, x)
+        right = std.num.max(right, x)
+        top = std.num.min(top, y)
+        bottom = std.num.max(bottom, y)
+        area += (prev & 65535).to_i64() * (y.to_i64() - (prev >> 16).to_i64())
+        prev = point
+    }
+    let swap = bottom - top > right - left
+    let low = if swap { top } else { left }
+    let high = if swap { bottom } else { right }
+    if high - low < 32 || area <= 0 { return 0 }
+    let samples = edges.view_of()
+    let transitions = 0u64
+    for edge in samples {
+        if edge.inside < 1.0 || edge.outside > 0.0 { transitions += 1 }
+    }
+    if 4 * transitions < samples.len() { return 0 }
+    let lower = Vec.filled<f64>(high - low, -1.0)
+    let upper = Vec.filled<f64>(high - low, -1.0)
+    let .Some(seed) = organic_seed8(samples, swap, low, high, mut lower.items.slice_mut(0, high - low),
+        mut upper.items.slice_mut(0, high - low), area.to_f64()) else { return 0 }
+    for segments in 1..ORGANIC_SEGMENTS8 + 1 {
+        let start = organic_knots8(seed, segments, lower.view_of(), upper.view_of(), low)
+        let stroke = organic_refine8(samples, start, swap)
+        if !organic_validate8(stroke, samples, swap, low, lower.view_of(), upper.view_of(),
+            width, labels, coverage, ink.to_u8()) { continue }
+        organic_write8(stroke, swap, mut output)
+        return segments.to_u32()
+    }
+    0
+}

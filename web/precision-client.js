@@ -142,6 +142,14 @@ const precisionPrimitives=[null,['circle','cx','cy','r'],['ellipse','cx','cy','r
   ['rect','x','y','width','height','rx','ry']];
 
 function precisionShape(contour,color,opacity,units){
+  if(contour[0]===6){
+    const [width,x,y,...controls]=contour.slice(1).map(value=>precisionDecimal(value*units,4));
+    let path='M'+x+' '+y;
+    for(let i=0;i<controls.length;i+=6)path+='C'+controls.slice(i,i+6).join(' ');
+    const strokeOpacity=opacity?' stroke-opacity="'+opacity+'"':'';
+    return '<path fill="none" stroke="'+color+'"'+strokeOpacity+' stroke-width="'+width+
+      '" stroke-linecap="round" stroke-linejoin="round" d="'+path+'"/>';
+  }
   if(contour[0]===4 || contour[0]===5){
     const type=contour[0], radius=precisionDecimal(Math.abs(contour[6])*units,4);
     const [x1,y1,x2,y2,width]=contour.slice(1,6).map(value=>precisionDecimal(value*units,4));

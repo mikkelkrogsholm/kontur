@@ -1,4 +1,6 @@
 let precisionModule;
+const organicStrokeSegments=4;
+const organicStrokeWords=3+6*organicStrokeSegments;
 function tracePrecision(input){
   const {w,h,options}=input;
   if(!options.precision)return;
@@ -49,7 +51,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
   const primitiveCapacity=4*(w+h);
-  const primitiveBuffer=depth===8?precision.blood_alloc(4*primitiveCapacity+6*8,16)>>>0:0;
+  const primitiveBuffer=depth===8?precision.blood_alloc(4*primitiveCapacity+8*organicStrokeWords,16)>>>0:0;
   const profile=depth===8 && options.auto?'detail':null;
   if(profile)options={...options,...options.profiles[profile],auto:false};
   if(depth===8 && count>options.limit)return;
@@ -185,7 +187,7 @@ function tracePrecisionRegions(precision,src,length,input,depth,objects=true){
             if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
             nodes+=precisionStrokeVertices(primitive,vertices);
             if(primitive[0]>=4)loops--;
-            if(primitive[0]===5)curves++;
+            curves+=precisionStrokeCurves(primitive);
             if(nodes>30000)return;
             paths.push(primitive);
             continue;
@@ -235,13 +237,33 @@ function precisionPrimitive(precision,buffer,out,raw,{index,len},w,labels,n,alph
   const args=[buffer,len,w,labels,n,alpha,coverageSize,ink,out,6];
   const type=(flat && precision.kt8_straight_stroke(...args)) || precision.kt8_primitive(...args) ||
     (flat && precision.kt8_arc_stroke(...args));
-  if(type<1 || type>5)return;
-  const values=Array.from(new Float64Array(precision.memory.buffer,out,6));
-  if(values.every(Number.isFinite))return [type,...values];
+  if(type){
+    const values=Array.from(new Float64Array(precision.memory.buffer,out,6));
+    if(type<=5 && values.every(Number.isFinite))return [type,...values];
+    return;
+  }
+  if(!flat)return;
+  const segments=precision.kt8_organic_stroke(...args.slice(0,-1),organicStrokeWords);
+  if(segments<1 || segments>organicStrokeSegments)return;
+  const values=Array.from(new Float64Array(precision.memory.buffer,out,3+6*segments));
+  if(values[0]>0 && values.every(Number.isFinite))return [6,...values];
+}
+
+function precisionStrokeCurves(contour){
+  return contour[0]===6?(contour.length-4)/6:contour[0]===5?1:0;
 }
 
 function precisionStrokeVertices(contour,vertices,index=vertices.length){
   if(contour[0]<4)return 0;
+  if(contour[0]===6){
+    vertices[index]=Math.round(10*contour[2])+(Math.round(10*contour[3])<<16);
+    const segments=precisionStrokeCurves(contour);
+    for(let i=1;i<=segments;i++){
+      const end=3+6*i;
+      vertices[index+i]=Math.round(10*contour[end-1])+(Math.round(10*contour[end])<<16);
+    }
+    return segments+1;
+  }
   const [,x1,y1,x2,y2]=contour;
   vertices[index]=Math.round(10*x1)+(Math.round(10*y1)<<16);
   vertices[index+1]=Math.round(10*x2)+(Math.round(10*y2)<<16);
@@ -303,7 +325,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
   const labels=precision.blood_alloc(n,16)>>>0;
   const alpha=precision.blood_alloc(n,16)>>>0;
   const primitiveCapacity=4*(w+h);
-  const primitiveBuffer=precision.blood_alloc(4*primitiveCapacity+6*8,16)>>>0;
+  const primitiveBuffer=precision.blood_alloc(4*primitiveCapacity+8*organicStrokeWords,16)>>>0;
   if(!labels || !alpha || !primitiveBuffer)return;
   engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
   const e=new WebAssembly.Instance(engine).exports;
@@ -354,7 +376,7 @@ function tracePrecisionLayerContours(precision,{w,h,options},groups,stops,{marks
         if(primitive[0]===4)strokes.push({primitive,vertex:nodes,paint:paint[0]});
         nodes+=precisionStrokeVertices(primitive,vertices);
         if(primitive[0]>=4)loops--;
-        if(primitive[0]===5)curves++;
+        curves+=precisionStrokeCurves(primitive);
         if(nodes>30000)return;
         paths.push(primitive);
       }
