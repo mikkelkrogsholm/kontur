@@ -116,7 +116,17 @@ function precisionRegionalAxis(axis,stops,[w,h],offsets){
   return axis;
 }
 
-function precisionGradient(id,axis,stops,viewBox,offsets){
+function precisionGradient(id,axis,stops,viewBox,offsets,radial){
+  const colors=stops.map((stop,i)=>{
+    const alpha=stop[3]<65535?' stop-opacity="'+precisionDecimal(stop[3]/65535,6)+'"':'';
+    const offset=i?(offsets?precisionDecimal(offsets[i]):'1'):null;
+    return '<stop'+(offset?' offset="'+offset+'"':'')+' stop-color="'+precisionRGB(stop,!!viewBox)+'"'+alpha+'/>';
+  }).join('');
+  if(radial){
+    const [cx,cy,r]=radial.map(value=>precisionDecimal(value,6));
+    return '<radialGradient id="'+id+'" gradientUnits="userSpaceOnUse" cx="'+cx+'" cy="'+cy+'" r="'+r+'">'+
+      colors+'</radialGradient>';
+  }
   const fitted=viewBox?precisionRegionalAxis(axis,stops,viewBox,offsets):axis;
   const [x1,y1,x2,y2]=fitted;
   // Translating the axis perpendicular to itself leaves the paint unchanged.
@@ -124,13 +134,8 @@ function precisionGradient(id,axis,stops,viewBox,offsets){
   const digits=viewBox?undefined:6;
   const coords=['x1','y1','x2','y2'].flatMap((key,i)=>
     values[i]===0 && i!==2?[]:[' '+key+'="'+precisionDecimal(values[i],digits)+'"']).join('');
-  const colors=stops.map((stop,i)=>{
-    const alpha=stop[3]<65535?' stop-opacity="'+precisionDecimal(stop[3]/65535,6)+'"':'';
-    const offset=i?(offsets?precisionDecimal(offsets[i]):'1'):null;
-    return '<stop'+(offset?' offset="'+offset+'"':'')+' stop-color="'+precisionRGB(stop,!!viewBox)+'"'+alpha+'/>';
-  });
   return '<linearGradient id="'+id+'" gradientUnits="userSpaceOnUse"'+coords+'>'+
-    colors.join('')+'</linearGradient>';
+    colors+'</linearGradient>';
 }
 
 function precisionSVG(result,w,h,size){
@@ -139,12 +144,13 @@ function precisionSVG(result,w,h,size){
     const {units,groups}=result;
     const viewBox=[w*units,h*units];
     const defs=[],paths=[];
-    for(const {ink,axis,paint,offsets,paths:contours} of groups){
+    for(const {ink,axis,radial,paint,offsets,paths:contours} of groups){
       const colors=paint.map(index=>stops[index]);
       const id='g'+ink.toString(36);
-      if(axis)defs.push(precisionGradient(id,axis.map(v=>v*units),colors,viewBox,offsets));
-      const color=axis?'url(#'+id+')':precisionRGB(colors[0],true);
-      const opacity=!axis && colors[0][3]<65535?' fill-opacity="'+precisionDecimal(colors[0][3]/65535,6)+'"':'';
+      const gradient=axis || radial;
+      if(gradient)defs.push(precisionGradient(id,axis?.map(v=>v*units),colors,viewBox,offsets,radial?.map(v=>v*units)));
+      const color=gradient?'url(#'+id+')':precisionRGB(colors[0],true);
+      const opacity=!gradient && colors[0][3]<65535?' fill-opacity="'+precisionDecimal(colors[0][3]/65535,6)+'"':'';
       for(const d of contours)paths.push('<path fill="'+color+'"'+opacity+' d="'+d+'"/>');
     }
     return '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 '+viewBox.join(' ')+

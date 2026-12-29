@@ -1,0 +1,122 @@
+namespace kontur_precision.tests
+
+priv fn light_distance8(x: u32, y: u32, cx: f64, cy: f64, stretch: f64) -> f64 {
+    let dx = x.to_f64() + 0.5 - cx
+    let dy = (y.to_f64() + 0.5 - cy) * stretch
+    std.f64.sqrt(dx * dx + dy * dy)
+}
+
+test "8-bit circular clamped light recovers an off-center origin and a transparent outline" {
+    let pixels: Vec<u8> = []
+    let cx = 27.3
+    let cy = 23.8
+    let radius = 30.6
+    let first: [f64; 4] = [244.0, 168.0, 156.0, 255.0]
+    let last: [f64; 4] = [142.0, 132.0, 210.0, 255.0]
+    for y in 0..64u32 {
+        for x in 0..72u32 {
+            let distance = light_distance8(x, y, cx, cy, 1.0)
+            let t = std.num.min(distance / radius, 1.0)
+            for c in 0..3 {
+                pixels.push((first[c] + t * (last[c] - first[c]) + 0.5).to_u8())
+            }
+            let coverage = std.num.clamp(28.0 - light_distance8(x, y, 35.1, 31.7, 0.95), 0.0, 1.0)
+            pixels.push((255.0 * coverage + 0.5).to_u8())
+        }
+    }
+    let data = image.png_encode(image.Image { w: 72, h: 64, pixels: move pixels })?
+    let ids: [u8; 4608] = [99; 4608]
+    let models: [f64; 12] = [-1.0; 12]
+    let alpha: [u8; 13824] = [99; 13824]
+    let profiles: [f64; 31] = [-1.0; 31]
+    let kinds: [u8; 1] = [99]
+    assert kontur_precision.outline_gradients8(data.view_of(), 72, 64, mut ids, mut models, mut alpha, mut profiles, mut kinds) == 257
+    assert kinds[0] == 1 && profiles[0] == 0.0
+    assert models[0] >= cx - 0.25 && models[0] <= cx + 0.25
+    assert models[1] >= cy - 0.25 && models[1] <= cy + 0.25
+    assert models[2] >= radius - 0.3 && models[2] <= radius + 0.3 && models[3] == 0.0
+    for y in 0..64u32 {
+        for x in 0..72u32 {
+            let p = (72 * y + x).to_u64()
+            let coverage = std.num.clamp(28.0 - light_distance8(x, y, 35.1, 31.7, 0.95), 0.0, 1.0)
+            let observed = (255.0 * coverage + 0.5).to_u8()
+            assert alpha[p] == observed && ids[p] == (if observed >= 128 { 1 } else { 0 })
+            if observed < 255 { continue }
+            let distance = light_distance8(x, y, cx, cy, 1.0)
+            let fitted = std.num.min(light_distance8(x, y, models[0], models[1], 1.0) / models[2], 1.0)
+            for c in 0..4 {
+                let expected = first[c] + std.num.min(distance / radius, 1.0) * (last[c] - first[c])
+                let value = (models[4 + c] + fitted * (models[8 + c] - models[4 + c])) / 257.0
+                assert value >= expected - 0.8 && value <= expected + 0.8
+            }
+        }
+    }
+}
+
+test "8-bit radial paint retains a genuine alpha ramp on an unclamped light" {
+    let pixels: Vec<u8> = []
+    for y in 0..42u32 {
+        for x in 0..48u32 {
+            let d = light_distance8(x, y, 19.7, 23.2, 1.0)
+            let inside = x >= 5 && x < 42 && y >= 4 && y < 36
+            for value in [44u8, (155.0 + 1.25 * d + 0.5).to_u8(), 98, if inside { (146.0 - 1.7 * d + 0.5).to_u8() } else { 0 }] {
+                pixels.push(value)
+            }
+        }
+    }
+    let data = image.png_encode(image.Image { w: 48, h: 42, pixels: move pixels })?
+    let ids: [u8; 2016] = [99; 2016]
+    let models: [f64; 12] = [-1.0; 12]
+    let alpha: [u8; 6048] = [99; 6048]
+    let profiles: [f64; 31] = [-1.0; 31]
+    let kinds: [u8; 1] = [99]
+    assert kontur_precision.outline_gradients8(data.view_of(), 48, 42, mut ids, mut models, mut alpha, mut profiles, mut kinds) == 1
+    assert kinds[0] == 1 && profiles[0] == 0.0
+    assert models[0] >= 19.5 && models[0] <= 19.9 && models[1] >= 23.0 && models[1] <= 23.4
+    assert ids[4 * 48 + 5] == 1 && ids[4 * 48 + 4] == 0
+    assert models[7] / 257.0 >= 145.4 && models[7] / 257.0 <= 146.6
+    assert models[11] < models[7]
+}
+
+test "8-bit radial fallback preserves linear paint and rejects flat, elliptical and inconsistent paint" {
+    for mode in 0..5 {
+        let pixels: Vec<u8> = []
+        for y in 0..40u32 {
+            for x in 0..44u32 {
+                let green = match mode {
+                    0 => 125,
+                    1 => 80 + x.to_u8(),
+                    2 => (80.0 + 1.7 * light_distance8(x, y, 18.3, 21.6, 1.37) + 0.5).to_u8(),
+                    _ => (80.0 + 1.7 * light_distance8(x, y, 18.3, 21.6, 1.0) + 0.5).to_u8(),
+                }
+                let red: u8 = if mode == 3 {
+                    (75.0 + light_distance8(x, y, 22.0, 17.6, 1.0) + 0.5).to_u8()
+                } else if mode == 4 && x >= 23 && x < 26 && y >= 12 && y < 22 { 122 } else { 114 }
+                for color in [red, green, 73u8, 255u8] { pixels.push(color) }
+            }
+        }
+        let data = image.png_encode(image.Image { w: 44, h: 40, pixels: move pixels })?
+        let ids: [u8; 1760] = [99; 1760]
+        let models: [f64; 12] = [-1.0; 12]
+        let alpha: [u8; 5280] = [99; 5280]
+        let profiles: [f64; 31] = [-1.0; 31]
+        let kinds: [u8; 1] = [99]
+        let status = kontur_precision.outline_gradients8(data.view_of(), 44, 40, mut ids, mut models, mut alpha, mut profiles, mut kinds)
+        if mode == 1 {
+            let old_ids: [u8; 1760] = [99; 1760]
+            let old_models: [f64; 12] = [-1.0; 12]
+            let old_alpha: [u8; 5280] = [99; 5280]
+            let old_profiles: [f64; 31] = [-1.0; 31]
+            assert kontur_precision.outline_profiles8(data.view_of(), 44, 40, mut old_ids, mut old_models, mut old_alpha, mut old_profiles) == status
+            assert status == 1 && kinds[0] == 0
+            for i in 0..ids.len() { assert ids[i] == old_ids[i] }
+            for i in 0..models.len() { assert models[i] == old_models[i] }
+        } else {
+            assert status == 0 && kinds[0] == 99
+            for label in ids { assert label == 99 }
+            for value in models { assert value == -1.0 }
+            for value in alpha { assert value == 99 }
+            for value in profiles { assert value == -1.0 }
+        }
+    }
+}

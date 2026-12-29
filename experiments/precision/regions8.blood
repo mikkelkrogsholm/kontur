@@ -72,7 +72,9 @@ priv fn paint8(model: [f64], profile: view Profile8, x: f64, y: f64) -> [f64; 4]
     let dx = model[2] - model[0]
     let dy = model[3] - model[1]
     let length2 = dx * dx + dy * dy
-    let t = if length2 == 0.0 { 0.0 } else {
+    let t = if profile.radial {
+        std.num.min(radial_distance8(x, y, [model[0], model[1]]) / model[2], 1.0)
+    } else if length2 == 0.0 { 0.0 } else {
         std.num.clamp(((x - model[0]) * dx + (y - model[1]) * dy) / length2, 0.0, 1.0)
     }
     let stop = for i in 0..profile.count {
@@ -245,7 +247,7 @@ priv fn recover8(samples: [u16], marks: [u8], models: [f64], profiles: [Profile8
 }
 
 priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64], mut coverage: [u8],
-                     mut profiles: [f64]) -> u32 {
+                     mut profiles: [f64], mut kinds: [u8]) -> u32 {
     let size = ids.len()
     let samples = raster.samples.view_of()
     let width = raster.width.to_u64()
@@ -275,6 +277,10 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
                   fit_profile8(raster, queue[..fit_count], false, mut model, mut profile)
         }
         if !fit { fit = fit_clamped8(raster, queue[..length], fit_count, limits, mut model) }
+        if !fit && kinds.len() > 0 {
+            fit = fit_radial8(samples, marks, width, queue[..core], mut model)
+            profile.radial = fit
+        }
         if !fit {
             for i in 0..length { marks[queue[i].to_u64()] = PENDING8 }
             continue
@@ -294,7 +300,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
         for i in 0..profile.count {
             if profile.paints[i][3] * 257.0 <= 65535.0 - 1e-7 { opaque = false }
         }
-        if model[0] != model[2] || model[1] != model[3] { gradients += 1 }
+        if profile.radial || model[0] != model[2] || model[1] != model[3] { gradients += 1 }
         for i in 0..MODEL_SIZE { fitted[count * MODEL_SIZE + i] = model[i] }
         fitted_profiles.push(move profile)
         count += 1
@@ -366,6 +372,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
     for i in 0..count * MODEL_SIZE { models[i] = if i % MODEL_SIZE < 4 { fitted[i] } else { fitted[i] * 257.0 } }
     for ink in 0..std.num.min(count, profiles.len() / PROFILE_WORDS8) {
         let profile = fitted_profiles[ink]
+        if ink < kinds.len() { kinds[ink] = if profile.radial { 1 } else { 0 } }
         let base = ink * PROFILE_WORDS8
         profiles[base] = profile.count.to_f64()
         for i in 0..profile.count {
@@ -382,7 +389,8 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
 @export("kt8_outline_alpha")
 pub fn outline8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64], mut coverage: [u8]) -> u32 {
     let profiles: [f64; 0] = []
-    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles)
+    let kinds: [u8; 0] = []
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds)
 }
 
 // Each region receives a stop count followed by up to six interior stops
@@ -391,11 +399,22 @@ pub fn outline8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: 
 pub fn outline_profiles8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64],
                          mut coverage: [u8], mut profiles: [f64]) -> u32 {
     if profiles.len() < PROFILE_WORDS8 * std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE) { return 0 }
-    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles)
+    let kinds: [u8; 0] = []
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds)
+}
+
+// Kinds tag the geometry of each model. Circular radial paint uses center
+// x, center y, radius, zero in the first four words of the model.
+@export("kt8_outline_gradients")
+pub fn outline_gradients8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64],
+                          mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
+    let limit = std.num.min(MAX_REGIONS, models.len() / MODEL_SIZE)
+    if profiles.len() < PROFILE_WORDS8 * limit || kinds.len() < limit { return 0 }
+    read_regions8(data, width, height, mut ids, mut models, mut coverage, mut profiles, mut kinds)
 }
 
 priv fn read_regions8(data: [u8], width: u32, height: u32, mut ids: [u8], mut models: [f64],
-                      mut coverage: [u8], mut profiles: [f64]) -> u32 {
+                      mut coverage: [u8], mut profiles: [f64], mut kinds: [u8]) -> u32 {
     let size = width.to_u64() * height.to_u64()
     if width < 3 || height < 3 || size > MAX_PIXELS || ids.len() != size ||
         (coverage.len() != size && coverage.len() != 3 * size) ||
@@ -409,5 +428,12 @@ priv fn read_regions8(data: [u8], width: u32, height: u32, mut ids: [u8], mut mo
     let samples: Vec<u16> = Vec.with_capacity(size * 4)
     for sample in decoded.pixels.view_of() { samples.push(sample.to_u16()) }
     let raster = image.Image16 { width, height, color: .Rgba, samples: move samples }
-    fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles)
+    // Keep an already accepted solid or linear export byte for byte.
+    let no_kinds: [u8; 0] = []
+    let result = fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut no_kinds)
+    if result == 0 && kinds.len() > 0 {
+        return fit_regions8(raster, mut ids, mut models, mut coverage, mut profiles, mut kinds)
+    }
+    for ink in 0..std.num.min(kinds.len(), (result & 255).to_u64()) { kinds[ink] = 0 }
+    result
 }

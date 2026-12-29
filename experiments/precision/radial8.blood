@@ -1,0 +1,218 @@
+namespace kontur_precision
+
+priv const RADIAL_MIN_PIXELS8: u64 = 64
+priv const RADIAL_SAMPLES8: u64 = 768
+
+@derive(Copy)
+priv struct RadialPoint8 {
+    x: f64 = 0.0
+    y: f64 = 0.0
+    color: [f64; 4] = [0.0; 4]
+}
+
+@derive(Copy)
+priv struct RadialFit8 {
+    center: [f64; 2] = [0.0; 2]
+    radius: f64 = 0.0
+    first: [f64; 4] = [0.0; 4]
+    last: [f64; 4] = [0.0; 4]
+    error: f64 = 1e30
+}
+
+priv fn radial_distance8(x: f64, y: f64, center: [f64; 2]) -> f64 {
+    let dx = x - center[0]
+    let dy = y - center[1]
+    std.f64.sqrt(dx * dx + dy * dy)
+}
+
+// A tangent to an equal-color contour is perpendicular to the local
+// color gradient. Intersect many such normals to locate the light source.
+priv fn radial_center8(samples: [u16], marks: [u8], width: u64, core: [u32], stride: u64,
+                      channel: u64, reach: u64, origin: [f64; 2]) -> Option<[f64; 2]> {
+    let height = marks.len() / width
+    let xx = 0.0
+    let xy = 0.0
+    let yy = 0.0
+    let bx = 0.0
+    let by = 0.0
+    let support: u64 = 0
+    let row = reach * width
+    let i: u64 = 0
+    while i < core.len() {
+        let p = core[i].to_u64()
+        i += stride
+        let x = p % width
+        let y = p / width
+        if x < reach || x + reach >= width || y < reach || y + reach >= height { continue }
+        if marks[p - reach] != SEED8 || marks[p + reach] != SEED8 ||
+            marks[p - row] != SEED8 || marks[p + row] != SEED8 { continue }
+        let nx = samples[4 * (p + row) + channel].to_f64() - samples[4 * (p - row) + channel].to_f64()
+        let ny = samples[4 * (p - reach) + channel].to_f64() - samples[4 * (p + reach) + channel].to_f64()
+        if nx * nx + ny * ny < 4.0 { continue }
+        let projection = nx * (x.to_f64() + 0.5 - origin[0]) + ny * (y.to_f64() + 0.5 - origin[1])
+        xx += nx * nx
+        xy += nx * ny
+        yy += ny * ny
+        bx += nx * projection
+        by += ny * projection
+        support += 1
+    }
+    let det = xx * yy - xy * xy
+    if support < 12 || det <= 0.02 * (xx + yy) * (xx + yy) { return .None }
+    .Some([origin[0] + (yy * bx - xy * by) / det, origin[1] + (xx * by - xy * bx) / det])
+}
+
+// For a given center and radius, only the end-stop colors remain unknown.
+// Fit all four channels by least squares and score the bounded SVG colors.
+priv fn radial_colors8(points: [RadialPoint8], center: [f64; 2], radius: f64) -> RadialFit8 {
+    if radius < 3.0 { return RadialFit8 {} }
+    let count = points.len().to_f64()
+    let sum_t = 0.0
+    let sum_tt = 0.0
+    let sum: [f64; 4] = [0.0; 4]
+    let sum_yt: [f64; 4] = [0.0; 4]
+    let sum_yy: [f64; 4] = [0.0; 4]
+    for point in points {
+        let t = std.num.min(radial_distance8(point.x, point.y, center) / radius, 1.0)
+        sum_t += t
+        sum_tt += t * t
+        for c in 0..4 {
+            let y = point.color[c]
+            sum[c] += y
+            sum_yt[c] += y * t
+            sum_yy[c] += y * y
+        }
+    }
+    let variance = sum_tt - sum_t * sum_t / count
+    if variance < 1e-6 * count { return RadialFit8 {} }
+    let fit = RadialFit8 { center, radius, error: 0.0 }
+    for c in 0..4 {
+        let slope = (sum_yt[c] - sum[c] * sum_t / count) / variance
+        let start = (sum[c] - slope * sum_t) / count
+        fit.first[c] = std.num.clamp(start, 0.0, 255.0)
+        fit.last[c] = std.num.clamp(start + slope, 0.0, 255.0)
+        let a = fit.first[c]
+        let b = fit.last[c] - a
+        let residual = sum_yy[c] - 2.0 * (a * sum[c] + b * sum_yt[c]) +
+            count * a * a + 2.0 * a * b * sum_t + b * b * sum_tt
+        fit.error += std.num.max(0.0, residual) / count
+    }
+    fit
+}
+
+// The changing part of the strongest channel estimates where the outer
+// stop starts, even if much of the region is its constant continuation.
+priv fn radial_extent8(points: [RadialPoint8], center: [f64; 2], channel: u64, low: f64, high: f64) -> f64 {
+    let count: f64 = 0.0
+    let distance = 0.0
+    let color = 0.0
+    let color2 = 0.0
+    let cross = 0.0
+    let far = 0.0
+    for point in points {
+        let r = radial_distance8(point.x, point.y, center)
+        let y = point.color[channel]
+        far = std.num.max(far, r)
+        if y <= low + 1.0 || y >= high - 1.0 { continue }
+        count += 1.0
+        distance += r
+        color += y
+        color2 += y * y
+        cross += r * y
+    }
+    if count < 12.0 { return far }
+    let variance = color2 - color * color / count
+    if variance < 1.0 { return far }
+    let slope = (cross - distance * color / count) / variance
+    let end = if slope > 0.0 { high } else { low }
+    std.num.clamp((distance + slope * (end * count - color)) / count, 3.0, std.num.max(3.0, far))
+}
+
+priv fn fit_radial8(samples: [u16], marks: [u8], width: u64, core: [u32], mut model: [f64]) -> bool {
+    if core.len() < RADIAL_MIN_PIXELS8 { return false }
+    let stride = (core.len() + RADIAL_SAMPLES8 - 1) / RADIAL_SAMPLES8
+    let chosen = Vec.with_capacity<RadialPoint8>(RADIAL_SAMPLES8)
+    let left = width.to_f64()
+    let right = 0.0
+    let top = (marks.len() / width).to_f64()
+    let bottom = 0.0
+    let low: [f64; 4] = [255.0; 4]
+    let high: [f64; 4] = [0.0; 4]
+    let i: u64 = 0
+    while i < core.len() {
+        let p = core[i].to_u64()
+        i += stride
+        let x = (p % width).to_f64() + 0.5
+        let y = (p / width).to_f64() + 0.5
+        let color = read8(samples, p)
+        left = std.num.min(left, x)
+        right = std.num.max(right, x)
+        top = std.num.min(top, y)
+        bottom = std.num.max(bottom, y)
+        for c in 0..4 {
+            low[c] = std.num.min(low[c], color[c])
+            high[c] = std.num.max(high[c], color[c])
+        }
+        chosen.push(RadialPoint8 { x, y, color })
+    }
+    let channel: u64 = 0
+    for c in 1..4 {
+        if high[c] - low[c] > high[channel] - low[channel] { channel = c }
+    }
+    let span = std.num.min(right - left, bottom - top)
+    if high[channel] - low[channel] < 8.0 || span < 6.0 { return false }
+    let origin = [(left + right) * 0.5, (top + bottom) * 0.5]
+    let reach = std.num.clamp((span / 12.0).to_u64(), 2, 8)
+    let center = match radial_center8(samples, marks, width, core, stride, channel, reach, origin) {
+        .Some(value) => value,
+        .None => return false,
+    }
+    if center[0] < left || center[0] > right || center[1] < top || center[1] > bottom { return false }
+
+    let points = chosen.view_of()
+    let radius = radial_extent8(points, center, channel, low[channel], high[channel])
+    let best = radial_colors8(points, center, radius)
+    if best.error > 36.0 { return false }
+    // Refine from the measured center and radius at successively smaller
+    // scales. The full-resolution fit is checked independently below.
+    let step = std.num.max(1.0, span / 32.0)
+    while step >= 0.015625 {
+        for _ in 0..3 {
+            let previous = best.error
+            for axis in 0..3 {
+                let base = best
+                for sign in [-1.0f64, 1.0] {
+                    let center = base.center
+                    let radius = base.radius
+                    if axis < 2 { center[axis] += sign * step } else { radius += sign * step }
+                    let candidate = radial_colors8(points, center, radius)
+                    if candidate.error < best.error { best = candidate }
+                }
+            }
+            if best.error >= previous { break }
+        }
+        step *= 0.5
+    }
+    if best.error > 1.0 || best.center[0] < left || best.center[0] > right ||
+        best.center[1] < top || best.center[1] > bottom { return false }
+    let residual = 0.0
+    for point in core {
+        let p = point.to_u64()
+        let x = (p % width).to_f64() + 0.5
+        let y = (p / width).to_f64() + 0.5
+        let t = std.num.min(radial_distance8(x, y, best.center) / best.radius, 1.0)
+        let observed = read8(samples, p)
+        for c in 0..4 {
+            let error = best.first[c] + t * (best.last[c] - best.first[c]) - observed[c]
+            if magnitude(error) > FIT8 { return false }
+            residual += error * error
+        }
+    }
+    if residual > core.len().to_f64() { return false }
+    model[0] = best.center[0]
+    model[1] = best.center[1]
+    model[2] = best.radius
+    model[3] = 0.0
+    fit_colors(4, true, best.first, best.last, mut model)
+    true
+}

@@ -4,6 +4,7 @@ priv const PROFILE_STOPS8: u64 = 8
 priv const PROFILE_WORDS8: u64 = 31
 
 priv struct Profile8 {
+    radial: bool = false
     count: u64 = 0
     offsets: [f64; 6] = [0.0; 6]
     paints: [[f64; 4]; 6] = [[0.0; 4]; 6]

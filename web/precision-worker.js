@@ -39,9 +39,10 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   const alpha=precision.blood_alloc(coverageSize,16)>>>0;
   const profileWords=31,profileCapacity=maxRegions*profileWords;
   const profiles=depth===8?precision.blood_alloc(profileCapacity*8,16)>>>0:0;
-  if(!labels || !models || !alpha || (depth===8 && !profiles))return;
+  const kinds=depth===8?precision.blood_alloc(maxRegions,16)>>>0:0;
+  if(!labels || !models || !alpha || (depth===8 && (!profiles || !kinds)))return;
   const args=[src,length,w,h,labels,n,models,capacity,alpha,coverageSize];
-  const result=depth===8?precision.kt8_outline_profiles(...args,profiles,profileCapacity):precision.kt16_outline_alpha(...args);
+  const result=depth===8?precision.kt8_outline_gradients(...args,profiles,profileCapacity,kinds,maxRegions):precision.kt16_outline_alpha(...args);
   const mixed=!!(result&512),covered=!!(result&256),count=result&255;
   if(count<1 || count>maxRegions)return;
   const profile=depth===8 && options.auto?'detail':null;
@@ -49,13 +50,17 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
   if(depth===8 && count>options.limit)return;
   const values=new Float64Array(precision.memory.buffer,models,count*12);
   const interior=profiles?new Float64Array(precision.memory.buffer,profiles,count*profileWords):null;
+  const types=kinds?new Uint8Array(precision.memory.buffer,kinds,count):null;
   const groups=[],stops=[];
   for(let ink=1;ink<=count;ink++){
     const model=Array.from(values.subarray((ink-1)*12,ink*12));
     if(!model.every(Number.isFinite) || model.slice(4).some(v=>v<0 || v>65535))return;
     const axis=model.slice(0,4);
-    const flat=axis.every(v=>v===0);
-    if(!flat && axis[0]===axis[2] && axis[1]===axis[3])return;
+    const type=types?.[ink-1]??0;
+    if(type>1 || (type===1 && (axis[2]<=0 || axis[3]!==0)))return;
+    const radial=type===1?axis.slice(0,3):null;
+    const flat=!radial && axis.every(v=>v===0);
+    if(!radial && !flat && axis[0]===axis[2] && axis[1]===axis[3])return;
     // Regression arithmetic can leave an opaque stop infinitesimally short.
     for(const i of [7,11])if(model[i]>65535-1e-7)model[i]=65535;
     const paint=[stops.length];
@@ -74,7 +79,7 @@ function tracePrecisionRegions(precision,src,length,{id,w,h,pixels,options},dept
       paint.push(stops.length);
       stops.push(model.slice(8));
     }
-    groups.push({ink,axis:flat?null:axis,paint,paths:[],...(offsets?{offsets}:{})});
+    groups.push({ink,axis:flat || radial?null:axis,paint,paths:[],...(radial?{radial}:{}),...(offsets?{offsets}:{})});
   }
   if(stops.length===count)return;
 
