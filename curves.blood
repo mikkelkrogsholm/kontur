@@ -22,7 +22,7 @@ priv fn cosine(p: [Pt], i: u64, r: u64) -> f64 {
 
 // Test bends at two scales. A single staircase step is not a corner.
 // Only retain a local peak. The exact integer vertex survives at a tip.
-priv fn corners(p: [Pt], keep: bool) -> Vec<u8> {
+priv fn corners(p: [Pt], keep: bool, candidate: bool) -> Vec<u8> {
     let n = p.len()
     let marks = Vec.filled<u8>(n, 0)
     if !keep { return move marks }
@@ -32,7 +32,7 @@ priv fn corners(p: [Pt], keep: bool) -> Vec<u8> {
     for i in 0..n {
         let a = cosine(p,i,near)
         let b = cosine(p,i,far)
-        if a < 0.65 && b < 0.64 {
+        if (a < 0.65 && b < 0.64) || (candidate && a < 0.95 && b < 0.90) {
             score[i] = 2.0-a-b
             if cosine(p,i,1) < 0.01 { score[i] += 0.01 }
         }
@@ -321,6 +321,133 @@ priv fn shift_edge(a: Pt, b: Pt, src: [u8], ids: [u8], inks: [u32],
     scale(v,std.num.clamp(num/den,-0.5,0.5))
 }
 
+priv fn cross(a: Pt, b: Pt) -> f64 { a.x*b.y-a.y*b.x }
+
+@derive(Copy)
+priv struct Side { center: Pt, dir: Pt }
+
+// An axial grid step measures coverage in one column or row. Use
+// only steps along the dominant axis, away from either turn.
+priv fn source_side(raw: [Pt], lo: u64, hi: u64, src: [u8], w: u64) -> Side {
+    let bad = Side { center: Pt {}, dir: Pt {} }
+    if hi-lo < 22 { return bad }
+    let n = raw.len()
+    let origin = raw[lo%n]
+    let chord = sub(raw[hi%n],origin)
+    let horizontal = chord.x*chord.x >= chord.y*chord.y
+    let axis = if horizontal { Pt { x: 1.0, y: 0.0 } } else { Pt { x: 0.0, y: 1.0 } }
+    let normal = Pt { x: axis.y, y: axis.x }
+    let step = if dot(chord,axis) < 0.0 { -1.0 } else { 1.0 }
+    let h = (src.len()/4/w).to_f64()
+    let count: f64 = 0.0
+    let sum_t = 0.0
+    let sum_z = 0.0
+    let sum_tt = 0.0
+    let sum_tz = 0.0
+    let sum_zz = 0.0
+    for k in (lo+4)..(hi-4) {
+        let a = raw[k%n]
+        let b = raw[(k+1)%n]
+        let edge = sub(b,a)
+        let along = dot(edge,axis)
+        if along == 0.0 { continue }
+        if along != step || dot(edge,normal) != 0.0 { return bad }
+        let mid = scale(plus(a,b),0.5)
+        let inward = Pt { x: -edge.y, y: edge.x }
+        let x = mid.x-0.5+0.5*inward.x
+        let y = mid.y-0.5+0.5*inward.y
+        let u = x-inward.x
+        let v = y-inward.y
+        if std.num.min(x,u) < 0.0 || std.num.min(y,v) < 0.0 ||
+            std.num.max(x,u) >= w.to_f64() || std.num.max(y,v) >= h { return bad }
+        let inside = src[4*(y.to_u64()*w+x.to_u64())+3]
+        let outside = src[4*(v.to_u64()*w+u.to_u64())+3]
+        if inside < 128 || outside >= 128 { return bad }
+        let shift = 1.0-(inside.to_f64()+outside.to_f64())/255.0
+        let relative = sub(mid,origin)
+        let t = dot(relative,axis)
+        let z = dot(relative,normal)+shift*dot(inward,normal)
+        count += 1.0
+        sum_t += t
+        sum_z += z
+        sum_tt += t*t
+        sum_tz += t*z
+        sum_zz += z*z
+    }
+    if count < 10.0 { return bad }
+    let vary = sum_tt-sum_t*sum_t/count
+    if vary < 1.0 { return bad }
+    let cov = sum_tz-sum_t*sum_z/count
+    let rise = cov/vary
+    let residual = sum_zz-sum_z*sum_z/count-cov*rise
+    if rise*rise > 1.1025 || residual > 0.0169*count { return bad }
+    Side { center: plus(origin,plus(scale(axis,sum_t/count),scale(normal,sum_z/count))),
+           dir: unit(plus(axis,scale(normal,rise))) }
+}
+
+// Only replace a closed chain when every side has independent alpha
+// support and its intersections still follow the traced grid contour.
+priv fn recover_polygon(mut raw: [Pt], marks: [u8], src: [u8], w: u64) -> bool {
+    let n = raw.len()
+    let at = Vec.with_capacity<u64>(8)
+    for i in 0..n {
+        if marks[i] != 0 { at.push(i) }
+    }
+    let count = at.len()
+    if count < 3 { return false }
+    at.push(at[0]+n)
+    let sides = Vec.with_capacity<Side>(count)
+    let oblique = false
+    for j in 0..count {
+        let side = source_side(raw,at[j],at[j+1],src,w)
+        if dot(side.dir,side.dir) < 0.5 { return false }
+        // Preserve the existing treatment of rectilinear contours.
+        // Their corners may be deliberate round joins on a stroked path.
+        if side.dir.x*side.dir.x > 0.0001 && side.dir.y*side.dir.y > 0.0001 { oblique = true }
+        sides.push(side)
+    }
+    if !oblique { return false }
+    let tips = Vec.with_capacity<Pt>(count)
+    let displaced = false
+    for j in 0..count {
+        let a = sides[(j+count-1)%count]
+        let b = sides[j]
+        let det = cross(a.dir,b.dir)
+        if det*det < 0.09 { return false }
+        let tip = plus(a.center,scale(a.dir,cross(sub(b.center,a.center),b.dir)/det))
+        let grid = Pt { x: std.num.max(0.0,tip.x+0.5).to_u64().to_f64(),
+                        y: std.num.max(0.0,tip.y+0.5).to_u64().to_f64() }
+        if norm(sub(tip,grid)) <= 0.06 { tip = grid }
+        let drift = norm(sub(tip,raw[at[j]]))
+        if drift > 1.75 { return false }
+        if drift > 0.5 { displaced = true }
+        tips.push(tip)
+    }
+    if !displaced { return false }
+    for j in 0..count {
+        let a = tips[j]
+        let chord = sub(tips[(j+1)%count],a)
+        let len = norm(chord)
+        if len < 10.0 { return false }
+        let dir = scale(chord,1.0/len)
+        for k in at[j]..(at[j+1]+1) {
+            let rel = sub(raw[k%n],a)
+            let gap = cross(dir,rel)
+            let along = dot(dir,rel)
+            if gap*gap > 1.5625 || along < -1.75 || along > len+1.75 { return false }
+        }
+    }
+    for j in 0..count {
+        let a = tips[j]
+        let chord = sub(tips[(j+1)%count],a)
+        let span = (at[j+1]-at[j]).to_f64()
+        for k in at[j]..at[j+1] {
+            raw[k%n] = plus(a,scale(chord,(k-at[j]).to_f64()/span))
+        }
+    }
+    true
+}
+
 @export("kt_fit")
 pub fn fit(points: [u32], tolerance: f64, preserve: u32, mut out: [f64],
            src: [u8], labels: [u8], inks: [u32], width: u32, hide: u32) -> u32 {
@@ -349,14 +476,23 @@ priv fn fit_contour(points: [u32], tolerance: f64, preserve: u32, mut out: [f64]
     for code in points {
         raw.push(Pt { x: (code & 65535).to_f64(), y: (code >> 16).to_f64() })
     }
-    let marks = corners(raw, preserve != 0)
+    let marks = corners(raw, preserve != 0, false)
     let detail = inks.len() > 13
     let w = width.to_u64()
     let active = strength > 0.0 && ink > 0 && ink < 193 && n >= 12 && w > 0 && labels.len() >= w &&
                  covered.len() == labels.len() && original.len() == 4*labels.len()
     let freedoms = if active { contour_relief(points,original,labels,inks,w,covered,ink.to_u8(),mut marks,raw) }
                    else { Vec.with_capacity<u8>(0) }
-    if w > 0 && labels.len() >= w && src.len() == 4*labels.len() {
+    let has_source = w > 0 && labels.len() >= w && src.len() == 4*labels.len()
+    let recovered = false
+    if has_source && preserve != 0 && n >= 66 {
+        let candidate = corners(raw,true,true)
+        recovered = recover_polygon(mut raw,candidate,src,w)
+        if recovered {
+            for i in 0..n { marks[i] = candidate[i] }
+        }
+    }
+    if has_source && !recovered {
         let start = raw[0]
         let prev = shift_edge(raw[n-1],start,src,labels,inks,w,hide.to_u64())
         for i in 0..n {
