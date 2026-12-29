@@ -3,7 +3,7 @@ namespace kontur
 // Replace a speck by the color sharing most of its perimeter. Use four
 // neighbors so two objects touching at a single corner stay separate.
 priv fn clean(mut ids: [u8], w: u64, min_area: u64, mut queue: [u32],
-              src: [u8], inks: [u32], hide: u32) {
+              src: [u8], inks: [u32], hide: u32, rgba: [u8]) {
     let adaptive = src.len() > 0
     if !adaptive && min_area < 2 { return }
     let seen = Vec.filled<u8>(ids.len(), 0)
@@ -18,6 +18,14 @@ priv fn clean(mut ids: [u8], w: u64, min_area: u64, mut queue: [u32],
             let best: u64 = 0
             for j in 1..193 {
                 if sides[j] > sides[best] { best = j }
+            }
+            if rgba.len() > 0 && min_area <= 10 && end >= 2 && ids[start] != 0 &&
+                ids[start].to_u32() != hide && (best == 0 || best == hide.to_u64()) {
+                let detached = true
+                for j in 1..193 {
+                    if j != hide.to_u64() && sides[j] != 0 { detached = false }
+                }
+                if detached && supported_mark(ids,w,queue[0..end],rgba) { continue }
             }
             if sides[best] > 0 {
                 for j in 0..end { ids[queue[j].to_u64()] = best.to_u8() }
@@ -116,7 +124,7 @@ pub fn join(src: [u8], width: u32, mut ids: [u8], inks: [u32], hide: u32) -> u32
         src.len() != 4*ids.len() || inks.len() > 193 { return 0 }
     for id in ids { if id.to_u64() >= inks.len() { return 0 } }
     let queue = Vec.filled<u32>(ids.len(),0)
-    clean(mut ids,w,0,mut queue,src,inks,hide)
+    clean(mut ids,w,0,mut queue,src,inks,hide,[])
     1
 }
 
@@ -372,56 +380,48 @@ priv fn peel(ids: [u8], w: u64, count: u64, mut plate: [u8],
     at.to_u32()
 }
 
-// Keep detached marks with at least two edge-connected pixels. A lone
-// pixel still goes through the normal noise filter, as do patches that
-// share an edge with another visible ink.
-priv fn clean_ring_labels(mut ids: [u8], w: u64, min_area: u64, hide: u32, mut queue: [u32]) {
-    if min_area < 2 {
-        clean(mut ids,w,min_area,mut queue,[],[],0)
-        return
+// A small foreground island can be a sampled curve or a member of a
+// closely spaced group. Inspect only the bounded neighbourhood of specks.
+priv fn supported_mark(ids: [u8], w: u64, patch: [u32], rgba: [u8]) -> bool {
+    let first = patch[0].to_u64()
+    let ink = ids[first]
+    let left = first%w
+    let right = left
+    let top = first/w
+    let bottom = top
+    let soft: u64 = 0
+    for code in patch {
+        let p = code.to_u64()
+        let x = p%w
+        let y = p/w
+        left = std.num.min(left,x)
+        right = std.num.max(right,x)
+        bottom = std.num.max(bottom,y)
+        let alpha = rgba[4*p+3]
+        if alpha > 0 && alpha < 255 { soft += 1 }
     }
-    // Zero is unvisited; 255 is visited but not protected. All other
-    // values are original ink labels to restore after cleanup.
-    let saved = Vec.filled<u8>(ids.len(),0)
-    for start in 0..ids.len() {
-        let ink = ids[start]
-        if ink == 0 || ink.to_u32() == hide || saved[start] != 0 { continue }
-        saved[start] = 255
-        queue[0] = start.to_u32()
-        let head: u64 = 0
-        let tail: u64 = 1
-        let detached = true
-        while head < tail {
-            let at = queue[head].to_u64()
-            head += 1
-            let x = at%w
-            for side in 0..4 {
-                let v = match side {
-                    0 => if x == 0 { continue } else { at-1 }
-                    1 => if x+1 == w { continue } else { at+1 }
-                    2 => if at < w { continue } else { at-w }
-                    _ => if at+w >= ids.len() { continue } else { at+w }
-                }
-                let other = ids[v]
-                if other == ink {
-                    if saved[v] == 0 {
-                        saved[v] = 255
-                        queue[tail] = v.to_u32()
-                        tail += 1
-                    }
-                } else if other != 0 && other.to_u32() != hide {
-                    detached = false
-                }
-            }
-        }
-        if detached && tail >= 2 && tail <= min_area {
-            for j in 0..tail { saved[queue[j].to_u64()] = ink }
+    // A solid centre with more than one partial edge sample.
+    if soft >= 2 && soft < patch.len() { return true }
+    let h = ids.len()/w
+    let radius: u64 = 3+std.num.max(right-left,bottom-top)*2
+    let reach = std.num.min<u64>(radius,10)
+    for y in (std.num.max(top,reach)-reach)..std.num.min(h,bottom+reach+1) {
+        for x in (std.num.max(left,reach)-reach)..std.num.min(w,right+reach+1) {
+            if x >= left && x <= right && y >= top && y <= bottom { continue }
+            let p = y*w+x
+            if ids[p] != ink { continue }
+            // Require a neighbour with support of its own.
+            if (x+1 < w && ids[p+1] == ink) || (y+1 < h && ids[p+w] == ink) { return true }
         }
     }
-    clean(mut ids,w,min_area,mut queue,[],[],0)
-    for i in 0..ids.len() {
-        if saved[i] != 0 && saved[i] != 255 { ids[i] = saved[i] }
-    }
+    false
+}
+
+@export("kt_art_rings")
+pub fn art_rings(mut ids: [u8], width: u32, count: u32, min_area: u32,
+                 hide: u32, mut out: [u32], mut owners: [u32], rgba: [u8]) -> u32 {
+    if rgba.len() != 4*ids.len() { return 0 }
+    collect_layers(mut ids,width,count,min_area,hide,mut out,mut owners,rgba)
 }
 
 // Record format: [ink, number of points, (y << 16) | x, ...].
@@ -429,24 +429,24 @@ priv fn clean_ring_labels(mut ids: [u8], w: u64, min_area: u64, hide: u32, mut q
 pub fn rings(mut ids: [u8], width: u32, count: u32, min_area: u32,
              hide: u32, mut out: [u32]) -> u32 {
     let empty: Vec<u32> = []
-    collect_layers(mut ids,width,count,min_area,hide,mut out,mut empty)
+    collect_layers(mut ids,width,count,min_area,hide,mut out,mut empty,[])
 }
 
 @export("kt_rings")
 pub fn layers(mut ids: [u8], width: u32, count: u32, min_area: u32,
               hide: u32, mut out: [u32], mut owners: [u32]) -> u32 {
-    collect_layers(mut ids,width,count,min_area,hide,mut out,mut owners)
+    collect_layers(mut ids,width,count,min_area,hide,mut out,mut owners,[])
 }
 
 priv fn collect_layers(mut ids: [u8], width: u32, count: u32, min_area: u32,
-                       hide: u32, mut out: [u32], mut owners: [u32]) -> u32 {
+                       hide: u32, mut out: [u32], mut owners: [u32], rgba: [u8]) -> u32 {
     let w = width.to_u64()
     let n = ids.len()
     if w == 0 || w > 4096 || n == 0 || n > 4194304 || n % w != 0 ||
         n/w > 4096 || count > 192 { return 0 }
     for id in ids { if id.to_u32() > count { return 0 } }
     let queue = Vec.filled<u32>(n, 0)
-    clean_ring_labels(mut ids, w, min_area.to_u64(), hide, mut queue)
+    clean(mut ids,w,min_area.to_u64(),mut queue,[],[],hide,rgba)
     if hide != 0 {
         for i in 0..n { if ids[i].to_u32() == hide { ids[i] = 0 } }
     }

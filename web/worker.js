@@ -231,7 +231,7 @@ function trace(input,report=()=>{}) {
     const len=e.kt_merge_paint(src,4*n,w,map,n,colors,extraSimplify?8:1,14,ptr,capacity);
     if(len)paintModels={ptr,len};
   }
-  const size=e.kt_rings(map,n,w,colors,options.noise,skip,output,capacity,owners,shade?n:0)>>>0;
+  const size=e.kt_art_rings(map,n,w,colors,options.noise,skip,output,capacity,owners,shade?n:0,src,4*n)>>>0;
   if(size===4294967295) throw new ComplexityError('Too many edges. Try fewer colors or increase speck removal.');
   if(!size) throw new TraceError('No visible shapes. Keep the background or adjust the threshold.');
   const {layers,longest,loops}=readRings(new Uint32Array(e.memory.buffer,output,size),colors>12);
