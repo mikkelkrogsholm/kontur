@@ -55,11 +55,15 @@ function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
   }
   if(stops.length===count)return;
 
-  // Underpaint prevents seams where opaque paths meet. With alpha, trace
-  // exact binary masks so separate shapes never paint over each other.
-  const exact=stops.some(stop=>stop[3]<65535);
-  if(exact && n*count>64*1024*1024)return;
+  // Underpaint prevents seams where opaque paths meet. Translucent paint
+  // needs separate masks to avoid blending one region over another.
+  const separate=stops.some(stop=>stop[3]<65535);
+  if(separate && n*count>64*1024*1024)return;
   const ids=new Uint8Array(precision.memory.buffer,labels,n);
+  const tolerance=.2+.5*(options.tolerance-.2);
+  // Leave room for fitting and quantization to move both outlines.
+  const clearance=Math.max(2,Math.ceil(2*tolerance+.2));
+  const contacts=separate && !covered?precisionContacts(ids,w,h,count,clearance):null;
   engine ??= new WebAssembly.Module(Uint8Array.from(atob(self.wasm),ch=>ch.charCodeAt(0)));
   const e=new WebAssembly.Instance(engine).exports;
   e.__wasm_call_ctors?.();
@@ -67,7 +71,6 @@ function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
   const ringCapacity=Math.min(1600000,Math.max(8192,n*8));
   const output=e.blood_alloc(4*ringCapacity,16)>>>0;
   if(!map || !output)return;
-  const tolerance=.2+.5*(options.tolerance-.2);
   const settings={...options,limit:13,compact:true,tolerance};
   let image=[map,0,map,0,map,0,0,0];
   if(covered){
@@ -86,22 +89,27 @@ function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
   }
   const vertices=[];
   let nodes=0,shapes=0,curves=0,loops=0;
-  for(let pass=0;pass<(exact?count:1);pass++){
+  let buffer=0,bufferLength=0;
+  for(let pass=0;pass<(separate?count:1);pass++){
+    const exact=separate && (covered || contacts[pass+1]);
     const mask=new Uint8Array(e.memory.buffer,map,n);
-    if(exact){
+    if(separate){
       for(let p=0;p<n;p++)mask[p]=+(ids[p]===pass+1);
     }else mask.set(ids);
-    const inks=exact?1:count;
+    const inks=separate?1:count;
     const size=e.kt_rings(map,n,w,inks,1,0,output,ringCapacity,0,0)>>>0;
     if(!size || size>ringCapacity)return;
     const {layers,longest,loops:found}=readRings(new Uint32Array(e.memory.buffer,output,size),inks>12);
     if(loops+found>30000 || longest>100000)return;
     loops+=found;
-    const buffer=exact?0:e.blood_alloc((7*longest+2)*8,16)>>>0;
-    if(!exact && !buffer)return;
+    if(!exact && longest>bufferLength){
+      bufferLength=Math.max(longest,Math.min(100000,2*bufferLength));
+      buffer=e.blood_alloc((7*bufferLength+2)*8,16)>>>0;
+      if(!buffer)return;
+    }
     let raw=new Uint32Array(e.memory.buffer,output,size);
     for(const [ink,{shells}] of layers){
-      const {paths}=groups[exact?pass:ink-1];
+      const {paths}=groups[separate?pass:ink-1];
       for(const shell of shells){
         let d='';
         for(const ring of [shell,...shell.children]){
@@ -121,6 +129,27 @@ function tracePrecisionRegions(precision,src,length,w,h,pixels,options){
   if(groups.some(group=>!group.paths.length))return;
   return {nodes,shapes,curves,loops,paper:background(ids,w,h),vertices:Uint32Array.from(vertices),
     units:10,groups,precision:{stops,regions:true}};
+}
+
+function precisionContacts(ids,w,h,count,clearance){
+  const contacts=new Uint8Array(count+1);
+  for(let y=0;y<h;y++){
+    pixel: for(let x=0;x<w;x++){
+      const p=y*w+x,ink=ids[p];
+      if(!ink || contacts[ink])continue;
+      if(x>0 && x+1<w && ids[p-1]===ink && ids[p+1]===ink &&
+        ids[p-w]===ink && ids[p+w]===ink)continue;
+      for(let v=Math.max(0,y-clearance);v<=Math.min(h-1,y+clearance);v++){
+        for(let u=Math.max(0,x-clearance);u<=Math.min(w-1,x+clearance);u++){
+          const other=ids[v*w+u];
+          if(!other || other===ink)continue;
+          contacts[ink]=contacts[other]=1;
+          continue pixel;
+        }
+      }
+    }
+  }
+  return contacts;
 }
 
 // Every edge from kt_rings is a unit horizontal or vertical step. Count
