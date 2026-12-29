@@ -155,13 +155,13 @@ function traceMixedRemainder(id,w,h,pixels,options,ids){
   const copy=pixels.slice(0),rgba=new Uint32Array(copy);
   for(let p=0;p<ids.length;p++)if(ids[p])rgba[p]=0;
   const settings={...options};
+  const compact=settings.auto && settings.profiles?.compact;
+  // Compact is the lowest automatic profile with regional SVG coordinates.
+  if(compact)settings.profiles={...settings.profiles,logo:compact};
   let profile;
-  if(settings.auto && settings.limit<=12 && settings.profiles?.compact){
-    // Compact uses the regional SVG coordinate units and can persist on Reset.
-    Object.assign(settings,settings.profiles.compact,{auto:false});
-    profile='compact';
-  }
-  const traced=trace({id,w,h,pixels:copy,options:settings},(_,selected)=>{if(selected)profile=selected});
+  const traced=trace({id,w,h,pixels:copy,options:settings},(_,selected)=>{
+    if(selected)profile=compact && selected==='logo'?'compact':selected;
+  });
   if(traced.units!==10 || traced.vertices?.length!==traced.nodes || !traced.shapes ||
     traced.nodes>30000 || traced.gradients?.size || traced.mask || traced.clip || traced.opacity!==undefined)return;
   let shapes=0;
