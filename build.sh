@@ -8,11 +8,17 @@ fi
 mkdir -p build
 blood build kontur --target wasm32-unknown-unknown --emit cdylib -o build/kontur.wasm
 node bundle.cjs
-if [ "${1:-}" = --precision ]; then
+if [ "${1:-}" = --precision ] || [ "${1:-}" = --gradients ]; then
     # Compare both offline apps on the same fixtures, even in a fresh checkout.
     node tests/suite.cjs
     ./experiments/precision/build.sh
     node bundle.cjs --precision
+    if [ "$1" = --gradients ]; then
+        node experiments/precision/bench.cjs chromium --gradients
+        mkdir -p build/0.8
+        cp build/precision/Kontur-16.html build/0.8/Kontur.html
+        exit 0
+    fi
     exec node experiments/precision/bench.cjs chromium
 fi
 

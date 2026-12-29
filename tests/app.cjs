@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
     page.on('request',req=>{if(/^https?:/.test(req.url())) errors.push('Network '+req.url())});
     await page.context().setOffline(true);
     page.setDefaultTimeout(30000);
-    const app=pathToFileURL('Kontur.html').href;
+    const app=pathToFileURL(process.argv[2]||'Kontur.html').href;
     await page.goto(app);
     const ready=()=>page.waitForFunction(()=>!document.querySelector('#save').disabled);
     // Keep repeated exports below Chromium's burst limit, even on a fast host.

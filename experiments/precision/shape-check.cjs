@@ -6,14 +6,21 @@ const assert=require('node:assert/strict');
 const nativeCheck=require('./verify-shapes.cjs');
 const {scenes,probes}=require('./shape-fixtures.cjs');
 
-async function controls(page,item,original){
+async function controls(page,item,original,bitDepth=/16-bit/){
   const n=await page.locator('#swatches input').count();
   const colors=s=>s.match(/(?:stop-color|fill)="(?!url)[^"]+"/g);
-  assert.equal(colors(original).length,n);
-  assert.match(await page.innerText('#stats'),/16-bit/);
+  // Gradient definitions precede the paths. Disconnected fragments of a
+  // solid region share one swatch and serialize its color on every path.
+  const owners=await page.evaluate(()=>[
+    ...result.groups.filter(g=>g.axis).flatMap(g=>g.paint),
+    ...result.groups.filter(g=>!g.axis).flatMap(g=>g.paths.map(()=>g.paint[0]))
+  ]);
+  assert.equal(new Set(owners).size,n);
+  assert.equal(colors(original).length,owners.length);
+  assert.match(await page.innerText('#stats'),bitDepth);
   const get=()=>page.evaluate(()=>svg);
   const ready=()=>page.waitForFunction(()=>!document.getElementById('save').disabled);
-  for(const k of [0,n-1]){
+  for(const k of new Set([0,Math.floor(n/2),n-1])){
     const before=await get();
     await page.locator('#swatches input').nth(k).evaluate((el,index)=>{
       el.value=index?'#112233':'#fedcba';
@@ -23,7 +30,7 @@ async function controls(page,item,original){
     assert.deepEqual(after.match(/d="M[^"]+"/g),original.match(/d="M[^"]+"/g));
     const opacity=/(?:stop|fill)-opacity="[^"]+"/g;
     assert.deepEqual(after.match(opacity),original.match(opacity));
-    assert.equal(colors(before).filter((color,i)=>color!==changed[i]).length,1);
+    assert.deepEqual(colors(before).map((color,i)=>color!==changed[i]),owners.map(ink=>ink===k));
   }
   await page.fill('#mm','75.5');
   assert.match(await get(),/width="75.5mm"/);
@@ -36,7 +43,7 @@ async function controls(page,item,original){
   assert.equal(await get(),original,item.id+' changed after reset');
   await page.uncheck('#simplify');
   await ready();
-  assert.doesNotMatch(await page.innerText('#stats'),/16-bit/);
+  assert.doesNotMatch(await page.innerText('#stats'),bitDepth);
   await page.check('#simplify');
   await ready();
   assert.equal(await get(),original,item.id+' changed after restoring Local simplification');
@@ -113,4 +120,4 @@ async function measureShapes(browser,app,dir,trace){
   fs.writeFileSync(path.join(spot,'resultat.json'),JSON.stringify(extra,null,2)+'\n');
   fs.writeFileSync(path.join(folder,'resultat.json'),JSON.stringify(rows,null,2)+'\n');
 }
-module.exports={checkScene,measureShapes};
+module.exports={checkScene,measureShapes,controls};

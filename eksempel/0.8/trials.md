@@ -1,0 +1,36 @@
+# Kontur 0.8 development log
+
+The reference is the offline regional PNG16 build at `1d4ba40`, frozen before work on the tracer. Its standard SVG exports match the released 0.7.1 app. [Every trial](measurements.md) records all 15 downloads, including unchanged output and rejected experiments.
+
+The first five inputs are the regular Puffin, Harbor, Bicycle, Ribbon and Coffee images. Pearl, Ice, Haze, Lead and Inset exercise native 16-bit samples and fallback. The last five are [8-bit designs](../../tests/gradients/art) exported from known geometry. The tracer receives only the raster. Citrus tests a metallic surface, Fjord tests details and occlusion, Nova tests radial shading and translucency, Pulse tests repeated narrow shapes and Swift tests intersections on a transparent background. No filename or input hash is passed to the fitter.
+
+The target is at most 67,419 SVG bytes and 3,786 points in total across those five designs, with fewer abrupt steps than the original 5,102. The base totals are 96,314 bytes and 6,310 points. The existing ten exports are protected by exact byte comparisons. For the selected version each new image also has a check on color and opacity error (at most 0.25 higher on an 8-bit scale) and SSIM (at most 0.003 lower) on both white and black. The lead reviews the source, the reference and the current export at normal and enlarged scales. Fine details, holes and seams can matter even when the average error is low.
+
+A trial counts once a changed app has been measured on the entire panel. Builds, tool checks and reruns of the same tracer do not consume additional trials. Up to 20 changes are available. The final validation set stays outside development.
+
+## Decisions
+
+
+**01 · Keep the foundation.** The new native fitter recovered two linear paints, coverage and a small accent in a targeted test. All 15 panel exports stayed byte-identical. At 4× the steps on the can and the player were still visible. Diagnostics found 121 two-paint edge pixels above the acceptance threshold on Pulse. Keep the code for the next trial and claim no measured gain.
+
+**02 · Keep.** Searching a connected neighborhood for missing edge colors recovered Pulse. Its 640 abrupt jumps fell to zero. Paths fell from 121 to 33 and points from 924 to 223. The gradient count rose from 17 to 23, since each bar now has its own paint. The bars look continuous, though their tips look angular at 4×. White error improved by 0.101 and SSIM fell by 0.00056. All 14 other SVGs stayed identical.
+
+**03 · Hold for repair.** Alpha-aware junctions and longer tip searches improved Fjord from 1,323 to 346 points with lower error. The five designs reached 67,020 bytes, but Swift lost 0.00488 black SSIM. Its eye became almost square and small isolated paths appeared near the wing tips. Keep 02 as the accepted best and test a contour correction on the candidate branch.
+
+**04 · Hold for repair.** Native alpha and inferred edge coverage restored the circular eye and gave Fjord another 45-point saving. The green bars were smoother but had uneven ends. Black SSIM was still 0.00458 below the reference on Swift and 0.00324 below on Pulse. Keep 02 as best. The UI also selected Logo with four colors even for 33 groups, which applied the coarse Logo smoothing automatically.
+
+**05 · Keep.** 8-bit matches now use Most detail from the first calculation, and the manual options constrain color groups. Reset reproduced the automatic export exactly. The eye is round again, the bars are continuous and the three matched drawings meet the quality checks. Pulse costs 90 points and 2,154 more bytes than 02, but its white MAE drops from 0.608 to 0.366. Swift still has a small dark-background regression (SSIM −0.00256). The five designs now use 73,014 bytes and 4,554 points.
+
+**06 · Keep the multi-stop model.** All fifteen SVGs matched 05. A separate vertical gradient with unevenly spaced bends exported as one editable four-stop gradient with four points, 438 bytes and 0.017 white MAE. A steeper reversal remained split across three gradients. Citrus fitted the main reflection but the highlight on its narrow rim fell between samples. A minimum stop-spacing check rejected the entire drawing.
+
+**07 · Keep the supported narrow turn.** The new highlight test recovered two adjacent peaks exactly. All 15 panel outputs were still unchanged. The top rim now fits, yet two pixels at the end of thin metallic sections have only one nearby color candidate. A separate corner rule still rejects Citrus. Change focus to the thin ends of narrow surfaces.
+
+**08 · Keep the tested tip search, change the acceptance strategy.** All fifteen outputs still matched. Looking farther along a visible exterior found convincing two-paint neighbors for the two remaining pixels. Their errors dropped from 106.3 and 57.3 to 7.6 and 4.3. That still exceeded the strict mixture cutoff. A separate narrow tip test passed and the isolated interior dot was still rejected. The last three trials improved targeted tests without changing the panel. Switch from searching for more colors to comparing the quality of competing explanations.
+
+**09 · Select.** Where an exterior tip has two well-supported paints, a reduction of at least eightfold in edge error can justify a bounded estimate. Estimated pixels cannot move the subpixel contour. Citrus now has 13 paths, seven gradients and 223 points. The metallic bands disappear at 4× and the small label marks remain. All other panel exports match 08. The five designs clear both targets with 55,567 bytes and 3,373 points. All 437 remaining detected steps belong to Nova, which uses the standard route.
+
+**Independent check after 09.** The five previously unseen exports matched the baseline in all three engines. No improvement on this set. Two simple drawings still had conspicuous bands. Both contained an oblique linear ramp ending inside a shape. A plane extrapolated all the way to the silhouette rejected a valid constant end color. Keep the 09 results in the report, promote these inputs to regression cases and freeze five different validation images before changing the algorithm.
+
+**10 · Keep and verify.** Fit a diagonal ramp to the portion where the color changes, require repeated samples in at least one constant tail and check the whole interior again. All 15 panel files match 09. The bands on Key and Sail are gone and the spreadsheet icon also matched. On those five additional inputs the export size fell from 69,453 to 55,410 bytes, points from 4,877 to 3,444 and steps from 2,543 to 1,043. Each changed file improved on both backgrounds. The three new gradient exports match across Chromium, Firefox and WebKit. Lock the candidate for independent validation.
+
+**Independent check after 10 · Stop.** The five new inputs were frozen before the last change. Dunes, Loops and Remote gained editable gradients. Atom and Photo kept the same files in each engine. Across all five, SVG bytes fell by 15.1% and points by 7.5%. Remote needs six extra points. Dunes has a faint light edge at high zoom and loses 0.00251 SSIM despite lower color error. No further fitting changes were made after viewing these images. The selected tracer is `96b1144`. The fixed goals were reached in ten trials out of twenty available.

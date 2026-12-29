@@ -4,6 +4,10 @@
 
 Every tracer build with `./build.sh` runs the full set. Check the results for each image. An average can hide missing small letters, thin lines, or transparency.
 
+## 0.8 development build
+
+Run `./build.sh --gradients` for the [fifteen-image suite](gradients/README.md). It adds five native PNG16 controls and five new 8-bit designs. See [the results](../eksempel/0.8/README.md) and [every measured trial](../eksempel/0.8/measurements.md).
+
 ## Release 0.7
 
 [The five images](../eksempel/0.7/udgivelse/oversigt.png) · [Close-up crops](../eksempel/0.7/udgivelse/udsnit.png) · [Results and decisions](../eksempel/0.7/udgivelse/README.md) · [Earlier development trials](../eksempel/0.7/forloeb.md)

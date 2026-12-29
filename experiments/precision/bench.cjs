@@ -16,6 +16,7 @@ const standard=require('../../tests/billeder.json');
 process.chdir(path.join(__dirname,'../..'));
 const root=path.resolve('build/precision');
 const engine=process.argv[2]||'chromium';
+const gradients=process.argv.includes('--gradients');
 assert.ok(['chromium','firefox','webkit'].includes(engine));
 const app=path.join(root,'Kontur-16.html');
 const write=(file,data)=>fs.writeFileSync(file,JSON.stringify(data,null,2)+'\n');
@@ -77,6 +78,7 @@ async function trace(browser,html,dir,item){
     await load(page,input);
     const metrics=await page.evaluate(text=>window.analyze(text),svg);
     if(item.owners)metrics.samples=await checkScene(page,item,svg);
+    if(item.check)await item.check(page,item,svg,metrics);
     if(html===app && id==='haze')await checkControls(page,svg);
     assert.deepEqual(errors,[]);
     const gradients=(svg.match(/<(?:linear|radial)Gradient\s/g)||[]).length;
@@ -113,7 +115,7 @@ async function run(){
       }
     }
     write(path.join(dir,'samples.json'),results);
-    if(engine==='chromium'){
+    if(engine==='chromium'||gradients){
       const fixed=path.join(dir,'standard');
       fs.mkdirSync(fixed,{recursive:true});
       const run={browser:browser.version(),images:{}};
@@ -122,11 +124,14 @@ async function run(){
         assert.equal(createHash('sha256').update(fs.readFileSync(input)).digest('hex'),sha256);
         run.images[id]=await trace(browser,app,fixed,item);
         const file=id+'.svg';
-        assert.deepEqual(fs.readFileSync(path.join(fixed,file)),
+        if(engine==='chromium')assert.deepEqual(fs.readFileSync(path.join(fixed,file)),
           fs.readFileSync(path.join('build/maalinger/standard',file)),id+' changed');
       }
       write(path.join(fixed,'resultat.json'),run);
-      await require('../../tests/overview.cjs')(browser,fixed,standard,run);
+      if(engine==='chromium')await require('../../tests/overview.cjs')(browser,fixed,standard,run);
+      if(gradients)await require('../../tests/gradients/check.cjs')(
+        browser,app,dir,trace,run.images,results.images,engine
+      );
     }
     await measureShapes(browser,app,dir,trace);
   }finally{await browser.close()}
