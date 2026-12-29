@@ -278,7 +278,7 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
         }
         if !fit { fit = fit_clamped8(raster, queue[..length], fit_count, limits, mut model) }
         if !fit && kinds.len() > 0 {
-            fit = fit_radial8(samples, marks, width, queue[..core], mut model)
+            fit = fit_radial8(samples, marks, width, queue[..core], mut model, mut profile)
             profile.radial = fit
         }
         if !fit {

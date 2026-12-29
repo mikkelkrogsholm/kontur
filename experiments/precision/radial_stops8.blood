@@ -1,0 +1,227 @@
+namespace kontur_precision
+
+priv const RADIAL_BINS8: u64 = 48
+priv const RADIAL_NO_FIT8: f64 = 1e30
+
+priv struct RadialStops8 {
+    center: [f64; 2] = [0.0; 2]
+    radii: [f64; 4] = [0.0; 4]
+    colors: [[f64; 4]; 4] = [[0.0; 4]; 4]
+    error: f64 = RADIAL_NO_FIT8
+}
+
+// The bins are used only to locate candidate slope changes. Their prefix
+// moments score a straight segment against the original sample distances.
+priv fn radial_segment8(first: [f64], last: [f64], flat: bool) -> f64 {
+    let n = last[0] - first[0]
+    if n < 8.0 { return RADIAL_NO_FIT8 }
+    let r = last[1] - first[1]
+    let variance = last[2] - first[2] - r * r / n
+    if !flat && variance < 1e-4 * n { return RADIAL_NO_FIT8 }
+    let error = last[11] - first[11]
+    for c in 0..4 {
+        let y = last[3 + c] - first[3 + c]
+        error -= y * y / n
+        if flat { continue }
+        let cross = last[7 + c] - first[7 + c] - r * y / n
+        error -= cross * cross / variance
+    }
+    std.num.max(0.0, error)
+}
+
+priv fn radial_breaks8(points: [RadialPoint8], center: [f64; 2], scale: f64,
+                      mut costs: [[f64; 49]], mut cuts: [[u64; 49]], mut tails: [f64]) {
+    let moments: [[f64; 12]; 49] = [[0.0; 12]; 49]
+    for point in points {
+        let radius = radial_distance8(point.x, point.y, center)
+        let bin = 1 + std.num.min((radius / scale).to_u64(), RADIAL_BINS8 - 1)
+        moments[bin][0] += 1.0
+        moments[bin][1] += radius
+        moments[bin][2] += radius * radius
+        for c in 0..4 {
+            let y = point.color[c]
+            moments[bin][c + 3] += y
+            moments[bin][c + 7] += y * radius
+            moments[bin][11] += y * y
+        }
+    }
+    for bin in 1..RADIAL_BINS8 + 1 {
+        for k in 0..12 { moments[bin][k] += moments[bin - 1][k] }
+    }
+    for bin in 2..RADIAL_BINS8 - 1 {
+        tails[bin] = radial_segment8(moments[bin], moments[RADIAL_BINS8], true)
+    }
+    costs[0][0] = 0.0
+    for segment in 1..costs.len() {
+        for end in 2..RADIAL_BINS8 + 1 {
+            for cut in 0..end - 1 {
+                let earlier = costs[segment - 1][cut]
+                if earlier == RADIAL_NO_FIT8 { continue }
+                let error = earlier + radial_segment8(moments[cut], moments[end], false)
+                if error >= costs[segment][end] { continue }
+                costs[segment][end] = error
+                cuts[segment][end] = cut
+            }
+        }
+    }
+}
+
+priv fn radial_interval8(distance: f64, radii: [f64]) -> u64 {
+    for i in 1..radii.len() - 1 {
+        if distance <= radii[i] { return i }
+    }
+    radii.len() - 1
+}
+
+// Each pixel mixes only the two stops that border its radius. The normal
+// equations are tridiagonal and share the same matrix across RGBA.
+priv fn radial_stop_colors8(points: [RadialPoint8], center: [f64; 2], radii: [f64; 4], count: u64) -> RadialStops8 {
+    let knots = radii[..count]
+    for i in 1..count {
+        if knots[i] - knots[i - 1] < 2.0 { return RadialStops8 {} }
+    }
+    let diagonal: [f64; 4] = [0.0; 4]
+    let neighbor: [f64; 4] = [0.0; 4]
+    let sums: [[f64; 4]; 4] = [[0.0; 4]; 4]
+    let squares = 0.0
+    for point in points {
+        let distance = radial_distance8(point.x, point.y, center)
+        let right = radial_interval8(distance, knots)
+        let left = right - 1
+        let t = std.num.min((distance - radii[left]) / (radii[right] - radii[left]), 1.0)
+        let a = 1.0 - t
+        diagonal[left] += a * a
+        diagonal[right] += t * t
+        neighbor[left] += a * t
+        for c in 0..4 {
+            let y = point.color[c]
+            sums[left][c] += a * y
+            sums[right][c] += t * y
+            squares += y * y
+        }
+    }
+    let pivots = diagonal
+    let colors = sums
+    for i in 1..count {
+        let left = i - 1
+        if pivots[left] < 1e-4 { return RadialStops8 {} }
+        let scale = neighbor[left] / pivots[left]
+        pivots[i] -= scale * neighbor[left]
+        for c in 0..4 { colors[i][c] -= scale * colors[left][c] }
+    }
+    for j in 0..count {
+        let i = count - 1 - j
+        if pivots[i] < 1e-4 { return RadialStops8 {} }
+        for c in 0..4 {
+            let next = if j == 0 { 0.0 } else { neighbor[i] * colors[i + 1][c] }
+            colors[i][c] = (colors[i][c] - next) / pivots[i]
+        }
+    }
+    let error = squares
+    for i in 0..count {
+        for c in 0..4 {
+            let y = std.num.clamp(colors[i][c], 0.0, 255.0)
+            colors[i][c] = y
+            error += y * (diagonal[i] * y - 2.0 * sums[i][c])
+            if i > 0 { error += 2.0 * neighbor[i - 1] * y * colors[i - 1][c] }
+        }
+    }
+    RadialStops8 { center, radii, colors, error: std.num.max(0.0, error) / points.len().to_f64() }
+}
+
+priv fn refine_radial_stops8(points: [RadialPoint8], center: [f64; 2], radii: [f64; 4], count: u64,
+                             step: f64) -> RadialStops8 {
+    let best = radial_stop_colors8(points, center, radii, count)
+    let spacing = step
+    while spacing >= 0.015625 {
+        for _ in 0..4 {
+            let previous = best.error
+            for axis in 0..count + 1 {
+                let base_center = best.center
+                let base_radii = best.radii
+                for sign in [-1.0f64, 1.0] {
+                    let next_center = base_center
+                    let next_radii = base_radii
+                    if axis < 2 { next_center[axis] += sign * spacing } else { next_radii[axis - 1] += sign * spacing }
+                    let candidate = radial_stop_colors8(points, next_center, next_radii, count)
+                    if candidate.error < best.error { best = move candidate }
+                }
+            }
+            if best.error >= previous { break }
+        }
+        spacing *= 0.5
+    }
+    move best
+}
+
+priv fn validate_radial_stops8(samples: [u16], width: u64, core: [u32], fit: view RadialStops8, count: u64) -> bool {
+    let knots = fit.radii[..count]
+    let residual = 0.0
+    for point in core {
+        let p = point.to_u64()
+        let x = (p % width).to_f64() + 0.5
+        let y = (p / width).to_f64() + 0.5
+        let distance = radial_distance8(x, y, fit.center)
+        let right = radial_interval8(distance, knots)
+        let left = right - 1
+        let portion = std.num.min((distance - knots[left]) / (knots[right] - knots[left]), 1.0)
+        let first = fit.colors[left]
+        let last = fit.colors[right]
+        let observed = read8(samples, p)
+        for c in 0..4 {
+            let error = first[c] + portion * (last[c] - first[c]) - observed[c]
+            if magnitude(error) > FIT8 { return false }
+            residual += error * error
+        }
+    }
+    residual <= core.len().to_f64()
+}
+
+priv fn fit_radial_stops8(samples: [u16], width: u64, core: [u32], points: [RadialPoint8], center: [f64; 2],
+                          span: f64, bounds: [f64; 4], mut model: [f64], mut profile: Profile8) -> bool {
+    let extent = 0.0
+    for point in points { extent = std.num.max(extent, radial_distance8(point.x, point.y, center)) }
+    let scale = extent / RADIAL_BINS8.to_f64()
+    let costs: [[f64; 49]; 4] = [[RADIAL_NO_FIT8; 49]; 4]
+    let cuts: [[u64; 49]; 4] = [[0; 49]; 4]
+    let tails: [f64; 49] = [RADIAL_NO_FIT8; 49]
+    radial_breaks8(points, center, scale, mut costs, mut cuts, mut tails)
+    for count in 3..5u64 {
+        let segments = count - 1
+        for plateau in [true, false] {
+            let end = RADIAL_BINS8
+            let seed_error = if plateau { RADIAL_NO_FIT8 } else { costs[segments][end] }
+            if plateau {
+                for bin in 2..RADIAL_BINS8 - 1 {
+                    let error = costs[segments][bin] + tails[bin]
+                    if error < seed_error { seed_error = error; end = bin }
+                }
+            }
+            if seed_error > 9.0 * points.len().to_f64() { continue }
+            let radii: [f64; 4] = [0.0; 4]
+            let bin = end
+            for i in 0..segments {
+                let stop = segments - i
+                radii[stop] = bin.to_f64() * scale
+                bin = cuts[stop][bin]
+            }
+            let fit = refine_radial_stops8(points, center, radii, count, std.num.max(scale, span / 32.0))
+            if fit.error > 1.0 || fit.center[0] < bounds[0] || fit.center[0] > bounds[2] ||
+                fit.center[1] < bounds[1] || fit.center[1] > bounds[3] ||
+                !validate_radial_stops8(samples, width, core, fit, count) { continue }
+            let radius = fit.radii[count - 1]
+            model[0] = fit.center[0]
+            model[1] = fit.center[1]
+            model[2] = radius
+            model[3] = 0.0
+            fit_colors(4, true, fit.colors[0], fit.colors[count - 1], mut model)
+            profile.count = count - 2
+            for i in 0..profile.count {
+                profile.offsets[i] = fit.radii[i + 1] / radius
+                profile.paints[i] = fit.colors[i + 1]
+            }
+            return true
+        }
+    }
+    false
+}

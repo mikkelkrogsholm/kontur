@@ -10,7 +10,6 @@ priv struct RadialPoint8 {
     color: [f64; 4] = [0.0; 4]
 }
 
-@derive(Copy)
 priv struct RadialFit8 {
     center: [f64; 2] = [0.0; 2]
     radius: f64 = 0.0
@@ -128,7 +127,8 @@ priv fn radial_extent8(points: [RadialPoint8], center: [f64; 2], channel: u64, l
     std.num.clamp((distance + slope * (end * count - color)) / count, 3.0, std.num.max(3.0, far))
 }
 
-priv fn fit_radial8(samples: [u16], marks: [u8], width: u64, core: [u32], mut model: [f64]) -> bool {
+priv fn fit_radial8(samples: [u16], marks: [u8], width: u64, core: [u32], mut model: [f64],
+                    mut profile: Profile8) -> bool {
     if core.len() < RADIAL_MIN_PIXELS8 { return false }
     let stride = (core.len() + RADIAL_SAMPLES8 - 1) / RADIAL_SAMPLES8
     let chosen = Vec.with_capacity<RadialPoint8>(RADIAL_SAMPLES8)
@@ -170,7 +170,14 @@ priv fn fit_radial8(samples: [u16], marks: [u8], width: u64, core: [u32], mut mo
     if center[0] < left || center[0] > right || center[1] < top || center[1] > bottom { return false }
 
     let points = chosen.view_of()
-    let radius = radial_extent8(points, center, channel, low[channel], high[channel])
+    if fit_radial_two8(samples, width, core, points, center, span, channel, low[channel], high[channel],
+                       [left, top, right, bottom], mut model) { return true }
+    fit_radial_stops8(samples, width, core, points, center, span, [left, top, right, bottom], mut model, mut profile)
+}
+
+priv fn fit_radial_two8(samples: [u16], width: u64, core: [u32], points: [RadialPoint8], center: [f64; 2],
+                        span: f64, channel: u64, low: f64, high: f64, bounds: [f64; 4], mut model: [f64]) -> bool {
+    let radius = radial_extent8(points, center, channel, low, high)
     let best = radial_colors8(points, center, radius)
     if best.error > 36.0 { return false }
     // Refine from the measured center and radius at successively smaller
@@ -180,21 +187,22 @@ priv fn fit_radial8(samples: [u16], marks: [u8], width: u64, core: [u32], mut mo
         for _ in 0..3 {
             let previous = best.error
             for axis in 0..3 {
-                let base = best
+                let base_center = best.center
+                let base_radius = best.radius
                 for sign in [-1.0f64, 1.0] {
-                    let center = base.center
-                    let radius = base.radius
-                    if axis < 2 { center[axis] += sign * step } else { radius += sign * step }
-                    let candidate = radial_colors8(points, center, radius)
-                    if candidate.error < best.error { best = candidate }
+                    let next_center = base_center
+                    let radius = base_radius
+                    if axis < 2 { next_center[axis] += sign * step } else { radius += sign * step }
+                    let candidate = radial_colors8(points, next_center, radius)
+                    if candidate.error < best.error { best = move candidate }
                 }
             }
             if best.error >= previous { break }
         }
         step *= 0.5
     }
-    if best.error > 1.0 || best.center[0] < left || best.center[0] > right ||
-        best.center[1] < top || best.center[1] > bottom { return false }
+    if best.error > 1.0 || best.center[0] < bounds[0] || best.center[0] > bounds[2] ||
+        best.center[1] < bounds[1] || best.center[1] > bounds[3] { return false }
     let residual = 0.0
     for point in core {
         let p = point.to_u64()

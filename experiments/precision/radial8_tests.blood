@@ -120,3 +120,82 @@ test "8-bit radial fallback preserves linear paint and rejects flat, elliptical 
         }
     }
 }
+
+priv fn test_radial_paint8(distance: f64, stops: [f64], colors: [[f64; 3]], c: u64) -> f64 {
+    for i in 1..stops.len() {
+        if distance > stops[i] { continue }
+        let t = (distance - stops[i - 1]) / (stops[i] - stops[i - 1])
+        return colors[i - 1][c] + t * (colors[i][c] - colors[i - 1][c])
+    }
+    colors[colors.len() - 1][c]
+}
+
+test "8-bit uneven radial stops survive a hole and a missing sector, and reject elliptical bands" {
+    let cx = 38.2
+    let cy = 36.4
+    for mode in 0..3 {
+        let count: u64 = if mode == 0 { 3 } else { 4 }
+        let stops: [f64; 4] = if count == 3 { [0.0, 14.6, 64.0, 0.0] } else { [0.0, 10.7, 25.9, 36.8] }
+        let colors: [[f64; 3]; 4] = if count == 3 {
+            [[231.0, 195.0, 170.0], [207.0, 147.0, 171.0], [87.0, 127.0, 226.0], [0.0; 3]]
+        } else {
+            [[236.0, 185.0, 172.0], [201.0, 161.0, 182.0], [172.0, 124.0, 206.0], [129.0, 134.0, 220.0]]
+        }
+        let pixels: Vec<u8> = []
+        for y in 0..80u32 {
+            for x in 0..88u32 {
+                let outer = light_distance8(x, y, 44.0, 38.0, 1.05) < 37.0
+                let hole = light_distance8(x, y, 35.2, 33.8, 1.0) < 6.0
+                let sector = x > 49 && y >= 41 && y < 44 + (x - 49) / 2
+                let d = light_distance8(x, y, cx, cy, if mode == 2 { 1.32 } else { 1.0 })
+                for c in 0..3 {
+                    pixels.push((test_radial_paint8(d, stops[..count], colors[..count], c) + 0.5).to_u8())
+                }
+                pixels.push(if outer && !hole && !sector { 255 } else { 0 })
+            }
+        }
+        let data = image.png_encode(image.Image { w: 88, h: 80, pixels: move pixels })?
+        let ids: [u8; 7040] = [99; 7040]
+        let models: [f64; 12] = [-1.0; 12]
+        let alpha: [u8; 21120] = [99; 21120]
+        let profiles: [f64; 31] = [-1.0; 31]
+        let kinds: [u8; 1] = [99]
+        let status = kontur_precision.outline_gradients8(data.view_of(), 88, 80, mut ids, mut models, mut alpha, mut profiles, mut kinds)
+        if mode == 2 {
+            assert status == 0 && kinds[0] == 99
+            for label in ids { assert label == 99 }
+            for word in profiles { assert word == -1.0 }
+            continue
+        }
+        assert status == 1 && kinds[0] == 1 && profiles[0] == (count - 2).to_f64()
+        assert models[0] >= cx - 0.15 && models[0] <= cx + 0.15
+        assert models[1] >= cy - 0.15 && models[1] <= cy + 0.15
+        assert ids[33 * 88 + 35] == 0 && ids[42 * 88 + 72] == 0 && ids[38 * 88 + 39] == 1
+        let radii: [f64; 4] = [0.0; 4]
+        let fitted: [[f64; 3]; 4] = [[0.0; 3]; 4]
+        radii[count - 1] = models[2]
+        for i in 1..count - 1 {
+            let word = 1 + 5 * (i - 1)
+            radii[i] = profiles[word] * models[2]
+            assert radii[i] >= stops[i] - 0.4 && radii[i] <= stops[i] + 0.4
+            for c in 0..3 { fitted[i][c] = profiles[word + 1 + c] / 257.0 }
+        }
+        if count == 4 { assert models[2] >= 36.5 && models[2] <= 37.1 }
+        for c in 0..3 {
+            fitted[0][c] = models[4 + c] / 257.0
+            fitted[count - 1][c] = models[8 + c] / 257.0
+        }
+        for y in 0..80u32 {
+            for x in 0..88u32 {
+                if ids[(y * 88 + x).to_u64()] == 0 { continue }
+                let expected_radius = light_distance8(x, y, cx, cy, 1.0)
+                let fitted_radius = light_distance8(x, y, models[0], models[1], 1.0)
+                for c in 0..3 {
+                    let expected = test_radial_paint8(expected_radius, stops[..count], colors[..count], c)
+                    let value = test_radial_paint8(fitted_radius, radii[..count], fitted[..count], c)
+                    assert value >= expected - 0.9 && value <= expected + 0.9
+                }
+            }
+        }
+    }
+}
