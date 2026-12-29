@@ -201,8 +201,11 @@ test "8-bit fringe can follow a connected point but cannot claim a detached mark
     }
 }
 
-test "8-bit thin exterior mixtures can reach a supported paint without absorbing interior marks" {
-    for interior_mark in [false, true] {
+test "8-bit thin exterior mixtures allow a bounded estimate and reject damage or an interior mark" {
+    for mode in 0..4 {
+        let interior_mark = mode == 1
+        let estimated_tip = mode == 2
+        let damaged_tip = mode == 3
         let pixels: Vec<u8> = []
         for y in 0..46u32 {
             for x in 0..52u32 {
@@ -214,7 +217,11 @@ test "8-bit thin exterior mixtures can reach a supported paint without absorbing
                     if y % 2 == 0 { 0.67 } else { 0.36 }
                 } else { 1.0 }
                 for c in 0..3 {
-                    pixels.push(((1.0 - portion) * a[c].to_f64() + portion * b[c].to_f64() + 0.5).to_u8())
+                    let color = ((1.0 - portion) * a[c].to_f64() + portion * b[c].to_f64() + 0.5).to_u8()
+                    let change: u8 = if x == 13 && y == 35 && c == 1 {
+                        if estimated_tip { 7 } else if damaged_tip { 19 } else { 0 }
+                    } else { 0 }
+                    pixels.push(color + change)
                 }
                 pixels.push(if x >= 13 && x < 49 && y >= 3 && y < 42 { 255 } else { 0 })
             }
@@ -222,18 +229,25 @@ test "8-bit thin exterior mixtures can reach a supported paint without absorbing
         let data = image.png_encode(image.Image { w: 52, h: 46, pixels: move pixels })?
         let ids: [u8; 2392] = [99; 2392]
         let models: [f64; 24] = [-1.0; 24]
-        let alpha: [u8; 2392] = [99; 2392]
+        let alpha: [u8; 7176] = [99; 7176]
         let result = kontur_precision.outline8(data.view_of(), 52, 46, mut ids, mut models, mut alpha)
-        if interior_mark {
+        if interior_mark || damaged_tip {
             assert result == 0
             for id in ids { assert id == 99 }
             for value in models { assert value == -1.0 }
+            for value in alpha { assert value == 99 }
         } else {
             assert result == 2
             assert ids[34 * 52 + 13] == 2
             assert ids[35 * 52 + 13] == 1
             assert ids[35 * 52 + 12] == 0
+            let tip: u64 = 35 * 52 + 13
+            assert alpha[tip] == 255
+            if estimated_tip {
+                assert alpha[2392 + tip] == 0 && alpha[4784 + tip] == 0
+            } else {
+                assert alpha[2392 + tip] == 2 && alpha[4784 + tip] > 10
+            }
         }
-        for value in alpha { assert value == 99 }
     }
 }

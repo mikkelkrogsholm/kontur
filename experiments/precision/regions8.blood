@@ -4,6 +4,7 @@ priv const PENDING8: u8 = 255
 priv const SEED8: u8 = 254
 priv const FIT8: f64 = 1.35
 priv const EDGE8: f64 = 2.5
+priv const EDGE_RETRY8: f64 = 8.0
 
 // A strong step needs similar steps on both visible sides, or on one
 // side at an exterior outline.
@@ -320,16 +321,19 @@ priv fn fit_regions8(raster: view image.Image16, mut ids: [u8], mut models: [f64
             let wider = recover8(samples, marks, paints, fitted_profiles.view_of(), width, p, 6)
             if wider.error < found.error { found = wider }
         }
-        if found.error > 8.0 || (found.error > EDGE8 && found.candidates < 2) {
+        if found.error > EDGE_RETRY8 || (found.error > EDGE8 && found.candidates < 2) {
             let tip = recover8(samples, marks, paints, fitted_profiles.view_of(), width, p, 12)
             if tip.error < found.error { found = tip }
         }
         // A narrow exterior tip may have no pure pixels near its end.
-        // Demand an actual mixture with a visible seed path and the same
-        // residual as an ordinary edge. Interior marks get no wider search.
+        // A much better two-ink match can use the existing error budget
+        // even when it is too uncertain to guide subpixel contour shifts.
         if found.candidates == 1 && found.error > 32.0 && near_clear8(samples, width, p) {
             let tip = recover8(samples, marks, paints, fitted_profiles.view_of(), width, p, 24)
-            if tip.mixture && tip.error <= EDGE8 { found = tip }
+            let precise = tip.mixture && tip.error <= EDGE8
+            let estimated = tip.ink != 0 && tip.other != 0 && tip.weight > 10 &&
+                tip.error <= EDGE_RETRY8 && 8.0 * tip.error <= found.error
+            if precise || estimated { found = tip }
         }
         if found.ink == PENDING8 { return 0 }
         if found.error > EDGE8 {
