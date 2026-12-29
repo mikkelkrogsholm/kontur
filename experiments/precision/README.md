@@ -1,6 +1,6 @@
 # Kontur · PNG16 experiment
 
-**A very faint ramp survives as a gradient with two editable stops.** On the four smooth test images the exported SVG math stays within 0.53 of one 16-bit channel step at every pixel center. Display quality depends on the renderer. The mixed gray and opacity ramp looked worse by the white-background error measure in all three browsers. Keep this option in a separate offline build.
+**Trace each color transition as a gradient you can edit.** The offline experiment reads original 16-bit PNG samples in Blood, tries a single linear gradient, then looks for separate fills and gradients inside the drawing. Try [the shape tests](shapes/README.md) for a ring, a transparent frame and a set of adjoining facets. The earlier whole-frame report follows below.
 
 ## Try it locally
 
@@ -15,19 +15,19 @@ node experiments/precision/bench.cjs firefox
 node experiments/precision/bench.cjs webkit
 ```
 
-Open `build/precision/Kontur-16.html`, choose **Open image** and load `build/precision/holdouts/pearl.png`. A **16-bit** label beside the shape count confirms that the fit passed. Change either swatch to edit just that stop. Try `haze.png` on both backgrounds. Turn off **Local simplification** to compare the standard tracer.
+Open `build/precision/Kontur-16.html`, choose **Open image** and load `build/precision/chromium/inputs/halo.png`. A **16-bit** label beside the shape count confirms that the image qualified. Change either swatch on the ring and check that the capsule keeps its colors. Switch to `veil.png` and change the background to see its varying opacity. Turn off **Local simplification** for the ordinary tracer. **Reset** restores the original result.
 
-The build runs the regular five images, compares their downloaded SVGs in both apps and generates five new 16-bit fixtures. Reports and actual downloads are in `build/precision/<browser>/`. The usual `Kontur.html` and `Kontur.zip` retain the standard build.
+The regular build still produces `Kontur.html` and `Kontur.zip`. The precision run compares the five standard illustrations in both apps. It also builds five [whole-frame controls](fixtures.cjs), five [shape drawings and additional probes](shape-fixtures.cjs). Reports and actual downloads are in `build/precision/<browser>/`. The reported browser metrics use 8-bit channels. The [independent shape check](verify-shapes.cjs) evaluates exported SVG colors and opacity at the original 16-bit scale.
 
-## What qualifies
+## Which files work
 
-The [Blood fitter](fit.blood) reads the original PNG bytes with `image.png_decode_16`. It estimates the change along both axes for each straight color and alpha channel in double precision. The strongest channel sets a common direction. Every pixel must agree with the resulting two-stop gradient to within four steps out of 65,535 in every channel. A full-range change of fewer than 12 steps, a fully invisible gradient or any larger local error declines the fit. No 8-bit conversion precedes the fit.
+The [whole-frame Blood fitter](fit.blood) reads the original PNG bytes with `image.png_decode_16`. It estimates the change along both axes for each straight color and alpha channel in double precision. The strongest channel sets a common direction. Every pixel must agree with the resulting two-stop gradient to within four steps out of 65,535 in every channel. A full-range change of fewer than 12 steps, a fully invisible gradient or any larger local error declines the fit. No 8-bit conversion precedes the fit.
 
-The [optional client](../../web/precision-client.js) accepts unscaled PNG16 files under 16 MiB, from 3 to 2,048 pixels per side. It handles grayscale, gray with alpha, RGB and RGBA. The SVG uses fractional RGB percentages, fractional opacity and pixel-center coordinates. It contains one four-node path. Swatch edits use the browser's 8-bit color picker and retain the original alpha. Embedded ICC profiles, nonstandard gamma, EXIF orientation, animation, keyed transparency and unknown chunks take the ordinary path. Some options including monochrome and background removal also use that path.
+The [optional client](../../web/precision-client.js) accepts unscaled PNG16 files under 16 MiB, from 3 to 2,048 pixels per side. It handles grayscale, gray with alpha, RGB and RGBA. The SVG uses fractional RGB percentages, fractional opacity and pixel-center coordinates. A full-frame match uses one four-node path. Swatch edits use the browser's 8-bit color picker and retain the original alpha. Embedded ICC profiles, nonstandard gamma, EXIF orientation, animation, keyed transparency and unknown chunks take the ordinary path. Some options including monochrome and background removal also use that path.
 
-This is a full-frame linear gradient detector. A photo, a scan or an illustration with individual gradient regions normally falls back to the existing tracer. The experiment covers PNG only.
+When the whole frame does not fit, the [regional model](regions.blood) can find separate linear gradients, including holes, solid neighbors and opacity ramps. The [coverage pass](coverage.blood) handles some antialiased edges. Complex textures, photographs and scans generally use the ordinary tracer. See [eligibility and measurements](shapes/README.md) for the limits.
 
-## Trial log · 29 December 2026
+## Earlier whole-frame trial log · 29 December 2026
 
 The fixed reference was Kontur 0.7.1 at `52b67a4`. We froze the [five ordinary originals](../../tests/billeder.json) and their exports before changing the compiler. We also froze five [independently generated PNG16 samples](fixtures.cjs) before developing the fitter. The fitter receives only the data and dimensions. No image name or expected answer is passed to the engine.
 
@@ -78,9 +78,9 @@ The [numerical check](accuracy.cjs) samples the serialized gradients directly, a
 | Haze | 63.683 | 26.016 | .139 | .516 |
 | Lead | 63.223 | 1.731 | .219 | .523 |
 
-Extra precision mattered most for the faint color differences and the constant tint behind varying opacity. For the broad diagonal ramp the rounded control already fitted the source almost exactly. The next useful test is whether the same precision helps inside individual shapes while preserving the original contours.
+Extra precision mattered most for the faint color differences and the constant tint behind varying opacity. For the broad diagonal ramp the rounded control already fitted the source almost exactly. The [next experiment](shapes/README.md) tests the same precision inside individual shapes.
 
-## Verification
+## Whole-frame verification
 
 The standard suite passed 39 Blood tests, lint, five exports, the quality limits, 500 gradient profiles and offline UI tests. The precision package passed six uncached tests with zero lint findings. Its 223,832-byte WebAssembly module has no imports. The extra code increased the experimental HTML from 5,220,485 to 5,524,650 bytes.
 

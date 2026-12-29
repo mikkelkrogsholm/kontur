@@ -9,6 +9,7 @@ const {createHash}=require('node:crypto');
 const pw=require('playwright-core');
 const {fixtures}=require('./fixtures.cjs');
 const accuracy=require('./accuracy.cjs');
+const {checkScene,measureShapes}=require('./shape-check.cjs');
 const load=require('../../tests/metrics.cjs');
 const standard=require('../../tests/billeder.json');
 
@@ -43,7 +44,8 @@ async function checkControls(page,original){
   assert.doesNotMatch(await page.innerText('#stats'),/16-bit/);
 }
 
-async function trace(browser,html,dir,{input,id}){
+async function trace(browser,html,dir,item){
+  const {input,id}=item;
   const page=await browser.newPage({acceptDownloads:true});
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
@@ -74,6 +76,7 @@ async function trace(browser,html,dir,{input,id}){
     fs.writeFileSync(path.join(dir,id+'.svg'),svg);
     await load(page,input);
     const metrics=await page.evaluate(text=>window.analyze(text),svg);
+    if(item.owners)metrics.samples=await checkScene(page,item,svg);
     if(html===app && id==='haze')await checkControls(page,svg);
     assert.deepEqual(errors,[]);
     const gradients=(svg.match(/<(?:linear|radial)Gradient\s/g)||[]).length;
@@ -125,6 +128,7 @@ async function run(){
       write(path.join(fixed,'resultat.json'),run);
       await require('../../tests/overview.cjs')(browser,fixed,standard,run);
     }
+    await measureShapes(browser,app,dir,trace);
   }finally{await browser.close()}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

@@ -104,4 +104,4 @@ Every tracer build runs the five fixed test images through the packaged app. The
 
 [Release tests against 0.5](eksempel/0.7/udgivelse/README.md) · [Test method and image credits](tests/README.md) · [0.7 development log](eksempel/0.7/forloeb.md) · [Independent test of the 0.7 candidate](eksempel/0.7/slutproeve.md) · [Comparison with VTracer and ImageTracerJS](tests/sammenligning-0.6.md)
 
-The separate [PNG16 gradient experiment](experiments/precision/README.md) runs with `./build.sh --precision`. It produces a standalone offline test app and checks both builds on the same images.
+The optional [16-bit PNG experiment](experiments/precision/README.md) reads the original samples in Blood and fits [editable gradients inside individual shapes](experiments/precision/shapes/README.md). Run `./build.sh --precision` for the offline test app, five ordinary images, five PNG16 controls and five multi-shape drawings. The standard download stays unchanged.
