@@ -1,0 +1,39 @@
+namespace kontur
+
+@export("kt_runs")
+pub fn topology_runs(mask: [u8], width: u32, index: u32) -> u32 {
+    let w = width.to_u64()
+    let n = mask.len()
+    if w == 0 || w > 4096u64 || n == 0 || n > 4194304u64 {
+        return 0
+    }
+    let h = n / w
+    if n % w != 0 || h == 0 || h > 4096u64 {
+        return 0
+    }
+    let p = index.to_u64()
+    if p >= n { return 0 }
+    if mask[p] == 0 { return 0 }
+
+    let col = p % w
+    let x = col.to_i64()
+    let y = (p / w).to_i64()
+    let runs = 0u32
+    let prev = false
+    // Seed with west to include the transition across the circular seam.
+    if col > 0u64 {
+        prev = mask[p - 1u64] != 0
+    }
+    for k in 0..8u64 {
+        // Clockwise from northwest: NW, N, NE, E, SE, S, SW, W.
+        let nx = if k == 0u64 || k >= 6u64 { x - 1i64 } else if k >= 2u64 && k <= 4u64 { x + 1i64 } else { x }
+        let ny = if k <= 2u64 { y - 1i64 } else if k >= 4u64 && k <= 6u64 { y + 1i64 } else { y }
+        let curr = false
+        if nx >= 0i64 && nx < w.to_i64() && ny >= 0i64 && ny < h.to_i64() {
+            curr = mask[ny.to_u64() * w + nx.to_u64()] != 0
+        }
+        if !prev && curr { runs += 1u32 }
+        prev = curr
+    }
+    runs
+}
