@@ -142,43 +142,41 @@ const precisionPrimitives=[null,['circle','cx','cy','r'],['ellipse','cx','cy','r
   ['rect','x','y','width','height','rx','ry']];
 
 function precisionBrushShape(contour,color,opacity,units){
-  const [,axis,...points]=contour;
-  const coordinate=value=>precisionDecimal(value*units,4);
-  const widths=[];
-  const point=(at,side)=>{
-    const offset=side*points[at+2]/2;
-    return coordinate(points[at]+(axis?offset:0))+' '+coordinate(points[at+1]+(axis?0:offset));
-  };
-  let path='M'+point(0,-1),centerline='M'+point(0,0);
-  widths.push(coordinate(points[2]));
-  for(let at=3;at<points.length;at+=9){
-    path+='C'+point(at,-1)+' '+point(at+3,-1)+' '+point(at+6,-1);
-    centerline+='C'+point(at,0)+' '+point(at+3,0)+' '+point(at+6,0);
-    for(let j=2;j<=8;j+=3)widths.push(coordinate(points[at+j]));
+  const [,axis,...values]=contour;
+  const points=[];
+  for(let i=0;i<values.length;i+=3){
+    // Use even tenths for widths so each half-width has an exact tenth.
+    points.push([Math.round(values[i]*units*10),Math.round(values[i+1]*units*10),
+      2*Math.round(values[i+2]*units*5)]);
   }
-  for(let at=points.length-6;at>=6;at-=9){
-    path+='C'+point(at,1)+' '+point(at-3,1)+' '+point(at-6,1);
-  }
+  const decimal=value=>precisionDecimal(value/10,1);
+  const rail=side=>points.map(([x,y,width])=>{
+    const offset=side*width/2;
+    return decimal(x+(axis?offset:0))+' '+decimal(y+(axis?0:offset));
+  });
+  const cubic=coords=>'M'+coords[0]+'C'+coords.slice(1).join(' ');
+  const path=cubic(rail(-1))+' '+rail(1).reverse().slice(1).join(' ')+'Z';
+  const centerline=cubic(rail(0));
+  const widths=points.map(point=>decimal(point[2])).join(' ');
   const fillOpacity=opacity?' fill-opacity="'+opacity+'"':'';
   return '<path fill="'+color+'"'+fillOpacity+' data-centerline="'+centerline+'" data-width-axis="'+
-    (axis?'x':'y')+'" data-widths="'+widths.join(' ')+'" d="'+path+'Z"/>';
+    (axis?'x':'y')+'" data-widths="'+widths+'" d="'+path+'"/>';
 }
 
-function precisionShape(contour,color,opacity,units){
-  if(contour[0]===8)return precisionShape([4,...contour.slice(1,6),0],color,opacity,units)+
-    precisionShape([4,...contour.slice(6),0],color,opacity,units);
+function precisionShape(contour,color,opacity,units,digits=4){
+  if(contour[0]===8)return precisionShape([4,...contour.slice(1,6),0],color,opacity,units,1)+
+    precisionShape([4,...contour.slice(6),0],color,opacity,units,1);
   if(contour[0]===7)return precisionBrushShape(contour,color,opacity,units);
   if(contour[0]===6){
-    const [width,x,y,...controls]=contour.slice(1).map(value=>precisionDecimal(value*units,4));
-    let path='M'+x+' '+y;
-    for(let i=0;i<controls.length;i+=6)path+='C'+controls.slice(i,i+6).join(' ');
+    const [width,x,y,...controls]=contour.slice(1).map(value=>precisionDecimal(value*units,1));
+    const path='M'+x+' '+y+'C'+controls.join(' ');
     const strokeOpacity=opacity?' stroke-opacity="'+opacity+'"':'';
     return '<path fill="none" stroke="'+color+'"'+strokeOpacity+' stroke-width="'+width+
-      '" stroke-linecap="round" stroke-linejoin="round" d="'+path+'"/>';
+      '" stroke-linecap="round" d="'+path+'"/>';
   }
   if(contour[0]===4 || contour[0]===5){
-    const type=contour[0], radius=precisionDecimal(Math.abs(contour[6])*units,4);
-    const [x1,y1,x2,y2,width]=contour.slice(1,6).map(value=>precisionDecimal(value*units,4));
+    const type=contour[0], radius=precisionDecimal(Math.abs(contour[6])*units,digits);
+    const [x1,y1,x2,y2,width]=contour.slice(1,6).map(value=>precisionDecimal(value*units,digits));
     const command=type===4?'L':'A'+radius+' '+radius+' 0 '+(contour[6]<0?1:0)+' 1 ';
     const symmetry=type===4 && contour[6]?' data-symmetry="'+(contour[6]===1?'x':'y')+'"':'';
     const strokeOpacity=opacity?' stroke-opacity="'+opacity+'"':'';
