@@ -72,8 +72,9 @@ async function trace(browser,html,dir,item){
     const [download]=await Promise.all([page.waitForEvent('download'),page.click('#save')]);
     const svg=fs.readFileSync(await download.path(),'utf8');
     assert.doesNotMatch(svg,/<(?:image|script|foreignObject)\b|data:|NaN|Infinity|id="knots"/i);
-    assert.equal(info.shapes,(svg.match(/<path\s/g)||[]).length);
-    assert.equal(info.loops,(svg.match(/Z/g)||[]).length);
+    const primitives=(svg.match(/<(?:circle|ellipse|rect)\s/g)||[]).length;
+    assert.equal(info.shapes,(svg.match(/<path\s/g)||[]).length+primitives);
+    assert.equal(info.loops,(svg.match(/Z/g)||[]).length+primitives);
     fs.writeFileSync(path.join(dir,id+'.svg'),svg);
     await load(page,input);
     const metrics=await page.evaluate(text=>window.analyze(text),svg);
@@ -83,7 +84,8 @@ async function trace(browser,html,dir,item){
     assert.deepEqual(errors,[]);
     const gradients=(svg.match(/<(?:linear|radial)Gradient\s/g)||[]).length;
     const stops=(svg.match(/<stop\b/g)||[]).length;
-    const row={...info,...metrics,bytes:Buffer.byteLength(svg),gradients,stops,ms};
+    const radial=(svg.match(/<radialGradient\s/g)||[]).length;
+    const row={...info,...metrics,bytes:Buffer.byteLength(svg),gradients,stops,ms,primitives,radial};
     console.log(id,info.nodes,info.shapes,gradients,stops,row.bytes,metrics.mae.toFixed(5),
       metrics.maeBlack.toFixed(5),metrics.alpha.toFixed(5),metrics.steps,ms);
     return row;
@@ -136,4 +138,5 @@ async function run(){
     await measureShapes(browser,app,dir,trace);
   }finally{await browser.close()}
 }
-run().catch(error=>{console.error(error);process.exitCode=1;});
+module.exports={trace};
+if(require.main===module)run().catch(error=>{console.error(error);process.exitCode=1;});

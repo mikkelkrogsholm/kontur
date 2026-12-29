@@ -12,8 +12,8 @@ async function controls(page,item,original,bitDepth=/16-bit/){
   // Gradient definitions precede the paths. Disconnected fragments of a
   // solid region share one swatch and serialize its color on every path.
   const owners=await page.evaluate(()=>[
-    ...result.groups.filter(g=>g.axis).flatMap(g=>g.paint),
-    ...result.groups.filter(g=>!g.axis).flatMap(g=>g.paths.map(()=>g.paint[0]))
+    ...result.groups.filter(g=>g.axis||g.radial).flatMap(g=>g.paint),
+    ...result.groups.filter(g=>!g.axis&&!g.radial).flatMap(g=>g.paths.map(()=>g.paint[0]))
   ]);
   assert.equal(new Set(owners).size,n);
   assert.equal(colors(original).length,owners.length);

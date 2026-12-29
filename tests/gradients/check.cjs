@@ -13,7 +13,7 @@ const total=(rows,key)=>rows.reduce((sum,row)=>sum+row[key],0);
 async function check(page,item,svg,metrics){
   metrics.regional8=await page.evaluate(()=>!!result.precision && result.precision.bits===8);
   if(!metrics.regional8)return;
-  for(const [text] of svg.matchAll(/<linearGradient\b[^>]*>.*?<\/linearGradient>/gs)){
+  for(const [text] of svg.matchAll(/<(linear|radial)Gradient\b[^>]*>.*?<\/\1Gradient>/gs)){
     const offsets=Array.from(text.matchAll(/<stop\b([^>]*)\/>/g),
       ([,attrs])=>Number(attrs.match(/offset="([^"]+)"/)?.[1]??0));
     assert.equal(offsets[0],0);
