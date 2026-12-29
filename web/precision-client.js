@@ -169,7 +169,56 @@ function precisionShape(contour,color,opacity,units,digits=4){
   if(contour[0]===7)return precisionBrushShape(contour,color,opacity,units);
   if(contour[0]===6){
     const [width,x,y,...controls]=contour.slice(1).map(value=>precisionDecimal(value*units,1));
-    const path='M'+x+' '+y+'C'+controls.join(' ');
+    const path = (() => {
+  const move = 'M' + x + ' ' + y;
+  const original = move + 'C' + controls.join(' ');
+  if (controls.length <= 6 || controls.length % 6) return original;
+
+  const tenths = value => {
+    const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(value);
+    if (!match) return null;
+    const [, sign, whole, fraction = '', exponent = '0'] = match;
+    let digits = (whole + fraction).replace(/^0+/, '');
+    if (!digits) return 0n;
+    const shift = 1 + +exponent - fraction.length;
+    if (shift > 400 || shift <= -digits.length) return null;
+    if (shift < 0) {
+      if (/[^0]/.test(digits.slice(shift))) return null;
+      digits = digits.slice(0, shift);
+    } else {
+      digits += '0'.repeat(shift);
+    }
+    return BigInt(sign + digits);
+  };
+  const decimal = value => {
+    const negative = value < 0n;
+    const digits = (negative ? -value : value).toString();
+    const whole = digits.slice(0, -1);
+    const fraction = digits.slice(-1);
+    return (negative ? '-' : '') + (fraction === '0' ? whole || '0' : whole + '.' + fraction);
+  };
+  const shorter = (a, b) => b !== null && b.length < a.length ? b : a;
+
+  let absolute = move + 'C' + controls.slice(0, 6).join(' ');
+  let relative = null;
+  let px = tenths(controls[4]);
+  let py = tenths(controls[5]);
+  for (let i = 6; i < controls.length; i += 6) {
+    const segment = controls.slice(i, i + 6);
+    const points = segment.map(tenths);
+    if (px === null || py === null || points.includes(null)) return original;
+    const delta = points.map((point, axis) => decimal(point - (axis % 2 ? py : px)));
+    const coordinates = segment.join(' ');
+    const offsets = delta.join(' ');
+
+    // Keep the shortest prefix for each active command so repeats can omit it.
+    const nextAbsolute = shorter(absolute + ' ' + coordinates, relative === null ? null : relative + 'C' + coordinates);
+    relative = shorter(absolute + 'c' + offsets, relative === null ? null : relative + ' ' + offsets);
+    absolute = nextAbsolute;
+    [px, py] = points.slice(4);
+  }
+  return shorter(original, shorter(absolute, relative));
+})();
     const strokeOpacity=opacity?' stroke-opacity="'+opacity+'"':'';
     return '<path fill="none" stroke="'+color+'"'+strokeOpacity+' stroke-width="'+width+
       '" stroke-linecap="round" d="'+path+'"/>';
