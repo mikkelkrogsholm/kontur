@@ -5,7 +5,12 @@ d="$PWD/build/${PANEL_DIR:-v010}/${1:?trial number}"
 mkdir -p "$d"
 sh tests/adaptive/core.sh
 export BLOOD_NO_VERDICT_CACHE=1
-(cd "${FONTUR_ROOT:-../fontur}" && ./build.sh && node tests/measure.cjs "$d/fonts" --extended) >"$d/font.log" 2>&1 &
+(
+  cd "${FONTUR_ROOT:-../fontur}"
+  if grep -q 'toolchain: "0.0.26"' package.blood; then export BLOOD_TOOLCHAIN=0.0.26; fi
+  ./build.sh
+  node tests/measure.cjs "$d/fonts" --extended
+) >"$d/font.log" 2>&1 &
 font=$!
 (blood check && blood test && blood lint && ./build.sh --objects) >"$d/image.log" 2>&1
 wait "$font"

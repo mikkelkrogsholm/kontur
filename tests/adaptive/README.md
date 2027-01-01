@@ -1,6 +1,6 @@
 # Joint geometry tests
 
-Kontur owns [curve_geometry.blood](../../curve_geometry.blood). Fontur contains a pinned identical copy for standalone builds. Use `sh tests/adaptive/core.sh check` to verify it. Use `sh tests/adaptive/core.sh sync` after changing the implementation in Kontur, then rerun both builds. Set `FONTUR_ROOT` to a different absolute checkout path if necessary. The default is `../fontur`.
+Kontur and current Fontur import [Struktur](https://github.com/mikkelkrogsholm/struktur/tree/v0.9.0) as a locked Blood package. For the historical five-design control, set `FONTUR_ROOT` to an absolute path to a separate Fontur worktree at `4ff816a`. The default is `../fontur`. Install both Blood 0.0.30 and 0.0.26. The harness selects the older compiler inside the reference checkout. Run `sh tests/adaptive/core.sh check` to verify the dependency and reference.
 
 ## Repeat the experiment
 

@@ -8,7 +8,7 @@ A PNG contains a blue ellipse and a ring. Can we resize the ellipse without fill
 
 ## Two applications, one curve calculation
 
-Both Kontur and Fontur call [the same Blood implementation](../../curve_geometry.blood) for distances and quadratic Bézier fitting. Kontur owns this file. Fontur vendors an exact copy so either application can build on its own. The joint test checks equality before measuring. Fontur fits both coordinates of a glyph control point. Kontur uses the same weighted sum and denominator to estimate a bend perpendicular to the chord. Sampling, error budgets and final acceptance remain specific to each application.
+In version 0.10 both Kontur and Fontur called [the same Blood implementation](https://github.com/mikkelkrogsholm/kontur/blob/c12ca76/curve_geometry.blood) for distances and quadratic Bézier fitting. Kontur owned this file. Fontur vendored an exact copy so either application can build on its own. The joint test checks equality before measuring. Fontur fits both coordinates of a glyph control point. Kontur uses the same weighted sum and denominator to estimate a bend perpendicular to the chord. Sampling, error budgets and final acceptance remain specific to each application.
 
 The shared code runs in both WebAssembly builds. Fontur still rasterizes imported SVG files. Direct glyph import, typography and color reconstruction are outside this shared module.
 
