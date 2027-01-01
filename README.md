@@ -121,7 +121,7 @@ In a browser worker, Blood analyzes colors, traces outlines and fits Bézier cur
 
 ## Build and test
 
-To build from source, you need Blood 0.0.26, Node.js and a WebAssembly linker. The full tests also use `rsvg-convert` from librsvg. Run these commands from the repository root. See the [build guide](GUIDE.md#build-and-test) for linker and browser overrides.
+To build from source, you need Blood 0.0.30, Node.js and a WebAssembly linker. The full tests also use `rsvg-convert` from librsvg. Run these commands from the repository root. See the [build guide](GUIDE.md#build-and-test) for linker and browser overrides.
 
 ```sh
 npm ci

@@ -112,7 +112,7 @@ Standard color groups use the `color-` ID prefix introduced in 0.7.1. Earlier ve
 
 ## Build and test
 
-Run the commands from the repository root with Blood 0.0.26, Node.js and a WebAssembly linker. If `wasm-ld` is missing from your PATH, the build script also looks in a local Rust installation. Set `BLOOD_WASM_LD` to specify the linker path.
+Run the commands from the repository root with Blood 0.0.30, Node.js and a WebAssembly linker. If `wasm-ld` is missing from your PATH, the build script also looks in a local Rust installation. Set `BLOOD_WASM_LD` to specify the linker path.
 
 Install `rsvg-convert` from librsvg for the shape tests. On a new development machine, fetch the locked Blood image dependency and the Playwright browser first.
 

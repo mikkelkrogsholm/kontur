@@ -1,7 +1,7 @@
 Package {
     name: "kontur"
     version: "0.13.0"
-    toolchain: "0.0.26"
+    toolchain: "0.0.30"
     caps: []
     ffi: Ffi {
         symbols: ["kt_*"]
