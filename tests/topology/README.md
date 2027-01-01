@@ -40,3 +40,7 @@ A topology loss in an export is recorded in the metrics so trial comparisons can
 ## Reference check
 
 Chromium on the saved Kontur 0.12 build at `build/v012/05/Kontur.html` matched all 50 source components and 18 source holes. The output introduced one additional cursive hole. All 24 marked endpoints and connections survived at all eight junctions. No marked junction supported a selective edit in that export.
+
+## Release check
+
+Run `node tests/topology/verify.cjs /path/to/evidence` after measurement. It checks every drawing independently and requires all 50 components, 18 holes, eight junctions and 24 individually removable arms. A new hole fails even if the original holes survive.

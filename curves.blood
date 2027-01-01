@@ -209,8 +209,68 @@ priv fn contour_relief(points: [u32], src: [u8], ids: [u8], inks: [u32], w: u64,
     move freedom
 }
 
+// Follow a transparent run on each of the next two scanlines. The
+// passage must stay four-connected and widen beyond the constriction.
+priv fn widens(src: [u8], start: u64, step: u64, along: u64, forward: bool, width: u64) -> bool {
+    let lo = start
+    let hi = start+(width-1)*step
+    for _ in 0..2 {
+        lo = if forward { lo+along } else { lo-along }
+        hi = if forward { hi+along } else { hi-along }
+        if src[4*lo+3] >= 128 {
+            if lo == hi || src[4*hi+3] >= 128 { return false }
+            lo = hi
+        } else if src[4*hi+3] >= 128 { hi = lo }
+        while hi-lo < width*step && src[4*(lo-step)+3] < 128 { lo -= step }
+        while hi-lo < width*step && src[4*(hi+step)+3] < 128 { hi += step }
+        if hi-lo >= width*step { return true }
+    }
+    false
+}
+
+// Grid walks keep the ink on their right. Look across the left side
+// of one step for a one- or two-pixel gap between opaque banks.
+priv fn narrow_gap(a: u32, b: u32, src: [u8], w: u64) -> bool {
+    let ax = (a & 65535).to_u64()
+    let ay = (a >> 16).to_u64()
+    let bx = (b & 65535).to_u64()
+    let by = (b >> 16).to_u64()
+    let x = std.num.min(ax,bx)
+    let y = std.num.min(ay,by)
+    let horizontal = ay == by
+    let pos = if horizontal { y } else { x }
+    let extent = if horizontal { src.len()/4/w } else { w }
+    let side = if horizontal { x } else { y }
+    let span = if horizontal { w } else { src.len()/4/w }
+    // Reserve two scanlines along the edge. Across it the two-pixel
+    // run can extend one pixel on the first scanline and two on the next.
+    if side < 2 || side+2 >= span || pos < 5 || pos+5 > extent { return false }
+    let step = if horizontal { w } else { 1 }
+    let forward = by > ay || bx < ax
+    let i = y*w+x
+    let ink = if forward { i-step } else { i }
+    let gap = if forward { i } else { i-step }
+    if src[4*gap+3] >= 128 || src[4*ink+3] < 128 { return false }
+    for k in 1..3 {
+        let j = if forward { gap+k*step } else { gap-k*step }
+        if src[4*j+3] >= 128 {
+            let start = if forward { gap } else { j+step }
+            let along = if horizontal { 1 } else { w }
+            // An isolated tick ending across a gap has no ink along
+            // the bank. Both sides must continue past the pinch.
+            if src[4*(ink-along)+3] < 128 && src[4*(ink+along)+3] < 128 { return false }
+            if src[4*(j-along)+3] < 128 && src[4*(j+along)+3] < 128 { return false }
+            return widens(src,start,step,along,false,k) && widens(src,start,step,along,true,k)
+        }
+    }
+    false
+}
+
 priv fn sample_limit(freedom: [u8], i: u64, base: f64, strength: f64) -> f64 {
     if freedom.len() == 0 || freedom[i] == 0 { return base }
+    // A quarter pixel on either bank leaves at least half a pixel open
+    // around a one-pixel channel in the smoothed samples.
+    if freedom[i] == 4 { return std.num.min(base,0.0625) }
     let tolerance = match freedom[i] { 1 => 0.32, 2 => 0.48, _ => 1.65 }
     std.num.max(base,tolerance*tolerance*strength*strength)
 }
@@ -521,6 +581,10 @@ priv fn fit_contour(points: [u32], tolerance: f64, preserve: u32, mut out: [f64]
         let k = (start+i)%n
         if adapt && soft_edge(points[k],original,w) { soft[i] = 1; count += 1 }
         if active { freedom[i] = freedoms[k] }
+        if has_source && !recovered && tol > 0.25 && narrow_gap(points[k],points[(k+1)%n],src,w) {
+            if freedom.is_empty() { freedom = Vec.filled<u8>(n+1,0) }
+            freedom[i] = 4
+        }
         p.push(smooth(raw,marks,k,radius))
         if i > 0 { length[i] = length[i-1]+norm(sub(p[i],p[i-1])) }
     }
@@ -703,4 +767,45 @@ test "curve masks distinguish hidden margins and visible contrast" {
     assert colour_edge(a,b,px,labels,inks,w) == 2
     px[4*(6*w+5)] = 235
     assert colour_edge(a,b,px,labels,inks,w) == 1
+}
+
+test "a narrow transparent channel limits curve drift on both banks" {
+    let src = Vec.filled<u8>(12*12*4,255)
+    for y in 0..12 {
+        src[4*(y*12+5)+3] = 50
+        src[4*(y*12+6)+3] = 0
+    }
+    let left: u32 = 4*65536+5
+    let right = left+2
+    assert !narrow_gap(left,left+65536,src,12)
+    src[4*(2*12+4)+3] = 0
+    assert !narrow_gap(left,left+65536,src,12)
+    src[4*(6*12+7)+3] = 0
+    assert narrow_gap(left,left+65536,src,12)
+    assert narrow_gap(right+65536,right,src,12)
+    src[4*(3*12+7)+3] = 0
+    src[4*(5*12+7)+3] = 0
+    assert !narrow_gap(left,left+65536,src,12)
+    assert !narrow_gap(right+65536,right,src,12)
+    src[4*(3*12+7)+3] = 255
+    src[4*(5*12+7)+3] = 255
+    let transpose = Vec.filled<u8>(12*12*4,255)
+    for i in 0..144 { transpose[4*((i%12)*12+i/12)+3] = src[4*i+3] }
+    let top: u32 = 5*65536+4
+    assert narrow_gap(top+1,top,transpose,12)
+    transpose[4*(5*12+3)+3] = 255
+    transpose[4*(6*12+3)+3] = 255
+    assert !narrow_gap(top+1,top,transpose,12)
+    assert !narrow_gap(left+65536,left,src,12)
+    assert !narrow_gap(0,65536,src,12)
+    src[4*(4*12+7)+3] = 0
+    assert !narrow_gap(left,left+65536,src,12)
+    src[4*(4*12+6)+3] = 255
+    src[4*(3*12+6)+3] = 255
+    assert narrow_gap(left,left+65536,src,12)
+    let limits: [u8; 3] = [0,4,0]
+    let p: [Pt; 3] = [Pt {}, Pt { x: 1.0, y: 0.4 }, Pt { x: 2.0 }]
+    assert line_error(p,0,2,limits,0.5,0.0) > 1.0
+    assert sample_limit(limits,0,0.5,0.0) == 0.5
+    assert sample_limit(limits,1,0.01,0.0) == 0.01
 }
