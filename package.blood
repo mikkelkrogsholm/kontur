@@ -6,4 +6,5 @@ Package {
     ffi: Ffi {
         symbols: ["kt_*"]
     }
+    deps: [Dep { name: "struktur", source: .Git { url: "https://github.com/mikkelkrogsholm/struktur.git", tag: "v0.9.0" } }]
 }

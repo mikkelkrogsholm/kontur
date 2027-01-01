@@ -204,3 +204,21 @@ test "only smooth opaque neighbourhoods allow shorter gradient contours" {
     src[4*27] = 30
     assert !soft_edge(at,src,8)
 }
+
+test "quadratic fit recovers the control terms after endpoint subtraction" {
+    let fit = struktur.QuadraticFit {}
+    assert !fit.control().valid
+    for t in [0.0f64,0.25,0.5,0.75,1.0] {
+        let w = struktur.quadratic_weight(t)
+        fit.add(w,3.0*w,-2.0*w)
+    }
+    assert fit.mass == 0.53125
+    let control = fit.control()
+    assert control.valid && control.x == 3.0 && control.y == -2.0
+}
+
+test "Euclidean length supports reflected vectors and zero" {
+    assert struktur.squared_length(-3.0,4.0) == 25.0
+    assert struktur.length(-3.0,4.0) == 5.0
+    assert struktur.length(0.0,0.0) == 0.0
+}

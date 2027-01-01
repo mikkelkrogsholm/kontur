@@ -6,7 +6,7 @@ if [ -z "${BLOOD_WASM_LD:-}" ] && ! command -v wasm-ld >/dev/null && command -v 
     if [ -x "$linker" ]; then export BLOOD_WASM_LD="$linker"; fi
 fi
 mkdir -p build
-blood build kontur --target wasm32-unknown-unknown --emit cdylib -o build/kontur.wasm
+blood build kontur --frozen --target wasm32-unknown-unknown --emit cdylib -o build/kontur.wasm
 ./experiments/precision/build.sh
 node bundle.cjs
 cp Kontur.html build/precision/Kontur-16.html

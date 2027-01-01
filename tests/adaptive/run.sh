@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 d="$PWD/build/${PANEL_DIR:-v010}/${1:?trial number}"
 mkdir -p "$d"
-if [[ -f curve_geometry.blood ]]; then sh tests/adaptive/core.sh; fi
+sh tests/adaptive/core.sh
 export BLOOD_NO_VERDICT_CACHE=1
 (cd "${FONTUR_ROOT:-../fontur}" && ./build.sh && node tests/measure.cjs "$d/fonts" --extended) >"$d/font.log" 2>&1 &
 font=$!
