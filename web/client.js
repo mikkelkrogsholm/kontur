@@ -25,6 +25,7 @@ let zoom=1, dx=0, dy=0, split=50, fitted=true, gesture;
 let revision=0, loadRevision=0, delayed, progress, loading=false;
 const paletteChanges=new Map();
 let rendering=false,previewURL,redraw;
+let fitting,beforeFit,fitReport;
 function setProfile(name) {
   const p=profiles[name];
   $('profile').value=name;
@@ -76,6 +77,7 @@ function resetSettings(){
   setBackdrop('grid');
   mono=false; paletteChanges.clear();
   $('remove').disabled=false;
+  $('targetKB').setCustomValidity('');
   for(const el of document.querySelectorAll('aside input:not([type=color])')){
     if(el.type==='checkbox') el.checked=el.defaultChecked;
     else el.value=el.defaultValue;
@@ -83,7 +85,11 @@ function resetSettings(){
   setProfile(source?.profile||'logo');
 }
 function updateButtons(){
-  $('save').disabled=!result||loading||!$('mm').validity.valid||!svg;
+  $('save').disabled=!result||loading||!!fitting||!$('mm').validity.valid||!svg;
+  $('sizeFit').hidden=mono;
+  $('fitSize').disabled=$('save').disabled;
+  $('cancelFit').hidden=!fitting;
+  $('undoFit').hidden=!beforeFit||!!fitting||loading;
 }
 function updateSize(){
   if(!source) return;
@@ -187,6 +193,7 @@ function serialize() {
   if(!result)return;
   svg=toSVG(result,source.w,source.h,$('mm').valueAsNumber,source.ow,source.oh);
   const bytes=new Blob([svg]).size;
+  reportFit(bytes);
   const stats=[number(result.shapes)+(result.shapes===1?' shape':' shapes'),number(result.nodes)+(result.nodes===1?' node':' nodes'),bytes>=1000000?number(bytes/1000000,2)+' MB':number(bytes/1000,1)+' kB'];
   if(source.w!==source.ow||source.h!==source.oh)stats.unshift(dimensions(source.w,source.h));
   /* precision */ if(result.precision)stats.unshift(result.precision.bits===8?'8-bit':'16-bit');
@@ -280,6 +287,7 @@ function swatches(){
     input.title=name+' · '+group.color;
     input.setAttribute('aria-label',name);
     input.oninput=()=>{
+      if(fitReport)fitReport.edited=true;
       recolor(group,input.value);
       paletteChanges.set(key,input.value);
       input.title=name+' · '+input.value;
@@ -307,8 +315,143 @@ function fail(message) {
   art.dataset.view='original';
   notice(message);
 }
+// Keep the current trace usable until a complete replacement is ready.
+// The automatic profile belongs to the source and still drives Reset.
+function clearFitStatus(){
+  $('fitStatus').textContent='';
+  delete $('fitStatus').dataset.fit;
+}
+function cancelFit(){
+  if(!fitting)return;
+  fitting.abort();
+  fitting=null;
+  for(const input of $('swatches').children)input.disabled=false;
+  setBusy(false);
+  clearFitStatus();
+}
+function forgetFit(){
+  cancelFit();
+  beforeFit=null;
+  fitReport=null;
+  clearFitStatus();
+  updateButtons();
+}
+function fitLabel(profile,extra){
+  const name=$('profile').querySelector('[value="'+profile+'"]').textContent;
+  return name+(extra?' + extra simplification':'');
+}
+function reportFit(bytes){
+  if(!fitReport || fitting)return;
+  const status=$('fitStatus');
+  if(!$('mm').validity.valid){clearFitStatus();return}
+  const over=bytes-fitReport.maxBytes;
+  const smallest=!fitReport.edited && over>0;
+  const kept=fitReport.kept && !fitReport.edited;
+  const prefix=over>0?number(over)+(over===1?' byte':' bytes')+' over target. ':
+    kept?'Already fits. Kept your SVG. ':'Fits. ';
+  status.dataset.fit=over>0?'no':'yes';
+  const label=result.adjustment?'Adjusted Compact · '+result.adjustment.limit+' groups · '+
+    result.adjustment.smooth+'% smoothing · '+result.adjustment.noise+' px²':fitLabel($('profile').value,$('extraSimplify').checked);
+  status.textContent=prefix+(smallest?(kept?'Kept your SVG, the smallest measured. ':'Smallest measured SVG · '):'')+
+    label+' · '+number(bytes)+' bytes.';
+}
+function rememberTrace(){
+  const controls=['profile','limit','smooth','noise','corners','shades','simplify','extraSimplify'];
+  return {result,colors:new Map(paletteChanges),inputs:[...$('swatches').children],
+    controls:controls.map(id=>{
+      const input=$(id),key=input.type==='checkbox'?'checked':'value';
+      return {input,key,value:input[key]};
+    })};
+}
+function showTrace(data,inputs){
+  result=data;
+  $('backdrops').hidden=!(source.hasAlpha || mono || $('remove').checked);
+  /* precision */ updatePrecisionMatch();
+  setBusy(false);
+  $('remove').disabled=result.paper===0;
+  $('paperRow').title=result.paper?'Make pixels that match the most common edge color transparent.':'The background is already transparent.';
+  visualControls();
+  if(inputs){
+    $('swatches').replaceChildren(...inputs);
+    $('swatches').classList.toggle('dense',inputs.length>12);
+  }else swatches();
+  draw();
+  art.dataset.view=view;
+}
+$('undoFit').onclick=()=>{
+  if(!beforeFit||fitting||loading)return;
+  const saved=beforeFit;
+  forgetFit();
+  for(const {input,key,value} of saved.controls)input[key]=value;
+  paletteChanges.clear();
+  for(const [key,value] of saved.colors)paletteChanges.set(key,value);
+  showTrace(saved.result,saved.inputs);
+};
+$('cancelFit').onclick=cancelFit;
+$('targetKB').oninput=()=>{
+  cancelFit();
+  $('targetKB').setCustomValidity('');
+  fitReport=null;
+  clearFitStatus();
+};
+$('sizeFit').onsubmit=async event=>{
+  event.preventDefault();
+  if(!result||loading||mono||fitting||!$('mm').reportValidity())return;
+  const maxBytes=Math.round($('targetKB').valueAsNumber*1000);
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<1){
+    $('targetKB').setCustomValidity('Enter a size of at least 0.001 kB within the safe byte range.');
+    $('targetKB').reportValidity();
+    return;
+  }
+  const current={result,svg,bytes:new Blob([svg]).size,extraSimplify:$('extraSimplify').checked,
+    profile:paletteChanges.size?'custom':$('profile').value};
+  if(current.bytes<=maxBytes){
+    fitReport={maxBytes,kept:true};
+    reportFit(current.bytes);
+    return;
+  }
+  const controller=new AbortController();
+  fitting=controller;
+  const status=$('fitStatus');
+  const choices=profileChoices('color',{remove:$('remove').checked,transparency:$('transparency').checked});
+  const config={profile:'auto',current,maxBytes,mm:$('mm').valueAsNumber,choices,tryExtra:true,signal:controller.signal};
+  for(const input of $('swatches').children)input.disabled=true;
+  notice();setBusy(true);
+  let search,selected;
+  try{
+    search=new Worker(workerURL);
+    selected=await fitToBytes(search,source,config,(key,extra,adjust)=>{
+      delete status.dataset.fit;
+      status.textContent=$('busy').textContent='Trying '+(adjust?'adjusted Compact':fitLabel(key,extra))+'…';
+    });
+  }catch(error){
+    if(fitting!==controller)return;
+    cancelFit();
+    status.textContent='Kept your previous SVG. '+error.message;
+    return;
+  }finally{search?.terminate()}
+  if(fitting!==controller)return;
+  for(const input of $('swatches').children)input.disabled=false;
+  fitting=null;
+  fitReport={maxBytes,kept:selected.result===result};
+  if(fitReport.kept){
+    setBusy(false);
+    reportFit(current.bytes);
+    return;
+  }
+  beforeFit=rememberTrace();
+  setProfile(selected.profile);
+  if(selected.result.adjustment){
+    $('profile').value='custom';
+    for(const [key,value] of Object.entries(selected.result.adjustment))$(key).value=value;
+  }
+  $('extraSimplify').checked=selected.extraSimplify;
+  showTrace(selected.result);
+};
+
 function compute(delay=0,auto=false){
   if(!source||loading)return;
+  forgetFit();
   $('backdrops').hidden=!(source.hasAlpha || mono || $('remove').checked);
   const id=++revision;
   if(rendering && worker){worker.terminate();worker=null;rendering=false}
@@ -345,14 +488,7 @@ function compute(delay=0,auto=false){
           }
           fail(data.error);return;
         }
-        result=data;
-        /* precision */ updatePrecisionMatch();
-        setBusy(false);
-        $('remove').disabled=result.paper===0;
-        $('paperRow').title=result.paper?'Make pixels that match the most common edge color transparent.':'The background is already transparent.';
-        visualControls();
-        swatches();draw();
-        art.dataset.view=view;
+        showTrace(data);
       };
       worker.onerror=()=>{rendering=false;worker.terminate();worker=null;fail('Your browser could not run the tracing engine. Open this file in a newer browser.')};
     }
@@ -362,6 +498,7 @@ function compute(delay=0,auto=false){
   },delay);
 }
 async function loadFile(file,demo='puffin') {
+  cancelFit();
   if(file&&!['image/png','image/jpeg','image/webp'].includes(file.type)){
     notice('Choose a PNG, JPG, or WebP image.');return;
   }
@@ -414,7 +551,7 @@ $('profile').onchange=()=>{setProfile($('profile').value);compute()};
 $('reset').onclick=()=>{resetSettings();showNodes=false;chooseView('vector');fit();compute()};
 $('notice').onkeydown=ev=>{if(ev.key==='Escape')notice()};
 $('save').onclick=()=>{
-  if(!svg||!result||!$('mm').reportValidity())return;
+  if(!svg||!result||loading||fitting||!$('mm').reportValidity())return;
   const anchor=document.createElement('a');
   anchor.download=(source.name.replace(/\.[^.]*$/,'')||'kontur')+'.svg';
   anchor.href=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
@@ -446,7 +583,11 @@ for(const id of ['threshold','smooth','noise']) $(id).oninput=()=>{if(id!=='thre
 for(const id of ['invert','transparency','extraSimplify']) $(id).onchange=()=>compute();
 $('remove').onchange=()=>{visualControls();compute()};
 for(const id of ['corners','shades','simplify']) $(id).onchange=()=>{$('profile').value='custom';visualControls();compute()};
-$('mm').oninput=()=>{updateSize();serialize()};
+$('mm').oninput=()=>{
+  cancelFit();
+  if(fitReport)fitReport.edited=true;
+  if(result)draw();else updateSize();
+};
 $('nodes').onclick=()=>{showNodes=!showNodes;toggleNodes()};
 $('minus').onclick=()=>zoomTo(zoom/1.5);
 $('plus').onclick=()=>zoomTo(zoom*1.5);

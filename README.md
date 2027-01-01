@@ -1,4 +1,4 @@
-# Kontur 0.15.0
+# Kontur 0.16.0
 
 <p align="center">
   <img src="docs/kontur.png" alt="Kontur. From pixels to curves. PNG, JPG and WebP to SVG." width="100%">
@@ -13,12 +13,18 @@ Kontur converts PNG, JPG and WebP images into editable SVGs. Its image tracer is
 </p>
 
 <p align="center">
-  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.15.0/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.15.0 offline ZIP" width="274" height="50"></a>
+  <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.16.0/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.16.0 offline ZIP" width="274" height="50"></a>
 </p>
 
 ## Put a tracer on your own page
 
-[Try the browser module](https://mikkelkrogsholm.github.io/kontur/embed.html) · [Download the starter](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.15.0/Kontur-Embed.zip) · [API and options](docs/module.md)
+## How much detail fits in 500 kB?
+
+Open a picture and choose **Fit to size**. Harbor shrinks from 4.93 MB to 443 kB. Zoom in on the rigging and the reflections to see what the smaller drawing leaves out. **Undo fit** restores the previous SVG.
+
+[See the five comparisons](docs/fit.md) · [Download the smaller Harbor](docs/examples/harbor-fit.svg)
+
+[Try the browser module](https://mikkelkrogsholm.github.io/kontur/embed.html) · [Download the starter](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.16.0/Kontur-Embed.zip) · [API and options](docs/module.md)
 
 Serve `kontur.mjs` next to your HTML. Both Blood engines run locally in a worker. Give it a file and get editable SVG back.
 
@@ -42,7 +48,7 @@ The narrow opening above a handwritten loop is easy to close by accident. Kontur
 
 [![Traced pen strokes with separate dots and an open loop](docs/examples/cursive.svg)](docs/examples/cursive.svg)
 
-[Original PNG](docs/examples/cursive.png) · [Download SVG](docs/examples/cursive.svg) · [40 traces and five font controls](eksempel/0.14/README.md) · [Offline app with eight examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.15.0/Kontur-0.15.zip)
+[Original PNG](docs/examples/cursive.png) · [Download SVG](docs/examples/cursive.svg) · [40 traces and five font controls](eksempel/0.14/README.md) · [Offline app with eight examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.16.0/Kontur-0.16.zip)
 
 Kontur uses [Struktur](https://github.com/mikkelkrogsholm/struktur/tree/v0.9.0) for curve geometry. Explore [small marks and noise](tests/details/README.md), [editable centerlines and symmetry](eksempel/0.11/README.md) and [freehand strokes](eksempel/0.12/README.md).
 
@@ -52,7 +58,7 @@ Kontur uses [Struktur](https://github.com/mikkelkrogsholm/struktur/tree/v0.9.0) 
 
 [Open the interactive comparison](https://mikkelkrogsholm.github.io/kontur/Compare.html#nova) and click **Hide the orbit**. The light on the planet continues underneath the ring. Kontur recovered both from one flat PNG. The planet is a circle with a radial gradient. The orbit is a separate path with its own color and opacity stops.
 
-Version **0.15.0** can recover straight and radial gradients, overlapping translucent shapes, circles, ellipses and rounded rectangles from suitable PNGs. It also reads the original samples in supported 16-bit PNGs. Open a file with the default settings, edit a swatch, then move or resize individual shapes in your SVG editor.
+Version **0.16.0** can recover straight and radial gradients, overlapping translucent shapes, circles, ellipses and rounded rectangles from suitable PNGs. It also reads the original samples in supported 16-bit PNGs. Open a file with the default settings, edit a swatch, then move or resize individual shapes in your SVG editor.
 
 | Drawing | SVG in the 0.8 development build | SVG in 0.9.0 |
 | --- | ---: | ---: |
@@ -62,7 +68,7 @@ Version **0.15.0** can recover straight and radial gradients, overlapping transl
 
 Across five new geometric drawings, SVGs used **92.6% fewer bytes**. Across all twenty test images, including the detailed harbor scene, the saving was **1.5%**. The measurements compare uncompressed Chromium downloads with the 0.8 development build. Complex artwork can still produce large files.
 
-[Get the app with eight editable examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.15.0/Kontur-0.15.zip) · [Nova PNG](tests/gradients/art/nova.png) · [SVG with the orbit hidden](eksempel/0.9/nova-edited.svg) · [Full results](eksempel/0.9/README.md)
+[Get the app with eight editable examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.16.0/Kontur-0.16.zip) · [Nova PNG](tests/gradients/art/nova.png) · [SVG with the orbit hidden](eksempel/0.9/nova-edited.svg) · [Full results](eksempel/0.9/README.md)
 
 ## From painting to SVG
 

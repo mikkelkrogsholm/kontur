@@ -17,9 +17,17 @@
   h1 { font-size: clamp(2.4rem, 6vw, 4.7rem); line-height: 1; letter-spacing: -.055em; margin: .65em 0 .25em }
   em { font: italic 400 1.025em/1 Georgia, serif; color: #5036d0 }
   p { color: #585467; margin: 0 }
-  .actions { margin-block: 1.6rem 1rem }
-  button, a, select { line-height: 1.4; font-family: inherit; font-size: .92rem; font-weight: 650; color: inherit;
+  .actions { margin-block: 1.6rem 1rem; align-items: end }
+  button, a, select, input { line-height: 1.4; font-family: inherit; font-size: .92rem; font-weight: 650; color: inherit;
     min-height: 2.85rem; padding: .7rem 1rem; border: 1px solid #b7adcb; border-radius: .4rem; background: transparent; cursor: pointer; text-decoration: none }
+  #budget { display: flex; align-items: end; gap: .5rem; flex-wrap: wrap }
+  #budget label { margin: 0; flex: 1 1 8rem }
+  #maxBytes { display: block; width: 100%; padding-inline: .5rem; background: white; font-size: 1rem; cursor: text }
+  #apply { color: #5036d0; border-color: currentColor }
+  #fitResult { margin: -.25rem 0 1rem; font-variant-numeric: tabular-nums }
+  #fitResult:empty { margin: 0 }
+  #fitResult[data-over] { color: #95242e }
+  button:disabled { opacity: .6; cursor: default }
   button:hover, select:hover { border-color: #5036d0; color: #5036d0 }
   #choose, a { background: #5036d0; color: white; border-color: transparent }
   #choose:hover, a:hover { background: #4128b9 }
@@ -34,12 +42,21 @@
   img { display: block; width: 100%; aspect-ratio: 1.625; object-fit: contain; padding: 3%; background: radial-gradient(#ded9e6 .8px, transparent 1px) center / 14px 14px }
   img:not([src]) { visibility: hidden }
   footer { padding-block: 1.2rem 2rem; font-size: .94rem; font-variant-numeric: tabular-nums }
-  #status { overflow-wrap: anywhere; flex: 1 1 15rem }
+  #status { text-wrap: balance; overflow-wrap: anywhere; flex: 1 1 15rem }
   #status[data-error] { color: #95242e }
+  @media(max-width: 28rem) {
+    .actions > label { display: flex; align-items: center; width: 100% }
+    select { flex: 1 }
+  }
+  @media(max-width: 60rem) {
+    #budget { width: 100% }
+  }
   @media(max-width: 42rem) {
     section { grid-template-columns: minmax(0, 1fr) }
     label { margin-left: 0 }
-    .actions { gap: .5rem }
+    .actions { gap: .5rem; margin-top: 1rem }
+    #budget label { flex-basis: 7rem }
+    #choose, #sample { flex: 1 1 auto }
     header { padding-block: .8rem }
     button, a { padding-inline: .7rem }
   }
@@ -74,7 +91,15 @@
         <option value="detail">Most detail</option>
       </select>
     </label>
+    <form id="budget" aria-label="Optional SVG size target">
+      <label>Target (bytes)
+        <input id="maxBytes" type="number" inputmode="numeric" min="1" max="9007199254740991" placeholder="Optional" disabled>
+      </label>
+      <button id="apply" disabled>Apply</button>
+      <button id="reset" type="button" aria-label="Reset byte target" disabled>Reset</button>
+    </form>
   </div>
+  <p id="fitResult" role="status"></p>
   <section aria-label="Image comparison">
     <figure>
       <figcaption>Original <span id="size"></span></figcaption>
@@ -95,9 +120,12 @@
 const $ = id => document.getElementById(id);
 const file = $('file'), profile = $('profile'), save = $('save');
 const original = $('original'), vector = $('vector'), status = $('status');
-let trace, current, controller;
+const target = $('maxBytes'), fit = $('fitResult');
+let trace, current, controller, maxBytes;
 
 function clearPreview() {
+  fit.textContent = '';
+  fit.removeAttribute('data-over');
   save.hidden = true;
   save.removeAttribute('href');
   for (const image of [original, vector]) {
@@ -122,18 +150,26 @@ async function convert(image) {
       if (!response.ok) throw new Error('Sample unavailable. Choose a local image.');
       image = await response.blob();
     }
-    const { svg, width, height, stats, profile: used } = await trace(image, { profile: profile.value, signal });
+    const { svg, width, height, stats, budget, profile: used } = await trace(image, { profile: profile.value, maxBytes, signal });
     if (signal.aborted) return;
     current = image;
     original.src = URL.createObjectURL(image);
-    vector.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const output = new Blob([svg], { type: 'image/svg+xml' });
+    vector.src = URL.createObjectURL(output);
     save.href = vector.src;
     save.download = (image.name?.replace(/\.[^.]+$/, '') || 'botanical') + '.svg';
     save.hidden = false;
     $('size').textContent = width + ' × ' + height + ' px';
     $('used').textContent = profile.querySelector('[value="' + used + '"]').textContent;
     status.textContent = [stats.shapes + (stats.shapes === 1 ? ' shape' : ' shapes'),
-      stats.nodes + ' nodes', (stats.bytes / 1000).toFixed(1) + ' kB'].join(' · ');
+      stats.nodes + ' nodes', output.size + ' UTF-8 bytes'].join(' · ');
+    if (budget) {
+      fit.toggleAttribute('data-over', !budget.met);
+      const over = budget.overBytes + (budget.overBytes === 1 ? ' byte' : ' bytes');
+      fit.textContent = budget.met
+        ? 'Target met · ' + output.size + ' of ' + budget.maxBytes + ' bytes'
+        : over + ' over target · The smallest SVG found is ' + output.size + ' bytes.';
+    }
   } catch (error) {
     if (signal.aborted) return;
     clearPreview();
@@ -155,6 +191,22 @@ file.onchange = () => {
   if (file.files.length) convert(file.files[0]);
   file.value = '';
 };
+$('budget').onsubmit = event => {
+  event.preventDefault();
+  maxBytes = target.value ? target.valueAsNumber : undefined;
+  $('reset').disabled = maxBytes === undefined;
+  convert(current);
+};
+target.oninput = () => { $('reset').disabled = !target.value && maxBytes === undefined };
+$('reset').onclick = () => {
+  target.value = '';
+  $('reset').disabled = true;
+  target.focus();
+  if (maxBytes !== undefined) {
+    maxBytes = undefined;
+    convert(current);
+  }
+};
 $('sample').onclick = () => convert();
 profile.onchange = () => convert(current);
 window.addEventListener('pagehide', event => {
@@ -166,7 +218,7 @@ window.addEventListener('pagehide', event => {
 
 try {
   ({ trace } = await import('./kontur.mjs'));
-  $('sample').disabled = $('choose').disabled = profile.disabled = false;
+  $('sample').disabled = $('choose').disabled = profile.disabled = target.disabled = $('apply').disabled = false;
   convert();
 } catch {
   status.dataset.error = '';

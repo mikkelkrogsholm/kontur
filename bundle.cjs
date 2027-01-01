@@ -11,9 +11,10 @@ const wasm=path=>{
 const source=path=>text(path).replace(/^([ \t]*)\/\* precision \*\/ (.*)\n/gm,
   (_,indent,line)=>precision?indent+line+'\n':'')
   .replace(/\/\* precision: (.*?) \*\//g,(_,code)=>precision?code:'');
-const engine="self.wasm='"+wasm('build/kontur.wasm')+"';\n"+source('web/worker.js');
+const tolerance=text('web/tolerance.js');
+const engine="self.wasm='"+wasm('build/kontur.wasm')+"';\n"+tolerance+source('web/worker.js');
 const precisionEngine=precision?"self.precisionWasm='"+wasm('build/precision/fit.wasm')+"';\n"+text('web/precision-worker.js'):'';
-const shared=source('web/trace-input.js')+(precision?text('web/precision-client.js'):'');
+const shared=tolerance+source('web/trace-input.js')+(precision?text('web/precision-client.js'):'');
 if(process.argv.includes('--module')){
   if(!precision)throw Error('The module requires both WASM engines.');
   const worker='const workerSource='+JSON.stringify(engine+precisionEngine)+';\n';

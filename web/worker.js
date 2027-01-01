@@ -176,6 +176,14 @@ function trace(input,report=()=>{}) {
     Object.assign(options,options.profiles[profile]);
     report('Detecting colors…',profile);
   }
+  let adjustment;
+  if(options.retained!==undefined){
+    const ptr=alloc(12);
+    if(e.kt_budget_controls(options.retained,ptr,3)!==3)throw new TraceError('Invalid size target.');
+    const [limit,smooth,noise]=new Uint32Array(e.memory.buffer,ptr,3);
+    adjustment={limit,smooth,noise};
+    Object.assign(options,adjustment,{tolerance:traceTolerance(smooth)});
+  }
   let alpha,field,mask;
   if(!options.mode && !options.remove && options.simplify!==false && options.transparency!==false){
     const ptr=alloc(23*8);
@@ -324,6 +332,9 @@ function trace(input,report=()=>{}) {
     if(alpha[0]<255)result.opacity=alpha[0]/255;
     if(alpha.length===22 && !options.remove)addGlow(result,w,h,alpha);
   }
+  if(adjustment)result.adjustment=adjustment;
+  else if(opaque && !options.remove && options.limit===32 && n>=65536 && result.nodes>=4096 &&
+          e.kt_texture(src,4*n,w)>=25)result.denseTexture=true;
   return result;
 }
 

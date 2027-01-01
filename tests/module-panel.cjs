@@ -7,16 +7,7 @@ const {pathToFileURL} = require('node:url');
 const {createHash} = require('node:crypto');
 const [engine, root] = process.argv.slice(2);
 assert(root, 'Supply a browser and an evidence directory');
-const samples = require('./billeder.json').map(({id,input})=>[id,input]);
-for (const dir of ['build/precision/holdouts','tests/gradients/art','tests/objects/art',
-  path.join(root,'ink-chromium'),path.join(root,'topology'),'tests/details/art']) {
-  const names = dir.endsWith('ink-chromium') ? Object.keys(require('./freehand/scenes.cjs').fixed)
-    : dir.endsWith('topology') ? Object.keys(require('./topology/fixtures.cjs'))
-    : dir.endsWith('details/art') ? Object.keys(require(path.resolve(root,'extra/metrics.json')))
-    : fs.readdirSync(dir).filter(n=>n.endsWith('.png')).map(n=>n.slice(0,-4));
-  for (const id of names) samples.push([path.basename(dir)+'/'+id,path.join(dir,id+'.png')]);
-}
-assert.equal(samples.length,40);
+const samples=require('./panel-inputs.cjs')(root);
 const digest = value=>createHash('sha256').update(value).digest('hex');
 async function run(){
   const browser = await require('playwright-core')[engine].launch();

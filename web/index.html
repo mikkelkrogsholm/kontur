@@ -115,6 +115,18 @@
         <div class="measure"><input id="mm" type="number" min="0.1" max="10000" step="any" placeholder="Auto" inputmode="decimal"><span>mm</span></div>
       </div>
       <div id="size"></div>
+      <form id="sizeFit">
+        <div class="row"><label for="targetKB">Target size</label>
+          <div class="measure"><input id="targetKB" type="number" min="0.001" step="0.001" value="500" inputmode="decimal" required aria-describedby="fitHint"><span>kB</span></div>
+        </div>
+        <div id="fitHint">Keep the current SVG if it fits. Otherwise try up to five alternatives. A smaller trace can reset colors and remove fine details. Undo fit restores the previous trace.</div>
+        <div class="fitActions">
+          <button type="submit" id="fitSize" disabled>Fit to size</button>
+          <button type="button" class="plain" id="cancelFit" hidden>Cancel</button>
+          <button type="button" class="plain" id="undoFit" hidden>Undo fit</button>
+        </div>
+        <div id="fitStatus" role="status"></div>
+      </form>
     </section>
     <div class="tip">
       <i data-icon="upload"></i>

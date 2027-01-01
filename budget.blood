@@ -1,0 +1,30 @@
+namespace kontur
+
+// One optional trial after Compact. Keep a shaded palette while reducing
+// boundary length. If the typical linear span grows by 1/r, the area
+// cutoff grows by 1/r². Cap that heuristic to retain larger features.
+// The ratio is the requested size in thousandths of the measured SVG.
+@export("kt_budget_controls")
+pub fn budget_controls(retained: u32, mut controls: [u32]) -> u32 {
+    if retained > 999 || controls.len() < 3 { return 0 }
+    let ratio = std.num.max(225u32,retained)
+    let square = ratio*ratio
+    controls[0] = 16+(16*ratio+500)/1000
+    controls[1] = 24+(50*(1000-ratio)+500)/1000
+    controls[2] = 1+(4000000+square/2)/square
+    3
+}
+
+test "budget controls scale monotonically and keep a shaded palette" {
+    let controls: [u32; 3] = [0; 3]
+    assert budget_controls(1000,mut controls) == 0
+    assert budget_controls(250,mut controls[0..2]) == 0
+    let previous: [u32; 3] = [0,100,100]
+    for i in 0..1000 {
+        assert budget_controls(i.to_u32(),mut controls) == 3
+        assert controls[0] >= previous[0] && controls[0] >= 20 && controls[0] <= 32
+        assert controls[1] <= previous[1] && controls[1] >= 24
+        assert controls[2] <= previous[2] && controls[2] >= 5
+        previous = controls
+    }
+}
