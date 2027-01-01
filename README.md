@@ -16,13 +16,13 @@ Kontur converts PNG, JPG and WebP images into editable SVGs. Its image tracer is
   <a href="https://github.com/mikkelkrogsholm/kontur/releases/download/v0.16.0/Kontur.zip"><img src="docs/hent.svg" alt="Download the Kontur 0.16.0 offline ZIP" width="274" height="50"></a>
 </p>
 
-## Put a tracer on your own page
-
 ## How much detail fits in 500 kB?
 
 Open a picture and choose **Fit to size**. Harbor shrinks from 4.93 MB to 443 kB. Zoom in on the rigging and the reflections to see what the smaller drawing leaves out. **Undo fit** restores the previous SVG.
 
-[See the five comparisons](docs/fit.md) · [Download the smaller Harbor](docs/examples/harbor-fit.svg)
+[Explore the linked charts](https://mikkelkrogsholm.github.io/chartur/linked.html) · [See the five comparisons](docs/fit.md) · [Download the smaller Harbor](docs/examples/harbor-fit.svg)
+
+## Put a tracer on your own page
 
 [Try the browser module](https://mikkelkrogsholm.github.io/kontur/embed.html) · [Download the starter](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.16.0/Kontur-Embed.zip) · [API and options](docs/module.md)
 
