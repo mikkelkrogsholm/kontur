@@ -17,7 +17,7 @@ process.chdir(path.join(__dirname,'../..'));
 const root=path.resolve('build/precision');
 const engine=process.argv[2]||'chromium';
 const gradients=process.argv.includes('--gradients');
-assert.ok(['chromium','firefox','webkit'].includes(engine));
+if(require.main===module)assert.ok(['chromium','firefox','webkit'].includes(engine));
 const app=path.join(root,'Kontur-16.html');
 const write=(file,data)=>fs.writeFileSync(file,JSON.stringify(data,null,2)+'\n');
 

@@ -27,10 +27,17 @@ if(process.argv[4]==='freehand'){
   assert.ok(fs.readFileSync(file).equals(fs.readFileSync(path.join(folder,'Kontur.html'))));
   await p.goto(pathToFileURL(file).href);
   await p.waitForFunction(()=>!document.querySelector('#save').disabled);
+  let nextDownload=0;
   for(const [id,input] of inputs){
    await p.setInputFiles('#file',input);
    await p.waitForFunction(n=>document.querySelector('#filename').textContent===n&&!document.querySelector('#save').disabled,path.basename(input));
+   // Chromium can discard the eleventh download in a one-second burst.
+   // Pace synthetic clicks only. Every file still needs a real download.
+   const remaining=nextDownload-performance.now();
+   if(remaining>0)await new Promise(resolve=>setTimeout(resolve,remaining));
    const [dl]=await Promise.all([p.waitForEvent('download'),p.click('#save')]);
+   if(engine==='chromium')nextDownload=performance.now()+125;
+   assert.equal(dl.suggestedFilename(),path.parse(input).name+'.svg');
    const svg=fs.readFileSync(await dl.path(),'utf8');
    assert.ok(svg.startsWith('<svg') && !/<image\b|NaN|Infinity/.test(svg));
    const info=await p.evaluate(()=>[result.nodes,result.shapes]);

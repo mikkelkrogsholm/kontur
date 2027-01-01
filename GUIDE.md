@@ -1,8 +1,12 @@
-# Kontur 0.14.0 user guide
+# Kontur 0.15.0 user guide
 
-[**Download Kontur 0.14.0**](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.14.0/Kontur.zip) · [App with eight examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.14.0/Kontur-0.14.zip) · [Twenty-image test](tests/objects/README.md) · [Development workflow](AGENTS.md) · [Project README](README.md)
+[**Download Kontur 0.15.0**](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.15.0/Kontur.zip) · [App with eight examples](https://github.com/mikkelkrogsholm/kontur/releases/download/v0.15.0/Kontur-0.15.zip) · [Twenty-image test](tests/objects/README.md) · [Development workflow](AGENTS.md) · [Project README](README.md)
 
 Kontur converts PNG, JPG and WebP images to SVG with editable curves and strokes. Unzip the download and open `Kontur.html` in a recent browser. Puffin opens automatically. Choose **Harbor** from the **Example** menu or add `#harbor` after the filename in the address bar. You can copy the HTML file to another computer. It contains the entire app and both examples, and all image processing happens on your device.
+
+### Embed Kontur
+
+For a custom web page, try the [module demo](https://mikkelkrogsholm.github.io/kontur/embed.html) or read the [one-file integration guide](docs/module.md).
 
 ### Fine marks and strokes
 

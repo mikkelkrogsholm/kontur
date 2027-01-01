@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontur · Browser module demo</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box }
+  [hidden] { display: none }
+  body { margin: auto; width: min(68rem, 92%); background: #f8f6f1; color: #19172a; font: 1rem/1.5 "Inter", "Segoe UI", system-ui, sans-serif }
+  header, .actions, footer, figcaption { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem }
+  header, footer, figcaption { justify-content: space-between }
+  header { padding-block: 1.3rem; border-bottom: 1px solid #d7d1dc }
+  strong { display: inline-flex; align-items: center; gap: .6rem; font-size: 1.4rem; letter-spacing: -.055em }
+  small, figcaption { font: bold .76rem/1.5 ui-monospace, monospace; text-transform: uppercase; letter-spacing: .1em }
+  h1 { font-size: clamp(2.4rem, 6vw, 4.7rem); line-height: 1; letter-spacing: -.055em; margin: .65em 0 .25em }
+  em { font: italic 400 1.025em/1 Georgia, serif; color: #5036d0 }
+  p { color: #585467; margin: 0 }
+  .actions { margin-block: 1.6rem 1rem }
+  button, a, select { line-height: 1.4; font-family: inherit; font-size: .92rem; font-weight: 650; color: inherit;
+    min-height: 2.85rem; padding: .7rem 1rem; border: 1px solid #b7adcb; border-radius: .4rem; background: transparent; cursor: pointer; text-decoration: none }
+  button:hover, select:hover { border-color: #5036d0; color: #5036d0 }
+  #choose, a { background: #5036d0; color: white; border-color: transparent }
+  #choose:hover, a:hover { background: #4128b9 }
+  :focus-visible { outline: 3px solid #6048ee; outline-offset: 4px }
+  label { margin-left: auto; font-size: .9rem }
+  select { padding-inline: .5rem; margin-left: .4rem }
+  section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem }
+  figure { margin: 0; border: 1px solid #d7d1dc; border-radius: .75rem; background: white; overflow: hidden }
+  figcaption { background: #edeaf4; padding: .75rem 1rem }
+  figure + figure figcaption { background: #ded8ff }
+  figcaption span { text-transform: none; letter-spacing: 0; font-weight: 500 }
+  img { display: block; width: 100%; aspect-ratio: 1.625; object-fit: contain; padding: 3%; background: radial-gradient(#ded9e6 .8px, transparent 1px) center / 14px 14px }
+  img:not([src]) { visibility: hidden }
+  footer { padding-block: 1.2rem 2rem; font-size: .94rem; font-variant-numeric: tabular-nums }
+  #status { overflow-wrap: anywhere; flex: 1 1 15rem }
+  #status[data-error] { color: #95242e }
+  @media(max-width: 42rem) {
+    section { grid-template-columns: minmax(0, 1fr) }
+    label { margin-left: 0 }
+    .actions { gap: .5rem }
+    header { padding-block: .8rem }
+    button, a { padding-inline: .7rem }
+  }
+</style>
+</head>
+<body>
+<header>
+  <strong>
+    <svg aria-hidden="true" width="36" height="36" fill="none">
+      <rect width="36" height="36" rx="10" fill="#6048ee"/>
+      <path d="M10 26V10M10 21C22 21 18 10 26 10M16 20L25 28" stroke="white" stroke-width="2.9" stroke-linecap="round"/>
+      <rect x="22.8" y="6.8" width="6.4" height="6.4" rx="1.2" fill="white"/>
+    </svg>
+    Kontur
+  </strong>
+  <small>Browser module</small>
+</header>
+<main>
+  <h1>From pixels <em>to curves.</em></h1>
+  <p>Choose a PNG, JPG or WebP to trace. Your image stays in this browser.</p>
+  <div class="actions">
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+    <button id="choose" disabled>Choose image</button>
+    <button id="sample" disabled>Try the sample</button>
+    <button id="cancel" hidden>Cancel</button>
+    <label>Profile
+      <select id="profile" disabled>
+        <option value="auto">Auto</option>
+        <option value="logo">Logo</option>
+        <option value="compact">Compact</option>
+        <option value="balanced">Illustration</option>
+        <option value="detail">Most detail</option>
+      </select>
+    </label>
+  </div>
+  <section aria-label="Image comparison">
+    <figure>
+      <figcaption>Original <span id="size"></span></figcaption>
+      <img id="original" alt="Original image">
+    </figure>
+    <figure>
+      <figcaption>Traced SVG <span id="used"></span></figcaption>
+      <img id="vector" alt="Vector tracing">
+    </figure>
+  </section>
+  <footer>
+    <p id="status" role="status">Loading Kontur…</p>
+    <a id="save" hidden download>Download SVG ↓</a>
+  </footer>
+  <noscript>Enable JavaScript to trace an image.</noscript>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const file = $('file'), profile = $('profile'), save = $('save');
+const original = $('original'), vector = $('vector'), status = $('status');
+let trace, current, controller;
+
+function clearPreview() {
+  save.hidden = true;
+  save.removeAttribute('href');
+  for (const image of [original, vector]) {
+    if (image.hasAttribute('src')) URL.revokeObjectURL(image.src);
+    image.removeAttribute('src');
+  }
+  $('size').textContent = $('used').textContent = '';
+}
+
+async function convert(image) {
+  controller?.abort();
+  controller = new AbortController();
+  const { signal } = controller;
+  current = image;
+  clearPreview();
+  status.removeAttribute('data-error');
+  status.textContent = 'Tracing ' + (image?.name || 'the botanical study') + '…';
+  $('cancel').hidden = false;
+  try {
+    if (!image) {
+      const response = await fetch('./examples/botanical.png', { signal });
+      if (!response.ok) throw new Error('Sample unavailable. Choose a local image.');
+      image = await response.blob();
+    }
+    const { svg, width, height, stats, profile: used } = await trace(image, { profile: profile.value, signal });
+    if (signal.aborted) return;
+    current = image;
+    original.src = URL.createObjectURL(image);
+    vector.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    save.href = vector.src;
+    save.download = (image.name?.replace(/\.[^.]+$/, '') || 'botanical') + '.svg';
+    save.hidden = false;
+    $('size').textContent = width + ' × ' + height + ' px';
+    $('used').textContent = profile.querySelector('[value="' + used + '"]').textContent;
+    status.textContent = [stats.shapes + (stats.shapes === 1 ? ' shape' : ' shapes'),
+      stats.nodes + ' nodes', (stats.bytes / 1000).toFixed(1) + ' kB'].join(' · ');
+  } catch (error) {
+    if (signal.aborted) return;
+    clearPreview();
+    status.dataset.error = '';
+    status.textContent = error.message || 'Could not trace this image. Try another file.';
+  } finally {
+    if (!signal.aborted) $('cancel').hidden = true;
+  }
+}
+
+$('cancel').onclick = () => {
+  controller.abort();
+  $('cancel').hidden = true;
+  status.textContent = 'Tracing cancelled. Choose an image to start again.';
+  $('choose').focus();
+};
+$('choose').onclick = () => file.click();
+file.onchange = () => {
+  if (file.files.length) convert(file.files[0]);
+  file.value = '';
+};
+$('sample').onclick = () => convert();
+profile.onchange = () => convert(current);
+window.addEventListener('pagehide', event => {
+  if (!event.persisted) {
+    controller?.abort();
+    clearPreview();
+  }
+});
+
+try {
+  ({ trace } = await import('./kontur.mjs'));
+  $('sample').disabled = $('choose').disabled = profile.disabled = false;
+  convert();
+} catch {
+  status.dataset.error = '';
+  status.textContent = 'Serve this folder over HTTP and place kontur.mjs beside embed.html.';
+}
+</script>
+</body>
+</html>

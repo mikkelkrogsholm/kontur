@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data: blob:; worker-src blob:; connect-src 'none'">
-<title>Kontur 0.14.0 · Image to SVG</title>
+<title>Kontur 0.15.0 · Image to SVG</title>
 <style>:root {
   --ink:#191a23; --soft:#626677; --line:#e4e5eb; --accent:#5541d8; --tint:#efedff;
   color:var(--ink); background:white; font:14px/1.5 Inter, system-ui, sans-serif;
@@ -2213,6 +2213,33 @@ function toSVG(result,w,h,mm=0,ow=w,oh=h) {
   return lines.join('\n')+'\n</svg>\n';
 }
 
+const profiles={
+  logo:{limit:4,smooth:40,noise:10,shades:false},
+  compact:{limit:32,smooth:24,noise:5,shades:true},
+  balanced:{limit:128,smooth:12,noise:2,shades:true},
+  detail:{limit:192,smooth:0,noise:1,shades:true}
+};
+for(const p of Object.values(profiles))p.tolerance=traceTolerance(p.smooth);
+
+const simplerProfile={detail:'balanced',balanced:'compact',compact:'logo'};
+function traceTolerance(smooth){
+  return .2+.000325*smooth**2;
+}
+
+async function sampleImage(img,file){
+  const ow=img.naturalWidth,oh=img.naturalHeight;
+  const ratio=Math.min(1,2048/Math.max(ow,oh));
+  const w=Math.max(1,Math.round(ow*ratio)), h=Math.max(1,Math.round(oh*ratio));
+  const canvas=document.createElement('canvas');
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(img,0,0,w,h);
+  const pixels=ctx.getImageData(0,0,w,h).data.buffer;
+  canvas.width=0;
+  const precisionPNG=await readPrecisionPNG(file,w,h,ratio);
+  return {ow,oh,w,h,ratio,pixels,precisionPNG};
+}
 function compatiblePrecisionPNG(bytes,w,h,depth){
   const view=new DataView(bytes);
   if(view.byteLength<33 || view.getUint32(0)!==0x89504e47 ||
@@ -2257,39 +2284,9 @@ async function readPrecisionPNG(file,w,h,ratio){
   }
 }
 
-let defaultSimplifyTitle;
-function precisionControls(){
-  const row=$('simplifyRow');
-  defaultSimplifyTitle ??= row.title;
-  const matched=!mono && source?.precisionMatched;
-  if(matched)row.hidden=false;
-  row.title=matched?'Turn off to trace this image with the standard method.':defaultSimplifyTitle;
-  if(!mono && result?.precision?.stops.some(stop=>stop[3]<65535))$('alphaRow').hidden=false;
-}
-
-function updatePrecisionMatch(){
-  if(!result.precision)return;
-  source.precisionMatched=true;
-  if(result.precision.stops.some(stop=>stop[3]<65535))$('backdrops').hidden=false;
-}
-
 function precisionInput(source,options){
   if(!options.mode && !options.remove && options.simplify && !options.extraSimplify &&
       options.transparency && (options.shades || options.limit<=12))return source.precisionPNG;
-}
-
-function precisionPalette(stops){
-  const regional=result.precision.regions;
-  const names=regional && result.groups.flatMap(({ink,paint})=>paint.map((_,i)=>
-    'Shape '+ink+(paint.length===1?' fill':' gradient stop '+(i+1))));
-  return stops.map((stop,index)=>({
-    ink:(regional?'precision-region-':'precision-')+index,
-    color:'#'+stop.slice(0,3).map(v=>Math.round(v/257).toString(16).padStart(2,'0')).join(''),
-    name:regional?names[index]:'Gradient stop '+(index+1),
-    edit:color=>{
-      for(let channel=0;channel<3;channel++)stop[channel]=257*parseInt(color.slice(1+2*channel,3+2*channel),16);
-    }
-  }));
 }
 
 function precisionDecimal(value,digits){
@@ -2476,6 +2473,35 @@ function precisionSVG(result,w,h,size){
   return '<svg xmlns="http://www.w3.org/2000/svg" '+size+' viewBox="0 0 '+w+' '+h+'">'+
     precisionGradient('g',axis,stops)+'<path fill="url(#g)" d="'+result.groups[0].paths[0]+'"/></svg>\n';
 }
+let defaultSimplifyTitle;
+function precisionControls(){
+  const row=$('simplifyRow');
+  defaultSimplifyTitle ??= row.title;
+  const matched=!mono && source?.precisionMatched;
+  if(matched)row.hidden=false;
+  row.title=matched?'Turn off to trace this image with the standard method.':defaultSimplifyTitle;
+  if(!mono && result?.precision?.stops.some(stop=>stop[3]<65535))$('alphaRow').hidden=false;
+}
+
+function updatePrecisionMatch(){
+  if(!result.precision)return;
+  source.precisionMatched=true;
+  if(result.precision.stops.some(stop=>stop[3]<65535))$('backdrops').hidden=false;
+}
+
+function precisionPalette(stops){
+  const regional=result.precision.regions;
+  const names=regional && result.groups.flatMap(({ink,paint})=>paint.map((_,i)=>
+    'Shape '+ink+(paint.length===1?' fill':' gradient stop '+(i+1))));
+  return stops.map((stop,index)=>({
+    ink:(regional?'precision-region-':'precision-')+index,
+    color:'#'+stop.slice(0,3).map(v=>Math.round(v/257).toString(16).padStart(2,'0')).join(''),
+    name:regional?names[index]:'Gradient stop '+(index+1),
+    edit:color=>{
+      for(let channel=0;channel<3;channel++)stop[channel]=257*parseInt(color.slice(1+2*channel,3+2*channel),16);
+    }
+  }));
+}
 'use strict';
 const $=id=>document.getElementById(id);
 const number=(v,places=0)=>v.toLocaleString('en-US',{maximumFractionDigits:places});
@@ -2502,13 +2528,6 @@ let source, result, svg, mono=false, view='vector', showNodes=false;
 let zoom=1, dx=0, dy=0, split=50, fitted=true, gesture;
 let revision=0, loadRevision=0, delayed, progress, loading=false;
 const paletteChanges=new Map();
-const profiles={
-  logo:{limit:4,smooth:40,noise:10,shades:false},
-  compact:{limit:32,smooth:24,noise:5,shades:true},
-  balanced:{limit:128,smooth:12,noise:2,shades:true},
-  detail:{limit:192,smooth:0,noise:1,shades:true}
-};
-for(const p of Object.values(profiles))p.tolerance=.2+.000325*p.smooth**2;
 let rendering=false,previewURL,redraw;
 function setProfile(name) {
   const p=profiles[name];
@@ -2805,7 +2824,7 @@ function compute(delay=0,auto=false){
       auto:auto && !source.profile,profiles,transparency:$('transparency').checked,
       simplify:$('simplify').checked,shades:$('shades').checked,mode:mono?($('invert').checked?2:1):0,limit:+$('limit').value,
       extraSimplify:$('extraSimplify').checked,
-      tolerance:0.20+0.000325*(+$('smooth').value)**2,noise:+$('noise').value,
+      tolerance:traceTolerance(+$('smooth').value),noise:+$('noise').value,
       corners:$('corners').checked,threshold:+$('threshold').value,remove:$('remove').checked
     };
     options.precision=precisionInput(source,options);
@@ -2820,7 +2839,7 @@ function compute(delay=0,auto=false){
         }
         rendering=false;
         if(data.error){
-          const fallback={detail:'balanced',balanced:'compact',compact:'logo'}[source.profile];
+          const fallback=simplerProfile[source.profile];
           if(auto && fallback && data.tooComplex){
             source.profile=fallback;
             setProfile(fallback);
@@ -2857,16 +2876,7 @@ async function loadFile(file,demo='puffin') {
     const img=new Image();
     img.src=url; await img.decode();
     if(id!==loadRevision)return;
-    const ow=img.naturalWidth,oh=img.naturalHeight;
-    const ratio=Math.min(1,2048/Math.max(ow,oh));
-    const w=Math.max(1,Math.round(ow*ratio)), h=Math.max(1,Math.round(oh*ratio));
-    const canvas=document.createElement('canvas');
-    canvas.width=w; canvas.height=h;
-    const ctx=canvas.getContext('2d',{willReadFrequently:true});
-    ctx.imageSmoothingQuality='high';
-    ctx.drawImage(img,0,0,w,h);
-    const pixels=ctx.getImageData(0,0,w,h).data.buffer;
-    const precisionPNG=await readPrecisionPNG(file,w,h,ratio);
+    const {ow,oh,w,h,ratio,pixels,precisionPNG}=await sampleImage(img,file);
     if(id!==loadRevision)return;
     if(source?.url.startsWith('blob:')) URL.revokeObjectURL(source.url);
     const rgba=new Uint8Array(pixels);

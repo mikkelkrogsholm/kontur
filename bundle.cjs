@@ -13,6 +13,13 @@ const source=path=>text(path).replace(/^([ \t]*)\/\* precision \*\/ (.*)\n/gm,
   .replace(/\/\* precision: (.*?) \*\//g,(_,code)=>precision?code:'');
 const engine="self.wasm='"+wasm('build/kontur.wasm')+"';\n"+source('web/worker.js');
 const precisionEngine=precision?"self.precisionWasm='"+wasm('build/precision/fit.wasm')+"';\n"+text('web/precision-worker.js'):'';
+const shared=source('web/trace-input.js')+(precision?text('web/precision-client.js'):'');
+if(process.argv.includes('--module')){
+  if(!precision)throw Error('The module requires both WASM engines.');
+  const worker='const workerSource='+JSON.stringify(engine+precisionEngine)+';\n';
+  fs.writeFileSync('build/kontur.mjs',worker+shared+source('web/svg.js')+text('web/module.js'));
+  return;
+}
 const html=text('web/index.html')
   .replace('<!-- VERSION -->',text('package.blood').match(/version:\s*"([\d.]+)"/)[1])
   .replace('/* STYLE */',()=>text('web/style.css'))
@@ -20,5 +27,5 @@ const html=text('web/index.html')
   .replace('/* HAVN */',()=>b64('eksempel/havn/havn.png'))
   .replace('/* PNG */',()=>b64('eksempel/lunde.png'))
   .replace('/* SVG */',()=>source('web/svg.js'))
-  .replace('/* CLIENT */',()=>(precision?text('web/precision-client.js'):'')+source('web/client.js'));
+  .replace('/* CLIENT */',()=>shared+(precision?text('web/precision-ui.js'):'')+source('web/client.js'));
 fs.writeFileSync(precision?'Kontur.html':'build/precision/standard.html',html);

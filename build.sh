@@ -8,6 +8,7 @@ fi
 mkdir -p build
 blood build kontur --frozen --target wasm32-unknown-unknown --emit cdylib -o build/kontur.wasm
 ./experiments/precision/build.sh
+if [ "${1:-}" = --module ]; then exec node bundle.cjs --module; fi
 node bundle.cjs
 cp Kontur.html build/precision/Kontur-16.html
 if [ "${1:-}" = --precision ] || [ "${1:-}" = --gradients ] || [ "${1:-}" = --objects ]; then

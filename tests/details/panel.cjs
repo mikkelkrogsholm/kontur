@@ -1,6 +1,7 @@
 'use strict';
 // Supplement the full hash check with quality and size metrics.
 const fs=require("fs"),path=require('path'),pw=require('playwright-core');
+if (process.argv.length<3) throw Error('Supply an evidence folder');
 const root=path.resolve(__dirname,'../..');
 const {trace}=require(root+'/experiments/precision/bench.cjs');
 const {inspect,limits}=require(root+'/tests/topology/topology.cjs');
