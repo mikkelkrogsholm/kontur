@@ -247,6 +247,9 @@ function trace(input,report=()=>{}) {
   const texture=cover && !extraSimplify ? e.kt_texture(src,4*n,w) : 0;
   const relief=Math.max(0,Math.min(1,2-.012*texture));
   const plan=optimize ? {w,h,src,opaque,cover,extraSimplify,relief,boxes:[],tmp:alloc(36*longest),capacity:9*longest} : null;
+  // Native dots are confined to single-ink paths with original alpha.
+  // Regional paint refinement needs ordinary path commands throughout.
+  const dots=colors===1 && !options.mode && options.limit<=12 && !field && !mask && (!alpha || (alpha.length===1 && alpha[0]===255)) && !options.remove;
   function fit(capture) {
     const vertices=capture && input.id ? [] : null;
     let nodes=0, curves=0, shapes=0;
@@ -254,6 +257,14 @@ function trace(input,report=()=>{}) {
     for(const [ink,{shells}] of layers) {
       const paths=[];
       for(const shell of shells) {
+        const diameter=shell.right-shell.left;
+        if(dots && !shell.children.length && diameter===shell.bottom-shell.top &&
+           e.kt_round_dot(src,4*n,w,shell.left,shell.top,diameter)){
+          const r=diameter/2;
+          paths.push({cx:shell.left+r,cy:shell.top+r,r});
+          shapes++;
+          continue;
+        }
         const first=nodes, prior=curves;
         let d='';
         for(const ring of [shell,...shell.children]) {
@@ -1003,6 +1014,7 @@ function separateForks(result) {
     if(g.rows||g.shades?.some(c=>c&&c!==g.color))continue;
     const paths=[];
     for(const d of g.paths){
+      if(typeof d!=='string'){paths.push(d);continue}
       let plan;
       try{plan=forkPlan(d,units,engine,budget,multiInk)}
       catch{return} // Optional refinement. Keep the entire unsplit result.

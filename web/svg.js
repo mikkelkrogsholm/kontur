@@ -97,6 +97,11 @@ function toSVG(result,w,h,mm=0,ow=w,oh=h) {
       const shade=shades?.[i];
       const paint=typeof shade==='number'?'url(#'+key(shade)+')':shade;
       const fill=paint && paint!==color?' fill="'+paint+'"':'';
+      if(typeof paths[i]!=='string'){
+        const {cx,cy,r}=paths[i];
+        lines.push('    <circle'+fill+' cx="'+cx+'" cy="'+cy+'" r="'+r+'"/>');
+        continue;
+      }
       lines.push((units===1?'    ':'')+'<path'+fill+' d="'+paths[i]+'"/>');
     }
     if(rows)lines.push('</g></g>');

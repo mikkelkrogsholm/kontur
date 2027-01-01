@@ -181,6 +181,7 @@ function toggleNodes(){
   }
   let markup='<g id="knots" stroke="#6040ff" fill="none" stroke-width="1.2">';
   for(const {paths} of result.groups) for(const d of paths) {
+    if(typeof d!=='string')continue; // Native circles have no path nodes.
     markup+='<path d="'+d+'" vector-effect="non-scaling-stroke"/>';
     for(const entry of d.matchAll(/[MLC]([\d. -]+)/g)) {
       const pair=entry[1].trim().split(' ').slice(-2);
