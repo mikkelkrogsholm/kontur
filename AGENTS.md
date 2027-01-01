@@ -36,3 +36,7 @@ For [Kontur 0.11](eksempel/0.11/README.md), follow the [stroke tests](tests/stro
 For [Kontur 0.12](eksempel/0.12/README.md), follow the [freehand tests](tests/freehand/README.md) for each engine change. Compare all 25 images and five Fontur designs with the locked 0.11 build and the last accepted trial. Inspect the downloaded SVGs and rerender edits. Keep personal samples outside this repository.
 
 For [Kontur 0.13](eksempel/0.13/README.md), retain all 30 image and five Fontur measurements. Add the [topology panel](tests/topology/README.md) to the 25 freehand controls. Run the [detail checks](tests/details/README.md) on the final offline app. Check the ZIP contents against the measured HTML before publishing.
+
+## Blood engineering
+
+For Blood changes and reviews, use both `$blood` and `$blood-engineering`. Check the project’s pinned toolchain. Pass the same guidance to delegated workers. If skill discovery is unavailable, look under `~/.blood/default/share/skill/SKILL.md` and `~/.codex/skills/blood-engineering/SKILL.md`. Keep computation free of host access, use typed errors and validated domain types, and verify changes against the project’s existing tests and baselines.
